@@ -31,8 +31,7 @@ The porting was done with heavy support from Claude.ai
    them and their order in `data/content.json`. The sprites and palette are
    based on the Doom 32X ROM's; the frames of the player and of the item respawn fog,
    which the 32X lacks (it has no multiplayer), are based on Resurrection's front
-   views. The
-   sound effects are based Resurrection's (which use the PC version) and the sounds lack NOWAY and
+   views. The sound effects are based on Resurrection's (which use the PC version) and lack NOWAY and
    SKLDTH, for which the game plays OOF, as on the 32X. Upper and lower wall
    textures that are missing in the maps ("-" where the wall shows, or a
    texture Resurrection lacks) are taken from a neighbour.
