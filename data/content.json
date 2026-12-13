@@ -155,7 +155,7 @@
     {"filename": "graphics/o_stramm.png", "name": "O_STRAMM"},
     {"filename": "graphics/o_stramr.png", "name": "O_STRAMR"},
     {"filename": "graphics/o_slider.png", "name": "O_SLIDER"},
-    {"filename": "graphics/m_title.png", "name": "M_TITLE"},
+    {"filename": "graphics/m_title.png", "right": "graphics/m_title_r.png", "name": "M_TITLE"},
     {"name": "DS_START", "virtual": true},
     {"filename": "sounds/dsbarexp.wav", "name": "DSBAREXP", "source": "BAREXP"},
     {"filename": "sounds/dsbfg.wav", "name": "DSBFG", "source": "BFG"},

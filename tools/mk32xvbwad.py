@@ -18,7 +18,8 @@ The 32X IWAD has no status bar, menu graphics or sound effects (the 32X
 version keeps them on the 68000 side). They come from Doom 32X
 Resurrection, converted by mkres.py and stored in data/graphics (PNG) and
 data/sounds (WAVE); data/content.json lists them, and the title picture
-(data/graphics/m_title.png), in the engine's order. Music: data/music.
+(data/graphics/m_title.png and m_title_r.png, left and right eye), in the
+engine's order. Music: data/music.
 
 usage: mk32xvbwad.py doom32x.32x out.wad
 """
@@ -448,20 +449,22 @@ def res_sound(path):
     rate, smp = read_wav(path)
     return vw.vb_sfx(vw.vb_sfx_levels(smp, rate))
 
-def title_lump(path):
-    """the title picture: the screen's 384 x 224 pixels in its four shades.
-    A wider or taller picture loses its sides or top and bottom equally, a
-    smaller one gets a black border; a pixel's shade is its brightest
-    channel, to the nearest of black, 1/3, 2/3 and full"""
+def title_lump(path, path_r=None):
+    """the title picture: the screen's 384 x 224 pixels in its four shades,
+    with path_r a second picture for the right eye (3D). A wider or taller
+    picture loses its sides or top and bottom equally, a smaller one gets a
+    black border; a pixel's shade is its brightest channel, to the nearest
+    of black, 1/3, 2/3 and full"""
     SW, SH = 384, 224
-    w, h, px = read_png(path)
-    if (w, h) != (SW, SH):
-        print('title picture: %d x %d, %s to the screen\'s %d x %d' % (w, h,
-              'cut' if w >= SW and h >= SH else 'fitted', SW, SH))
-    x0, y0 = (w - SW) // 2, (h - SH) // 2
-    rows = [[((max(px[y + y0][x + x0]) + 42) // 85 if 0 <= x + x0 < w and 0 <= y + y0 < h else 0)
-             for x in range(SW)] for y in range(SH)]
-    return vw.vbpic(SW, SH, rows)
+    def shades(path):
+        w, h, px = read_png(path)
+        if (w, h) != (SW, SH):
+            print('title picture: %d x %d, %s to the screen\'s %d x %d' % (w, h,
+                  'cut' if w >= SW and h >= SH else 'fitted', SW, SH))
+        x0, y0 = (w - SW) // 2, (h - SH) // 2
+        return [[((max(px[y + y0][x + x0]) + 42) // 85 if 0 <= x + x0 < w and 0 <= y + y0 < h else 0)
+                 for x in range(SW)] for y in range(SH)]
+    return vw.vbpic(SW, SH, shades(path), shades(path_r) if path_r else None)
 
 def main():
     ap = argparse.ArgumentParser()
@@ -471,7 +474,8 @@ def main():
                     help='list of the interface pictures and sound effects, paths relative to it (default: data/content.json)')
     ap.add_argument('--music', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'music'),
                     help='folder with the D_*.it modules (default: data/music); "" for no music')
-    ap.add_argument('--title', help='another title picture, a PNG in four shades (default: content.json\'s M_TITLE)')
+    ap.add_argument('--title', nargs='+', metavar='PNG',
+                    help='another title picture, a PNG in four shades; two for the left and right eye (default: content.json\'s M_TITLE)')
     ap.add_argument('--zokumbsp', default='zokumbsp',
                     help='ZokumBSP executable for smaller maps (default: from PATH); "" for none')
     a = ap.parse_args()
@@ -485,7 +489,8 @@ def main():
             continue
         path = os.path.join(os.path.dirname(a.content), e['filename'])
         if e['name'] == 'M_TITLE':
-            res.append((e['name'], title_lump(a.title or path)))
+            right = e.get('right') and os.path.join(os.path.dirname(a.content), e['right'])
+            res.append((e['name'], title_lump(*(a.title or [path, right]))))
         else:
             res.append((e['name'], res_sound(path) if path.lower().endswith('.wav') else res_picture(path)))
     out = vw.Out()

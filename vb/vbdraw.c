@@ -851,29 +851,32 @@ static void vb_draw_vbobj(jagobj_t *jo, int x, int y, int src_x, int src_y, int 
 }
 
 /* a picture without a mask (depth 4, the title): per column, uint32 of 16
-   rows; drawn from the top of the screen, whole columns at a time */
+   rows; drawn from the top of the screen, whole columns at a time. With
+   flags 16 the right eye's picture follows the left eye's (3D) */
 static ATTR_LATE_CODE void vb_draw_vbpic(jagobj_t *jo, int x)
 {
 	const int width = BIGSHORT(jo->width), nw = BIGSHORT(jo->index);
 	const int n = nw < VB_SCREEN_H / 16 ? nw : VB_SCREEN_H / 16;
 	const uint32_t *src = (const uint32_t *)jo->data;
+	const uint32_t *srcr = (BIGSHORT(jo->flags) & 16) ? src + width * nw : src;
 	int i, k;
 
 	vb_wait_back();
 	x += VB_UI_XOFS;
-	for (i = 0; i < width; i++, x++, src += nw) {
+	for (i = 0; i < width; i++, x++, src += nw, srcr += nw) {
 		uint32_t *dl, *dr;
 		if (x < 0 || x >= VB_SCREEN_W)
 			continue;
 		dl = (uint32_t *)(vb_back_l + x * 64);
 		dr = (uint32_t *)(vb_back_r + x * 64);
 		for (k = 0; k + 1 < n; k += 2) {
-			const uint32_t a = src[k], b = src[k + 1];
-			dl[k] = a; dl[k + 1] = b;
-			dr[k] = a; dr[k + 1] = b;
+			dl[k] = src[k]; dl[k + 1] = src[k + 1];
+			dr[k] = srcr[k]; dr[k + 1] = srcr[k + 1];
 		}
-		if (k < n)
-			dl[k] = dr[k] = src[k];
+		if (k < n) {
+			dl[k] = src[k];
+			dr[k] = srcr[k];
+		}
 	}
 }
 

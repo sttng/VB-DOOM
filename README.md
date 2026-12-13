@@ -2,7 +2,6 @@
 
 A port of viciious/d32xr (the Doom 32X Resurrection engine) to the Nintendo
 Virtual Boy, built with sttng/v810-gcc.
-The porting was done with heavy support from Claude.ai
 
 ## Building
 
@@ -20,7 +19,7 @@ The porting was done with heavy support from Claude.ai
    | Maps, textures, flats, sprites, palette | the Doom 32X ROM |
    | Status bar, faces, menu font and graphics | `data/graphics` |
    | Sound effects | `data/sounds` |
-   | Title picture | `data/graphics/m_title.png` (`--title` for another) |
+   | Title picture (left and right eye) | `data/graphics/m_title.png`, `m_title_r.png` (`--title` for others) |
    | Music | `data/music` (`--music`) |
 
    The interface pictures and sound effects are Doom 32X Resurrection's,

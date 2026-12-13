@@ -2,7 +2,7 @@
 
 | Folder / file | Contents |
 |---|---|
-| `graphics/` | Interface pictures and the title (`m_title.png`), PNG |
+| `graphics/` | Interface pictures and the title (`m_title.png`, `m_title_r.png`), PNG |
 | `sounds/` | Sound effects, WAVE |
 | `content.json` | The lumps `tools/mk32xvbwad.py` takes from `graphics/` and `sounds/`, in WAD order |
 | `music/` | Music, see `music/README.md` |
@@ -17,8 +17,10 @@ release, v3.5), already converted to the Virtual Boy's formats.
   colour; the brightest channel counts, other values go to the nearest).
   Transparent pixels (alpha below half) are not drawn. Converted files
   come already dithered, with a red palette.
-- **Title**: the same shades, 384 x 224. A larger picture is cropped
-  equally on both sides, a smaller one gets a black border.
+- **Title**: the same shades, 384 x 224, one picture per eye (3D): the
+  entry's `right` names the right eye's; without it both eyes get the
+  same. A larger picture is cropped equally on both sides, a smaller one
+  gets a black border.
 - **Sounds**: WAVE, 8-bit mono at 5555 Hz, holding each 4-bit level as
   level x 16 (128 = silence); stored as it is. A WAVE in any other format
   (8 or 16-bit, any rate, stereo) is converted.
@@ -34,6 +36,7 @@ One entry per lump, in WAD order:
 
 - `filename`: the file, relative to `content.json`
 - `name`: the lump name in the game's WAD
+- `right`: the right eye's picture (the title only)
 - `source`: the lump in the Resurrection ROM, where its name differs (used only by `mkres.py`)
 - `virtual`: a marker lump with no file
 

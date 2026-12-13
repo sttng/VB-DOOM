@@ -1170,7 +1170,7 @@ typedef struct
 	short	height;
 	short	depth;		/* 1-5 */
 	short	index;		/* location in palette of color 0 */
-	short	flags,pad2,pad3,pad4;	/* future expansion, flag & 1 == column major, & 2 == add 1 to index, & 4 == mul index by 2, & 8 = has colormap appended */
+	short	flags,pad2,pad3,pad4;	/* future expansion, flag & 1 == column major, & 2 == add 1 to index, & 4 == mul index by 2, & 8 = has colormap appended, & 16 (VB depth 4) = right eye follows */
 	byte	data[8];		/* as much as needed */
 } jagobj_t;
 

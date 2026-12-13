@@ -80,19 +80,21 @@ def vbobj(w_, h_, rows):
             out += struct.pack('<II', v, m)
     return hdr + bytes(out)
 
-def vbpic(w_, h_, rows):
+def vbpic(w_, h_, rows, rows_r=None):
     """VB native picture without a mask (the title): jagobj header with
     depth 4, then per column ceil(h/16) little-endian 32-bit words, 2bpp,
-    top pixel in the low bits; rows[y][x] = shade 0..3"""
+    top pixel in the low bits; rows[y][x] = shade 0..3. With rows_r, the
+    right eye's picture follows the left eye's (flags 16)"""
     nw = (h_ + 15) // 16
     out = bytearray()
-    for x in range(w_):
-        for k in range(nw):
-            v = 0
-            for j in range(min(16, h_ - k*16)):
-                v |= rows[k*16 + j][x] << (2*j)
-            out += struct.pack('<I', v)
-    return be16(w_) + be16(h_) + be16(4) + be16(nw) + be16(0)*4 + bytes(out)
+    for eye in (rows, rows_r) if rows_r else (rows,):
+        for x in range(w_):
+            for k in range(nw):
+                v = 0
+                for j in range(min(16, h_ - k*16)):
+                    v |= eye[k*16 + j][x] << (2*j)
+                out += struct.pack('<I', v)
+    return be16(w_) + be16(h_) + be16(4) + be16(nw) + be16(16 if rows_r else 0) + be16(0)*3 + bytes(out)
 
 SFX_RATE = 5555         # 20MHz / (400 * 9): the VB timer period of 9 x 20us
 
