@@ -11,10 +11,10 @@
 | `music/` | Music, see `music/README.md` |
 
 All is converted to the Virtual Boy's formats already. The sprites and
-palette are the Doom 32X ROM's, the player's and the item respawn fog's
-frames Doom 32X Resurrection's (d32xr's release, v3.5);
+palette are based on the Doom 32X ROM's, the player's and the item respawn fog's
+frames based on Doom 32X Resurrection's (d32xr's release, v3.5);
 `tools/mksprites.py doom32x.32x resurrection.32x` makes them, and
-`greys.json`, again. The interface pictures and sounds are Resurrection's;
+`greys.json`, again. The interface pictures and sounds are based on Resurrection's;
 `tools/mkres.py resurrection.32x` makes them again.
 
 ## Formats
