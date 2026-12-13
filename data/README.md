@@ -2,14 +2,20 @@
 
 | Folder / file | Contents |
 |---|---|
+| `sprites/` | Sprites, PNG |
 | `graphics/` | Interface pictures and the title (`m_title.png`, `m_title_r.png`), PNG |
 | `sounds/` | Sound effects, WAVE |
-| `content.json` | The lumps `tools/mk32xvbwad.py` takes from `graphics/` and `sounds/`, in WAD order |
+| `content.json` | The lumps `tools/mk32xvbwad.py` takes from `sprites/`, `graphics/` and `sounds/`, in WAD order |
+| `palette.png` | The palette (flashes, automap) |
+| `greys.json` | The 16 grey levels of walls, floors and sprites |
 | `music/` | Music, see `music/README.md` |
 
-The interface pictures and sounds are Doom 32X Resurrection's (d32xr's
-release, v3.5), already converted to the Virtual Boy's formats.
-`tools/mkres.py resurrection.32x` makes them again from that ROM.
+All is converted to the Virtual Boy's formats already. The sprites and
+palette are the Doom 32X ROM's, the player's frames Doom 32X
+Resurrection's (d32xr's release, v3.5); `tools/mksprites.py doom32x.32x
+resurrection.32x` makes them, and `greys.json`, again. The interface
+pictures and sounds are Resurrection's; `tools/mkres.py resurrection.32x`
+makes them again.
 
 ## Formats
 
@@ -21,6 +27,16 @@ release, v3.5), already converted to the Virtual Boy's formats.
   entry's `right` names the right eye's; without it both eyes get the
   same. A larger picture is cropped equally on both sides, a smaller one
   gets a black border.
+- **Sprites**: PNG in the 16 grey levels (level x 17; other values go to
+  the nearest), transparent where not drawn; the offsets in a `grAb` chunk
+  (as SLADE writes it). The light level darkens them in the game.
+- **Palette**: PNG, 16 x 16 pixels, one per colour, in index order.
+- **Grey levels**: for each of the 16, the range of luminances (each
+  colour's, 0..1, to the power `gamma`) it takes, and its dither level at
+  each of the 33 light rows. `mk32xvbwad.py` reduces Resurrection's
+  textures and flats to these levels and builds the shade tables from
+  them; `mksprites.py` chose them for those textures and flats and the
+  sprites together.
 - **Sounds**: WAVE, 8-bit mono at 5555 Hz, holding each 4-bit level as
   level x 16 (128 = silence); stored as it is. A WAVE in any other format
   (8 or 16-bit, any rate, stereo) is converted.
@@ -32,6 +48,7 @@ One entry per lump, in WAD order:
 ```json
 {"filename": "graphics/micro_10.png", "name": "MICRO_10", "source": "MICRO_I"}
 {"name": "DS_START", "virtual": true}
+{"filename": "sprites/trooa0.png", "name": "TROOA0"}
 ```
 
 - `filename`: the file, relative to `content.json`
@@ -59,5 +76,7 @@ The font's last three lumps are named `CHAR_123`-`CHAR_125` but hold `.`,
 `!` and `-`, not `{ | }`. The ammo panel uses the micro letters B, S, C, R
 (14, 12, 16, 15) and the slash (13).
 
-All other lumps (`STBAR`, `I_*`, `M_DOOM`, `M_SKULL1/2`, `O_*`, `M_TITLE`)
-can go anywhere. Sounds go anywhere between `DS_START` and `DS_END`.
+Sprites go between `S_START` and `S_END`, in any order (the engine finds
+them by name). All other lumps (`STBAR`, `I_*`, `M_DOOM`, `M_SKULL1/2`,
+`O_*`, `M_TITLE`) can go anywhere. Sounds go anywhere between `DS_START`
+and `DS_END`.
