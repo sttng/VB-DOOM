@@ -238,7 +238,7 @@ void O_Init (void)
 	menuitem[mi_lowres].x = ITEMX;
 	menuitem[mi_lowres].y = STARTY + ITEMSPACE * 3;
 
-	menuitem[mi_framerate].name = "Framerate cap";
+	menuitem[mi_framerate].name = "FPS cap";
 	menuitem[mi_framerate].x = ITEMX;
 	menuitem[mi_framerate].y = STARTY + ITEMSPACE * 4;
 	menuitem[mi_framerate].slider = si_framerate+1;
@@ -818,7 +818,7 @@ void O_Drawer (void)
 		y = items[i].y;
 		print(items[i].x, y, items[i].name);
 
-		/* no slider under the frame rate cap: the next item is in that row */
+		/* no slider under the FPS cap: the next item is in that row */
 		if(items[i].slider && menuscr->firstitem + i != mi_framerate)
 		{
 			int j;
@@ -910,7 +910,7 @@ void O_Drawer (void)
 		print_value(&menuitem[mi_lowres], lowres ? "on" : "off");
 
 		D_snprintf(tmp, sizeof(tmp), "%d fps", I_IsPAL() ? 50/ticsperframe : 60/ticsperframe);
-		I_Print8(menuitem[mi_framerate].x + 114, ((unsigned)menuitem[mi_framerate].y+7)/8 + 2, tmp);
+		print_value(&menuitem[mi_framerate], tmp);
 		print_value(&menuitem[mi_stereo], vb_stereo ? "on" : "off");
 		print_value(&menuitem[mi_depthclamp], vb_depthclamp ? "on" : "off");
 		print_value(&menuitem[mi_showfps], vb_showfps ? "on" : "off");
