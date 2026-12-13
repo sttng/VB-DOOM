@@ -1,0 +1,157 @@
+# DOOM for Virtual Boy
+
+A port of viciious/d32xr (the Doom 32X Resurrection engine) to the Nintendo
+Virtual Boy, built with sttng/v810-gcc.
+
+## Building
+
+1. Build sttng/v810-gcc and put its `bin` in `PATH` (or pass
+   `V810=/path/to/bin/v810-` to make).
+2. Optional, for maps about 55 KB smaller: build ZokumBSP
+   (github.com/zokum-no/zokumbsp, commit 22af6de; later commits don't build
+   on Linux) and put `zokumbsp` in `PATH`, or pass `--zokumbsp path`.
+3. Build the WAD from **your own** Doom 32X ROM:
+
+       python3 tools/mk32xvbwad.py "Doom (Japan, USA).32x" build/vbdoom.wad
+
+   | Part | Source |
+   |---|---|
+   | Maps, textures, flats, sprites, palette | the Doom 32X ROM |
+   | Status bar, faces, menu font and graphics | `data/graphics` |
+   | Sound effects | `data/sounds` |
+   | Title picture | `data/graphics/m_title.png` (`--title` for another) |
+   | Music | `data/music` (`--music`) |
+
+   The interface pictures and sound effects are Doom 32X Resurrection's,
+   converted; `data/README.md` describes their formats and their order in
+   `data/content.json`. The 32X status bar is cut from 40 to 32 rows (rows
+   1-2 and 32-37 are plain stone). The sounds lack NOWAY and SKLDTH; the
+   game plays OOF for them, as on the 32X.
+
+4. `make` builds `build/vbdoom.vb` (2 MB; `make ROMSIZE=0x400000` for 4 MB).
+
+Rebuild the WAD after updating the source: the WAD format changes with it.
+
+### Test builds
+
+- `make EXTRA="-DVB_AUTOSTART -DVB_STARTMAP=n"`: start straight into MAPnn.
+- `make EXTRA="-DVB_AUTOSTART -DVB_BENCH"`: benchmark. One tic per frame, a
+  fixed seed and a fixed walk through MAP01, so every build draws the same
+  160 frames. Their time ends up in `vb_bench[0]` and on screen. Add
+  `-DBENCH_LOW=1` for Low detail, `-DBENCH_AT=x,y,angle` to start elsewhere,
+  `-DVB_BENCH_PARTS` for a breakdown by rendering phase.
+- `make EXTRA="-DVB_TIMINGTEST"`: a ROM that measures load, store, branch
+  and cache timings and prints them.
+- `make host`: `build/hostdoom`, a 32-bit PC harness that runs the engine
+  and VB layer on simulated VIP memory and writes frames (with the status
+  bar layer) as PGM: `hostdoom vbdoom.wad [frames] [dumpevery] [script]`,
+  the script being `frames:keys,...` with keys from `udlrUDLRabst`.
+  Environment switches: `MAP=n`, `LOWRES`, `FLATS=0..2`, `MONO`, `NOCLAMP`,
+  `ALWAYSRUN`, `DUMPR` (right eye too), `MELTDUMP` (every melt step to
+  `out/m####.pgm`), `MELTNOCOPY` (melt in place). After a melt it reports
+  whether the result equals the new frame.
+
+## Controls
+
+| Virtual Boy | Doom |
+|---|---|
+| Left D-pad | move, turn; menus |
+| Right D-pad left or right | run (alone: faster turning) |
+| Right D-pad up/down | next/previous weapon |
+| A | fire; menu select |
+| B | use; menu back |
+| L / R | strafe left / right |
+| Start | menu |
+| Select | automap |
+
+With Options > Controls > Always run on, the run button walks instead.
+Options > Help shows the controls in the game.
+
+## Two players
+
+Link two Virtual Boys (or use Lemur's Multiplayer mode). Player 1 picks
+New Game > Multiplayer, sets co-op or deathmatch and starts; player 2 picks
+Join Game. Start cancels the wait.
+
+## Layout
+
+- `engine/` d32xr, reduced to what the Virtual Boy build uses.
+- `vb/` the Virtual Boy layer: video (`vbdraw.c`), flips, timer and crash
+  screens (`vbhal.c`), sound and music (`vbsound.c`), link play (`vbnet.c`),
+  saves (`vbsave.c`), system glue (`vbsys.c`), startup (`crt0.s`), code
+  placement (`vb.ld`).
+- `tools/` the WAD builder (`mk32xvbwad.py`, with `jagwad.py`, `vbwad.py`,
+  `pngread.py`), the Resurrection converter (`mkres.py`, with
+  `imaadpcm.py`) and the music converter (`it2vb.py`).
+- `data/` the interface pictures and title (`graphics`), sound effects
+  (`sounds`), their order (`content.json`) and the music (`music`); see
+  `data/README.md`.
+- `host/` the PC test harness.
+
+## How it works
+
+- **Memory**: WRAM (64 KB) holds globals, the stack, the renderer's work
+  area, the 3D view and its disparity map. VIP memory the display doesn't
+  use holds the zone (91 KB) and renderer scratch (19 KB); it is half as
+  fast as WRAM. Level data and textures are read in place from ROM, in
+  compact forms the WAD builder makes (texture and flat numbers, shared
+  sidedefs, byte-sized fields).
+- **Images**: textures, flats and sprites hold 16 grey levels, two images
+  per byte (one per nibble). The shade tables give each grey level's 2x2
+  dither block per light level, with a half for each nibble.
+- **Display**: the view is rendered at up to 192x96 (Options > Video >
+  Resolution), each pixel a 2x2 block (4x2 in Low detail), into an 18 KB
+  WRAM image in framebuffer format. Drawing thus needs no back buffer and
+  never reads display memory; the image is copied to the screen at the end.
+  A flip enables the VIP's drawing for one frame, which swaps the buffer
+  pairs and clears the new back buffer.
+- **Stereo 3D**: the view is drawn once, with each pixel's disparity; the
+  right eye is made from it by shifting pixels by depth, in the pass that
+  copies the left eye. With Depth clamp on (the default) nothing comes in
+  front of the screen plane. The weapon has no depth: it is drawn after
+  that pass, the same in both eyes.
+- **Speed**: the V810 runs code that stays in its 1 KB instruction cache
+  several times faster, so the renderer works in phases whose code fits:
+  wall prep one step for all walls at a time; walls in two passes (column
+  values, then one drawer call per texture, `I_DrawWallRun`); floors and
+  ceilings recorded, mapped, then drawn, two rows of a framebuffer byte at
+  once. `vb/vb.ld` puts the loops that run together, and the sound
+  interrupt, at cache positions (address mod 1024) where they don't evict
+  each other; the rest of the code starts at fixed positions in three
+  groups, and screens where speed doesn't matter (title, menus,
+  intermission, melt) come last, so a change in one place doesn't move the
+  game's code. The positions were picked with `VB_BENCH` in VUEPort;
+  `make L_DS=64` and so on try others. 64-bit products and quotients use
+  the V810's `mul` (all 64 bits) and 32-bit divides, and shade table
+  entries are 16-bit, as word loads take twice as long on the 16-bit bus.
+- **Status bar**: a VIP world; numbers, face and keys are drawn into its
+  characters only when they change. A bare copy of the bar is what erasing
+  restores.
+- **Sound**: 4-bit samples at 5.5 kHz, two per byte, written from the timer
+  interrupt into the volume registers of channels playing a constant wave.
+  The sounds playing share the free channels. The interrupt is assembly
+  and runs only while a sound plays.
+- **Music**: `it2vb.py` plays the `.it` tunes on the PC, reduced to three
+  wave voices and noise drums, and stores per-tick register writes that the
+  same interrupt replays. While music plays, effects use channels 4-5.
+- **Link play**: the 32X protocol over the link port. Each tic both machines
+  exchange buttons, a consistency check and player 1's tic length; a lost
+  link or desync restarts the level.
+- **Screen melt**: between screens (not in link play), as in Doom. The VIP
+  clears one of its two framebuffer pairs at every flip, so the melt works
+  in the displayed pair (the old screen), taking the new screen from the
+  back pair, with the VIP's drawing off. Reading VIP memory is slow, so the
+  old screen is first copied to WRAM where the idle view buffers have room;
+  a step takes up to 17 ms of the 20 ms display frame.
+- **Diagnostics**: a CPU exception, or 15 s without a new frame, shows the
+  PC and a call trace on screen.
+
+## Status
+
+Runs on hardware, in VUEPort, Lemur (also with two linked systems),
+Mednafen and the MiSTer core. In VUEPort, with 3D on, the MAP01 benchmark
+averages 16.0 fps in full detail and 20.1 fps in Low detail; 12.7 fps from a
+busier place (`-DBENCH_AT=-224,-3232,0`) and 10.5 fps among the monsters of
+MAP24 (`-DVB_STARTMAP=24 -DBENCH_AT=-576,64,0`). Options > Video > Show fps
+puts the average fps at the top of the screen, then the frame's time, game
+logic (L), 3D view (R) and wait for the display (W) in ms.

@@ -1,0 +1,139 @@
+"""
+vbwad.py - for mk32xvbwad.py and mkres.py: the WAD writer (big-endian, as
+the engine reads it), the Virtual Boy picture formats and the sound effect
+format.
+"""
+import struct
+
+def be16(v): return struct.pack('>h', v)
+def ube16(v): return struct.pack('>H', v)
+def be32(v): return struct.pack('>i', v)
+
+class Ref:
+    """a lump whose data is a range of another lump (a pool)"""
+    def __init__(self, pool, offset, size):
+        self.pool, self.offset, self.size = pool, offset, size
+
+class Out:
+    def __init__(self):
+        self.lumps = []   # (name, bytes or Ref); b'' for a marker
+    def add(self, name, data=b''):
+        self.lumps.append((name, data))
+    def layout(self):
+        """(file position, size) of every lump"""
+        pos, places, pools = 12, [], {}
+        for name, data in self.lumps:
+            if isinstance(data, Ref):
+                places.append(None)
+                continue
+            # keep 4-byte alignment so the V810 can do word loads from ROM
+            while pos & 3: pos += 1
+            places.append((pos if data else 0, len(data)))
+            pools[name] = pos
+            pos += len(data)
+        for k, (name, data) in enumerate(self.lumps):
+            if isinstance(data, Ref):
+                places[k] = (pools[data.pool] + data.offset, data.size)
+        return places
+    def write(self, path):
+        body = bytearray(b'IWAD' + bytes(8))
+        dirents = []
+        for (name, data), (pos, size) in zip(self.lumps, self.layout()):
+            if not isinstance(data, Ref):
+                while len(body) & 3: body.append(0)
+                body += data
+            dirents.append(be32(pos) + be32(size) + name.encode('ascii')[:8].ljust(8, b'\0'))
+        while len(body) & 3: body.append(0)
+        body[4:12] = be32(len(self.lumps)) + be32(len(body))
+        out = bytes(body) + b''.join(dirents)
+        open(path, 'wb').write(out)
+        return len(out)
+
+def vb_shades(rows, gamma=0.75, normalize=False):
+    """colours -> the VB's four shades, pre-dithered (2x2 ordered).
+    rows[y][x]: (r, g, b) or None (transparent, kept); a colour's shade is
+    its luminance ** gamma, stretched to full contrast with normalize"""
+    bayer = (0, 2, 3, 1)
+    lv = {c: int(round((((0.299*c[0] + 0.587*c[1] + 0.114*c[2]) / 255.0) ** gamma) * 12))
+          for r in rows for c in r if c is not None}
+    if normalize:
+        mx = max(lv.values()) if lv else 12
+        if mx > 0:
+            lv = {c: min(12, max(4 if v else 0, int(round(v * 12.0 / mx)))) for c, v in lv.items()}
+    return [[None if c is None else min(3, (lv[c] + bayer[(x & 1) | ((y & 1) << 1)]) >> 2)
+             for x, c in enumerate(r)] for y, r in enumerate(rows)]
+
+def vbobj(w_, h_, rows):
+    """VB native picture: jagobj header with depth 2, then per column
+    ceil(h/16) pairs of little-endian 32-bit (pixels, mask), 2bpp, top pixel
+    in the low bits. rows[y][x]: shade 0..3 or None (transparent)"""
+    nw = (h_ + 15) // 16
+    hdr = be16(w_) + be16(h_) + be16(2) + be16(nw) + be16(0) + be16(0)*3
+    out = bytearray()
+    for x in range(w_):
+        for k in range(nw):
+            v = m = 0
+            for j in range(min(16, h_ - k*16)):
+                p = rows[k*16 + j][x]
+                if p is None: continue
+                v |= p << (2*j); m |= 3 << (2*j)
+            out += struct.pack('<II', v, m)
+    return hdr + bytes(out)
+
+def vbpic(w_, h_, rows):
+    """VB native picture without a mask (the title): jagobj header with
+    depth 4, then per column ceil(h/16) little-endian 32-bit words, 2bpp,
+    top pixel in the low bits; rows[y][x] = shade 0..3"""
+    nw = (h_ + 15) // 16
+    out = bytearray()
+    for x in range(w_):
+        for k in range(nw):
+            v = 0
+            for j in range(min(16, h_ - k*16)):
+                v |= rows[k*16 + j][x] << (2*j)
+            out += struct.pack('<I', v)
+    return be16(w_) + be16(h_) + be16(4) + be16(nw) + be16(0)*4 + bytes(out)
+
+SFX_RATE = 5555         # 20MHz / (400 * 9): the VB timer period of 9 x 20us
+
+def vb_sfx_levels(smp, rate):
+    """PCM on the unsigned 8-bit scale (floats) -> 4-bit levels (0..15,
+    8 = silence) at SFX_RATE, an even number of them"""
+    n = len(smp)
+    vals = []
+    step = rate / SFX_RATE
+    t = 0.0
+    while t < n - 1:
+        # box filter over the source span of one output sample
+        a = int(t); b = max(a + 1, int(t + step))
+        seg = smp[a:min(b, n)]
+        vals.append(sum(seg) / len(seg) - 128)
+        t += step
+    # 4 bits leave little room, and the VSU is quiet: scale each sound so
+    # its 97th percentile reaches full scale through a soft knee (tanh), so
+    # the louder 3% are squashed rather than hard clipped (+1.5..4.5 dB RMS
+    # over plain 99.5th percentile scaling)
+    import math
+    mags = sorted(abs(v) for v in vals)
+    ref = mags[min(len(mags) - 1, int(len(mags) * 0.97))] if mags else 1
+    gain = 1.0 / max(ref, 8)
+    knee = math.tanh(1.2)
+    out = []
+    for v in vals:
+        y = math.tanh(v * gain * 1.2) / knee
+        lvl = int(y * 7.5 + 8 + 0.5)
+        out.append(min(15, max(0, lvl)))
+    # exact silence at either end is not stored
+    a, b = 0, len(out)
+    while a < b and out[a] == 8: a += 1
+    while b > a and out[b-1] == 8: b -= 1
+    out = out[a:b]
+    if len(out) & 1:
+        out.append(8)
+    return out
+
+def vb_sfx(levels):
+    """4-bit levels, two per byte, the first in the low nibble"""
+    if len(levels) & 1:
+        levels = list(levels) + [8]
+    return bytes(levels[k] | (levels[k + 1] << 4) for k in range(0, len(levels), 2))
