@@ -275,6 +275,29 @@ def vb_reject(d, numsectors):
                 outbyte += 1; outbit = 1
     return bytes(out)
 
+def texture1_with_dummy(tex1):
+    """TEXTURE1 with a dummy texture first. Texture number 0 is "no texture"
+    (sidedefs, R_TextureNumForName), so PC Doom's TEXTURE1 starts with
+    AASTINKY; the 32X's starts with a real one, ASH01, whose walls (MAP15)
+    would never be drawn. Every texture moves up one, its patch numbers (the
+    textures it is made of) too. R_InitTextures gives texture 0 texture 1's
+    data, as it does with the dummy in a PC WAD"""
+    n = struct.unpack('<i', tex1[:4])[0]
+    offs = struct.unpack('<%di' % n, tex1[4:4 + 4*n])
+    entries = [struct.pack('<8sihhih', b'AASTINKY', 0, 64, 128, 0, 0) + bytes(2)]
+    for o in offs:
+        pc = struct.unpack('<h', tex1[o+20:o+22])[0]
+        e = bytearray(tex1[o:o + 22 + 10*pc])
+        for q in range(pc):
+            pn = struct.unpack_from('<h', e, 22 + 10*q + 4)[0]
+            struct.pack_into('<h', e, 22 + 10*q + 4, pn + 1)
+        entries.append(bytes(e) + bytes(-len(e) & 3))   # word-aligned for the V810
+    out = bytearray(struct.pack('<i', n + 1))
+    pos = 4 + 4 * (n + 1)
+    for e in entries:
+        out += struct.pack('<i', pos); pos += len(e)
+    return bytes(out + b''.join(entries))
+
 def texture_names(tex1):
     """TEXTURE1's names in order, upper-cased as R_InitTextures keeps them"""
     n = struct.unpack('<i', tex1[:4])[0]
@@ -509,7 +532,7 @@ def main():
     # images: textures (column-major w x h; the 320 bytes the 32X lumps
     # carry after the texels are not used), 64x64 flats, sprite pixels
     ts, te = j.num('T_START'), j.num('T_END')
-    tex1 = bytearray(j.data(j.num('TEXTURE1')))
+    tex1 = bytearray(texture1_with_dummy(j.data(j.num('TEXTURE1'))))
     texnames = texture_names(bytes(tex1))
     ntex = struct.unpack('<i', tex1[:4])[0]
     texofs = struct.unpack('<%di' % ntex, tex1[4:4 + 4*ntex])
