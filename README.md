@@ -3,6 +3,8 @@
 A port of viciious/d32xr (the Doom 32X Resurrection engine) to the Nintendo
 Virtual Boy, built with sttng/v810-gcc.
 
+The porting was done with heavy support from Claude.ai
+
 ## Building
 
 1. Build sttng/v810-gcc and put its `bin` in `PATH` (or pass
