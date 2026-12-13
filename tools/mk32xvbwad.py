@@ -304,22 +304,36 @@ def texture_names(tex1):
     offs = struct.unpack('<%di' % n, tex1[4:4 + 4*n])
     return [tex1[o:o+8].upper() for o in offs]
 
-def vb_sides(d, texnames):
+NOTEX = collections.Counter()  # for the build's report: names the 32X lacks, one-sided walls with "-"
+
+def vb_sides(d, texnames, onesided=()):
     """30-byte sidedefs (three 8-character texture names) -> 10 bytes with
-    texture numbers, looked up as R_TextureNumForName does: "-" and unknown
-    names are texture 0"""
+    texture numbers, looked up as R_TextureNumForName does. "-" and unknown
+    names (PC textures the 32X dropped) are texture 0, which the 32X draws
+    like any other: its first texture, ASH01, wherever the wall part shows.
+    d32xr draws no texture 0 (texture1_with_dummy), so those parts get
+    ASH01's number: upper and lower textures (drawn only where the heights
+    differ) and the middle texture of one-sided lines (sidedef numbers in
+    onesided). Two-sided middle textures keep 0: the 32X draws none"""
     num = {nm: i for i, nm in reversed(list(enumerate(texnames)))}
     assert len(texnames) <= 256
-    def tex(nm):
-        if nm[:1] == b'-':
-            return 0
-        return num.get(nm.split(b'\0')[0].upper().ljust(8, b'\0'), 0)
+    tex0 = 1 if texnames[0].rstrip(b'\0') == b'AASTINKY' else 0   # the 32X's texture 0
+    def tex(nm, drawn):
+        name = nm.split(b'\0')[0].upper()
+        t = 0 if nm[:1] == b'-' else num.get(name.ljust(8, b'\0'), 0)
+        if t == 0 and drawn:
+            if nm[:1] != b'-':
+                NOTEX[name.decode()] += 1
+            elif drawn == 'mid':
+                NOTEX['-'] += 1
+            return tex0
+        return t
     o = bytearray()
-    for p in range(0, len(d), 30):
+    for k, p in enumerate(range(0, len(d), 30)):
         xoff, yoff = struct.unpack('<hh', d[p:p+4])
         top, bot, mid = d[p+4:p+12], d[p+12:p+20], d[p+20:p+28]
         sec, = struct.unpack('<h', d[p+28:p+30])
-        o += struct.pack('<hhhBBBx', xoff, yoff, sec, tex(top), tex(bot), tex(mid))
+        o += struct.pack('<hhhBBBx', xoff, yoff, sec, tex(top, True), tex(bot, True), tex(mid, 'mid' if k in onesided else False))
     return bytes(o)
 
 def vb_lines_sides(lines, sides, texnames):
@@ -327,7 +341,12 @@ def vb_lines_sides(lines, sides, texnames):
     keeps the low byte), special and tag as bytes. Sidedefs that are the same
     after vb_sides are shared, except those of special lines (switches and
     scrollers change theirs while playing); unused ones are dropped."""
-    sd = vb_sides(sides, texnames)
+    onesided = set()
+    for p in range(0, len(lines), 14):
+        s0, s1 = struct.unpack('<hh', lines[p+10:p+14])
+        if s1 < 0 and s0 >= 0:
+            onesided.add(s0)
+    sd = vb_sides(sides, texnames, onesided)
     rec = [sd[p:p+10] for p in range(0, len(sd), 10)]
     lo = bytearray()
     new_sides, shared, remap = [], {}, {}
@@ -604,6 +623,9 @@ def main():
     used_tn, used_fn = used_images(texnames, flatnames, used_tex, used_flat, switches, anims)
     used_tn |= {sky_of(num) for num in maps}
     textures = {nm: d for nm, d in textures.items() if nm in used_tn}
+    if NOTEX:
+        print('wall textures shown as ASH01, as on the 32X (its texture 0): %s' % ', '.join(
+            '%s %d' % ('one-sided "-"' if nm == '-' else nm, c) for nm, c in sorted(NOTEX.items())))
     print('left out as unused: textures %s, flats %s' % (
         ' '.join(sorted(set(dims_names) - used_tn)), ' '.join(nm for nm, _ in flats if nm not in used_fn)))
 
