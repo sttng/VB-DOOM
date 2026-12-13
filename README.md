@@ -29,14 +29,14 @@ The porting was done with heavy support from Claude.ai
 
    The files in `data/` are converted already; `data/README.md` describes
    them and their order in `data/content.json`. The sprites and palette are
-   the Doom 32X ROM's; the player's frames, which the 32X lacks (it has no
-   multiplayer), are Resurrection's front views, as the 32X's monsters
-   have only those. The interface pictures and sound effects are
-   Resurrection's: the 32X status bar is cut from 40 to 32 rows (rows 1-2
-   and 32-37 are plain stone), and the sounds lack NOWAY and SKLDTH, for
-   which the game plays OOF, as on the 32X. Upper and lower wall textures
-   that are missing in the maps ("-" where the wall shows, or a texture
-   Resurrection lacks) are taken from a neighbour.
+   the Doom 32X ROM's; the frames of the player and of the item respawn fog,
+   which the 32X lacks (it has no multiplayer), are Resurrection's front
+   views, as the 32X's monsters have only those. The interface pictures and
+   sound effects are Resurrection's: the 32X status bar is cut from 40 to 32
+   rows (rows 1-2 and 32-37 are plain stone), and the sounds lack NOWAY and
+   SKLDTH, for which the game plays OOF, as on the 32X. Upper and lower wall
+   textures that are missing in the maps ("-" where the wall shows, or a
+   texture Resurrection lacks) are taken from a neighbour.
 
 4. `make` builds `build/vbdoom.vb` (2 MB; `make ROMSIZE=0x400000` for 4 MB).
 

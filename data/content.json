@@ -531,6 +531,11 @@
     {"filename": "sprites/bal7d0.png", "name": "BAL7D0"},
     {"filename": "sprites/bal7e0.png", "name": "BAL7E0"},
     {"filename": "sprites/ifoga0.png", "name": "IFOGA0"},
+    {"filename": "sprites/ifogb0.png", "name": "IFOGB0"},
+    {"filename": "sprites/ifogc0.png", "name": "IFOGC0"},
+    {"filename": "sprites/ifogd0.png", "name": "IFOGD0"},
+    {"filename": "sprites/ifoge0.png", "name": "IFOGE0"},
+    {"filename": "sprites/gor4a0.png", "name": "GOR4A0"},
     {"filename": "sprites/playa0.png", "name": "PLAYA0"},
     {"filename": "sprites/playb0.png", "name": "PLAYB0"},
     {"filename": "sprites/playc0.png", "name": "PLAYC0"},
@@ -554,6 +559,5 @@
     {"filename": "sprites/playu0.png", "name": "PLAYU0"},
     {"filename": "sprites/playv0.png", "name": "PLAYV0"},
     {"filename": "sprites/playw0.png", "name": "PLAYW0"},
-    {"filename": "sprites/gor4a0.png", "name": "GOR4A0"},
     {"name": "S_END", "virtual": true}
 ]

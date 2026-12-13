@@ -15,9 +15,10 @@ game's 16 grey levels and store them in data/ as files any program opens:
     textures and flats and these sprites together; mk32xvbwad.py reduces
     the textures and flats to them and builds the shade tables from them
 
-The 32X has one player frame, an 8 x 8 dot (it has no multiplayer). The
-player's frames A-W come from Resurrection, as the 32X's monsters have
-them: the front view only. data/content.json lists the sprites between
+The 32X has no multiplayer, and lacks what only that shows: the player
+and the fog where an item respawns (deathmatch) each have one frame, an
+8 x 8 dot. Their frames (player A-W, fog A-E) come from Resurrection, as
+the 32X's monsters have them: the front view only. data/content.json lists the sprites between
 S_START and S_END.
 
 usage: mksprites.py doom32x.32x resurrection.32x [data/content.json]
@@ -45,15 +46,15 @@ def jag_sprites(w, before=None):
             k += 1
     return out
 
-def player_frames(r):
-    """Resurrection's player frames A-W, front view: [(name, header, pixels)]
-    named as single-view frames (PLAYB0); d32xr's sprite format"""
+def res_frames(r, sprite, frames):
+    """Resurrection's frames of a sprite, front view: [(name, header,
+    pixels)] named as single-view frames (PLAYB0); d32xr's sprite format"""
     s0, s1 = r.num('S_START'), r.num('S_END')
     k, out = s0 + 1, []
     while k < s1:
         nm = r.lumps[k][0]
-        if nm[:4] == 'PLAY' and nm[5] in '01' and r.lumps[k + 1][0] == '.':
-            out.append(('PLAY' + nm[4] + '0', r.data(k), r.data(k + 1)))
+        if nm[:4] == sprite and nm[4] in frames and nm[5] in '01' and r.lumps[k + 1][0] == '.':
+            out.append((sprite + nm[4] + '0', r.data(k), r.data(k + 1)))
         k += 1
     return out
 
@@ -121,17 +122,23 @@ def main():
     rpal = r.data(r.num('PLAYPALS'))[:768]
     sprnames = m.engine_names()[1]
     all32 = [x for x in jag_sprites(j) if x[0][:4] in sprnames]
+    # the dots go; Resurrection's frames take their places
     at = [x[0] for x in all32].index('PLAYA0')
     sprites32 = all32[:at] + all32[at + 1:]
-    players = player_frames(r)
-    scale, moved = m.grey_scale(scale_weights(r, sprites32, pal32, players, rpal))
+    f = [x[0] for x in sprites32].index('IFOGA0')
+    sprites32 = sprites32[:f] + sprites32[f + 1:]
+    players = res_frames(r, 'PLAY', 'ABCDEFGHIJKLMNOPQRSTUVW')
+    fog = res_frames(r, 'IFOG', 'ABCDE')
+    scale, moved = m.grey_scale(scale_weights(r, sprites32, pal32, players + fog, rpal))
     g32, gres = m.grey_map(pal32, scale), m.grey_map(rpal, scale)
     sprites = [(nm,) + m.jag_sprite_greys(hdr, pix, g32) for nm, hdr, pix in sprites32]
     # the player's frames where the 32X's dot was
     sprites[at:at] = [(nm,) + m.d32xr_sprite_greys(hdr, pix, gres) for nm, hdr, pix in players]
+    f += len(players) if f >= at else 0
+    sprites[f:f] = [(nm,) + m.d32xr_sprite_greys(hdr, pix, gres) for nm, hdr, pix in fog]
     write_data(os.path.dirname(os.path.abspath(a.content)), a.content, pal32, scale, sprites)
-    print('%d sprites (%d player frames from Resurrection); 16 grey levels: %.1f%% of texel x light pairs one dither step off'
-          % (len(sprites), len(players), 100 * moved))
+    print('%d sprites (%d frames from Resurrection); 16 grey levels: %.1f%% of texel x light pairs one dither step off'
+          % (len(sprites), len(players) + len(fog), 100 * moved))
 
 if __name__ == '__main__':
     main()
