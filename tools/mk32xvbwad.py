@@ -1,33 +1,35 @@
 #!/usr/bin/env python3
 """
-mk32xvbwad.py - build the Virtual Boy Doom WAD from the IWAD inside the
-Doom 32X ROM (maps, textures, flats, sky, sprites, palettes), converted
-to the layout the d32xr engine expects:
+mk32xvbwad.py - build the Virtual Boy Doom WAD from the Doom 32X
+Resurrection ROM (d32xr's release, v3.5: maps, textures, flats, skies) and
+data/, converted to the layout the d32xr engine expects:
 
   * LZSS lumps decompressed (ROM space is cheap, RAM is not)
-  * textures, flats and sprite pixels reduced to 16 grey levels and stored
-    two images per byte (TEXPOOL, FLATPOOL, SPRPOOL), with shade tables for
-    either nibble (VBCMAP16, VBCMAP8)
-  * VERTEXES / NODES converted from Jaguar big-endian fixed to PC shorts
-  * Jaguar sprite headers rewritten to d32xr posts, S_START/S_END + POFFSETS
+  * textures and flats reduced to the 16 grey levels of data/greys.json
+    and stored two images per byte (TEXPOOL, FLATPOOL), with shade tables
+    for either nibble (VBCMAP16, VBCMAP8); composite textures (base and
+    decals) made plain, the skies made textures
   * maps rebuilt by ZokumBSP when it is found (smaller blockmaps); sidedefs
-    with texture numbers and shared where equal, sectors with flat numbers,
-    linedefs with byte-sized fields
+    with texture numbers and shared where equal, missing upper and lower
+    textures filled from a neighbour, sectors with flat numbers, linedefs
+    with byte-sized fields
+  * the 17 maps of the 32X version (MAP01-15, 23, 24)
 
-The 32X IWAD has no status bar, menu graphics or sound effects (the 32X
-version keeps them on the 68000 side). They come from Doom 32X
-Resurrection, converted by mkres.py and stored in data/graphics (PNG) and
-data/sounds (WAVE); data/content.json lists them, and the title picture
-(data/graphics/m_title.png and m_title_r.png, left and right eye), in the
-engine's order. Music: data/music.
+From data/ (data/content.json lists the files in the engine's order):
+sprites (data/sprites, the 32X's in 16 grey levels and the player's frames,
+made by mksprites.py, S_START/S_END + POFFSETS), the palette
+(data/palette.png) and grey levels (data/greys.json), the status bar, menu
+graphics and sound effects (data/graphics, data/sounds, made by mkres.py),
+the title (data/graphics/m_title.png and m_title_r.png, left and right
+eye) and music (data/music).
 
-usage: mk32xvbwad.py doom32x.32x out.wad
+usage: mk32xvbwad.py resurrection.32x out.wad
 """
 import sys, struct, argparse, os, collections, shutil
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from jagwad import JagWad
 import vbwad as vw
-from pngread import read_png
+from pngfile import read_png, read_grab
 
 MAPNAMES = {1: "Hangar", 2: "Plant", 3: "Toxin Refinery", 4: "Command Control",
     5: "Phobos Lab", 6: "Central Processing", 7: "Computer Station",
@@ -57,35 +59,6 @@ def extract_iwad(path):
                 return out
         i += 4
 
-def jag_sprite_to_d32x(hdr):
-    w, h, left, top = struct.unpack('>hhhh', hdr[:8])
-    out = bytearray(vw.be16(w) + vw.be16(left) + vw.be16(top))
-    cpos = len(out); out += b'\0\0' * w
-    for x in range(w):
-        ofs = struct.unpack('>H', hdr[8+2*x:10+2*x])[0]
-        struct.pack_into('>H', out, cpos + 2*x, len(out))
-        posts = []
-        while True:
-            td, ln = hdr[ofs], hdr[ofs+1]
-            if td == 0xff: break
-            dofs = struct.unpack('>H', hdr[ofs+2:ofs+4])[0]
-            k = 0
-            while k < ln:
-                n = min(128, ln - k)
-                posts.append([td + k, n - 1, dofs + k])
-                k += n
-            ofs += 4
-        # the engine stops at the post whose length has bit 7 set, so only
-        # an empty column needs the 0xff terminator
-        if posts:
-            posts[-1][1] |= 0x80
-        for td, ln, dofs in posts:
-            out += bytes([td, ln]) + vw.ube16(dofs)
-        if not posts:
-            out += b'\xff\0\0\0'
-    return bytes(out)
-
-
 # ---------------------------------------------------------------------------
 # images: 16 grey levels, two images per byte
 
@@ -97,18 +70,19 @@ def dither_level(lum, row):
     l = 1.0 - lum if row == 32 else lum * (32 - row) / 32.0
     return max(0, min(12, int(round(l * 12))))
 
-def grey_levels(pal, use, gamma=0.75):
-    """Map the palette onto 16 grey levels. A colour's brightness on screen
-    at any light row depends only on its luminance, so the grey levels are
-    runs of the used colours sorted by luminance, chosen by dynamic
-    programming to move the fewest (texel, light row) pairs to another
-    dither level (about 6%, by one step). use: texel count per palette index.
-    Returns (grey level of each palette index, dither level [row][grey])."""
-    lum = [((0.299*pal[i*3] + 0.587*pal[i*3+1] + 0.114*pal[i*3+2]) / 255.0) ** gamma
-           for i in range(256)]
-    weight = collections.defaultdict(int)
-    for i, c in use.items():
-        weight[lum[i]] += c
+def pal_lum(pal, gamma=0.75):
+    """each palette colour's luminance ** gamma, 0..1"""
+    return [((0.299*pal[i*3] + 0.587*pal[i*3+1] + 0.114*pal[i*3+2]) / 255.0) ** gamma
+            for i in range(len(pal) // 3)]
+
+def grey_scale(weight):
+    """The 16 grey levels the textures, flats and sprites are reduced to. A
+    colour's brightness on screen at any light row depends only on its
+    luminance, so the grey levels are runs of the used luminances, chosen by
+    dynamic programming to move the fewest (texel, light row) pairs to
+    another dither level (about 6%, by one step). weight: texel count per
+    luminance (pal_lum). Returns ({'levels': [lowest, highest luminance] per
+    grey level, 'dither': dither level [row][grey]}, the share moved)."""
     ls = sorted(weight)
     n = len(ls)
     lv = [[dither_level(x, r) for r in range(33)] for x in ls]
@@ -148,13 +122,81 @@ def grey_levels(pal, use, gamma=0.75):
             for q in range(a, b):
                 c[lv[q][r]] += weight[ls[q]]
             lev[r][g] = c.most_common(1)[0][0]
-    # every palette index, used or not, to the run nearest its luminance
-    def grey(x):
-        return min(range(k), key=lambda g: 0 if ls[runs[g][0]] <= x <= ls[runs[g][1] - 1]
-                   else min(abs(x - ls[runs[g][0]]), abs(x - ls[runs[g][1] - 1])))
-    grey_of = [grey(lum[i]) for i in range(256)]
     moved = dp[k][n] / (sum(weight.values()) * 33)
-    return grey_of, lev, moved
+    return {'levels': [[ls[a], ls[b - 1]] for a, b in runs], 'dither': lev}, moved
+
+def grey_map(pal, scale):
+    """every palette index, used or not, to the grey level whose luminances
+    hold its own, or the nearest"""
+    lv = scale['levels']
+    def grey(x):
+        return min(range(len(lv)), key=lambda g: 0 if lv[g][0] <= x <= lv[g][1]
+                   else min(abs(x - lv[g][0]), abs(x - lv[g][1])))
+    return [grey(x) for x in pal_lum(pal)]
+
+def jag_sprite_greys(hdr, pix, grey_of):
+    """a 32X/Jaguar sprite (header lump, pixel lump) as (w, h, left, top,
+    rows) with rows[y][x] a grey level or None (transparent)"""
+    w, h, left, top = struct.unpack('>hhhh', hdr[:8])
+    rows = [[None] * w for _ in range(h)]
+    for x in range(w):
+        ofs = struct.unpack('>H', hdr[8+2*x:10+2*x])[0]
+        while hdr[ofs] != 0xff:
+            td, ln = hdr[ofs], hdr[ofs+1]
+            dofs = struct.unpack('>H', hdr[ofs+2:ofs+4])[0]
+            for q in range(ln):
+                if 0 <= td + q < h:
+                    rows[td + q][x] = grey_of[pix[dofs + q]]
+            ofs += 4
+    return w, h, left, top, rows
+
+def d32xr_sprite_greys(hdr, pix, grey_of):
+    """a d32xr sprite (Resurrection's: header w, h, left, top, column
+    offsets, posts of top delta, length - 1 with bit 7 on a column's last,
+    pixel offset; an empty column is 0xff) as jag_sprite_greys gives it"""
+    w, h, left, top = struct.unpack('>hhhh', hdr[:8])
+    rows = [[None] * w for _ in range(h)]
+    for x in range(w):
+        ofs = struct.unpack('>H', hdr[8+2*x:10+2*x])[0]
+        while hdr[ofs] != 0xff:
+            td, ln = hdr[ofs], hdr[ofs+1]
+            dofs = struct.unpack('>H', hdr[ofs+2:ofs+4])[0]
+            for q in range((ln & 0x7f) + 1):
+                if 0 <= td + q < h:
+                    rows[td + q][x] = grey_of[pix[dofs + q]]
+            ofs += 4
+            if ln & 0x80:
+                break
+    return w, h, left, top, rows
+
+def sprite_lumps(w, h, left, top, rows):
+    """a sprite (rows[y][x]: grey level or None) as the engine's header lump
+    (d32xr posts: top delta, length - 1 with bit 7 on a column's last post,
+    pixel offset) and its pixels, one grey level a byte"""
+    out = bytearray(vw.be16(w) + vw.be16(left) + vw.be16(top))
+    cpos = len(out); out += b'\0\0' * w
+    pix = bytearray()
+    for x in range(w):
+        struct.pack_into('>H', out, cpos + 2*x, len(out))
+        posts = []
+        y = 0
+        while y < h:
+            if rows[y][x] is None:
+                y += 1; continue
+            y0 = y
+            while y < h and rows[y][x] is not None and y - y0 < 128:
+                y += 1
+            posts.append([y0, y - y0 - 1, len(pix)])
+            pix += bytes(rows[q][x] for q in range(y0, y))
+        # the engine stops at the post whose length has bit 7 set, so only
+        # an empty column needs the 0xff terminator
+        if posts:
+            posts[-1][1] |= 0x80
+        for td, ln, dofs in posts:
+            out += bytes([td, ln]) + vw.ube16(dofs)
+        if not posts:
+            out += b'\xff\0\0\0'
+    return bytes(out), bytes(pix)
 
 def vbcmap(lev):
     """Shade tables: 2 planes x 33 light rows x 256 16-bit entries, one per
@@ -275,28 +317,96 @@ def vb_reject(d, numsectors):
                 outbyte += 1; outbit = 1
     return bytes(out)
 
-def texture1_with_dummy(tex1):
-    """TEXTURE1 with a dummy texture first. Texture number 0 is "no texture"
-    (sidedefs, R_TextureNumForName), so PC Doom's TEXTURE1 starts with
-    AASTINKY; the 32X's starts with a real one, ASH01, whose walls (MAP15)
-    would never be drawn. Every texture moves up one, its patch numbers (the
-    textures it is made of) too. R_InitTextures gives texture 0 texture 1's
-    data, as it does with the dummy in a PC WAD"""
+def res_textures(r):
+    """Doom 32X Resurrection's textures: (TEXTURE1, {name: texels}), texels
+    column-major w x h palette indices (its lumps carry mip levels after
+    them). Its composite textures (a base texture and decals, which d32xr
+    combines while drawing, 8 bits a pixel) are made plain textures here, as
+    R_InitTextures and R_CompositeColumn would combine them: the base's
+    column repeated down the texture, each decal over its rows, clipped to
+    the texture; their TEXTURE1 entries lose their patches."""
+    tex1 = bytearray(r.data(r.num('TEXTURE1')))
     n = struct.unpack('<i', tex1[:4])[0]
     offs = struct.unpack('<%di' % n, tex1[4:4 + 4*n])
-    entries = [struct.pack('<8sihhih', b'AASTINKY', 0, 64, 128, 0, 0) + bytes(2)]
+    ts, te = r.num('T_START'), r.num('T_END')
+    lumps = {r.lumps[k][0]: k for k in range(ts + 1, te)}
+    ent = []
     for o in offs:
+        nm = bytes(tex1[o:o+8]).rstrip(b'\0').upper().decode()
+        w, h = struct.unpack('<hh', tex1[o+12:o+16])
         pc = struct.unpack('<h', tex1[o+20:o+22])[0]
-        e = bytearray(tex1[o:o + 22 + 10*pc])
-        for q in range(pc):
-            pn = struct.unpack_from('<h', e, 22 + 10*q + 4)[0]
-            struct.pack_into('<h', e, 22 + 10*q + 4, pn + 1)
-        entries.append(bytes(e) + bytes(-len(e) & 3))   # word-aligned for the V810
-    out = bytearray(struct.pack('<i', n + 1))
-    pos = 4 + 4 * (n + 1)
-    for e in entries:
-        out += struct.pack('<i', pos); pos += len(e)
-    return bytes(out + b''.join(entries))
+        patches = [struct.unpack('<hhh', tex1[o+22+10*q:o+28+10*q]) for q in range(pc)]
+        ent.append((nm, w, h, patches, o))
+    raw = {nm: r.data(lumps[nm])[:w*h] for nm, w, h, _, _ in ent if nm in lumps}
+    def lumpof(i):
+        # a texture's lump, as R_InitTextures sets texture->lumpnum
+        nm, w, h, patches, _ = ent[i]
+        if nm in raw:
+            return nm
+        if patches and 0 <= patches[0][2] < len(ent) and patches[0][2] != i:
+            return lumpof(patches[0][2])
+        return None
+    texels = dict(raw)
+    for i, (nm, w, h, patches, o) in enumerate(ent):
+        if nm in raw or not patches:
+            continue
+        base = lumpof(i)
+        if base is None:
+            continue
+        decals = []
+        for ox, oy, t in patches:
+            if not (0 <= t < len(ent)) or lumpof(t) is None:
+                continue
+            dn = lumpof(t); dw, dh = ent[t][1], ent[t][2]
+            if ox >= w or ox + dw - 1 < 0 or oy >= h or oy + dh - 1 < 0:
+                continue
+            decals.append((ox, min(ox + dw - 1, w - 1), oy, oy + dh - 1, dn, dw, dh))
+        bw, bh = ent[[e[0] for e in ent].index(base)][1:3]
+        col = bytearray()
+        for x in range(w):
+            cover = [d for d in decals if d[0] <= x <= d[1]]
+            if not cover:
+                c = raw[base][(x % bw) * bh:(x % bw) * bh + bh]
+                col += bytes(c[y % bh] for y in range(h))
+                continue
+            dst = bytearray(h)
+            for k, (x0, x1, y0, y1, dn, dw, dh) in enumerate(cover):
+                c = raw[dn][(x - x0) * dh:(x - x0) * dh + dh]
+                if k == 0:
+                    for y in range(h):
+                        dst[y] = c[y % dh]
+                else:
+                    for y in range(max(0, y0), min(h, y1 + 1)):
+                        dst[y] = c[y - y0]
+            col += dst
+        texels[nm] = bytes(col)
+        struct.pack_into('<h', tex1, o + 20, 0)
+    # the skies are lumps of their own (256 x 128, column-major, after T_END);
+    # they become textures, as the 32X has them: the engine takes a sky's
+    # nibble from its texture
+    skies = []
+    for k in range(te + 1, r.num('F_START')):
+        nm = r.lumps[k][0]
+        if nm.startswith('SKY') and nm not in texels:
+            d = r.data(k)
+            h = 128; w = (len(d) - 320) // h
+            texels[nm] = d[:w*h]
+            skies.append(struct.pack('<8sihhih', nm.encode(), 0, w, h, 0, 0) + bytes(2))
+    if skies:
+        old = [bytes(tex1[o:o + 22 + 10 * struct.unpack('<h', tex1[o+20:o+22])[0]]) for o in offs]
+        old = [e + bytes(-len(e) & 3) for e in old]
+        tex1 = bytearray(struct.pack('<i', n + len(skies)))
+        pos = 4 + 4 * (n + len(skies))
+        for e in old + skies:
+            tex1 += struct.pack('<i', pos); pos += len(e)
+        tex1 += b''.join(old + skies)
+    return bytes(tex1), texels
+
+def res_flats(r):
+    """Resurrection's flats: [(name, 64 x 64 palette indices)] (its lumps
+    carry mip levels after them)"""
+    fs, fe = r.num('F_START'), r.num('F_END')
+    return [(r.lumps[k][0], r.data(k)[:4096]) for k in range(fs + 1, fe)]
 
 def texture_names(tex1):
     """TEXTURE1's names in order, upper-cased as R_InitTextures keeps them"""
@@ -304,49 +414,70 @@ def texture_names(tex1):
     offs = struct.unpack('<%di' % n, tex1[4:4 + 4*n])
     return [tex1[o:o+8].upper() for o in offs]
 
-NOTEX = collections.Counter()  # for the build's report: names the 32X lacks, one-sided walls with "-"
-
-def vb_sides(d, texnames, onesided=()):
+def vb_sides(d, texnames):
     """30-byte sidedefs (three 8-character texture names) -> 10 bytes with
-    texture numbers, looked up as R_TextureNumForName does. "-" and unknown
-    names (PC textures the 32X dropped) are texture 0, which the 32X draws
-    like any other: its first texture, ASH01, wherever the wall part shows.
-    d32xr draws no texture 0 (texture1_with_dummy), so those parts get
-    ASH01's number: upper and lower textures (drawn only where the heights
-    differ) and the middle texture of one-sided lines (sidedef numbers in
-    onesided). Two-sided middle textures keep 0: the 32X draws none"""
+    texture numbers, looked up as R_TextureNumForName does: "-" and unknown
+    names are texture 0, no texture"""
     num = {nm: i for i, nm in reversed(list(enumerate(texnames)))}
     assert len(texnames) <= 256
-    tex0 = 1 if texnames[0].rstrip(b'\0') == b'AASTINKY' else 0   # the 32X's texture 0
-    def tex(nm, drawn):
-        name = nm.split(b'\0')[0].upper()
-        t = 0 if nm[:1] == b'-' else num.get(name.ljust(8, b'\0'), 0)
-        if t == 0 and drawn:
-            if nm[:1] != b'-':
-                NOTEX[name.decode()] += 1
-            elif drawn == 'mid':
-                NOTEX['-'] += 1
-            return tex0
-        return t
+    def tex(nm):
+        if nm[:1] == b'-':
+            return 0
+        return num.get(nm.split(b'\0')[0].upper().ljust(8, b'\0'), 0)
     o = bytearray()
-    for k, p in enumerate(range(0, len(d), 30)):
+    for p in range(0, len(d), 30):
         xoff, yoff = struct.unpack('<hh', d[p:p+4])
         top, bot, mid = d[p+4:p+12], d[p+12:p+20], d[p+20:p+28]
         sec, = struct.unpack('<h', d[p+28:p+30])
-        o += struct.pack('<hhhBBBx', xoff, yoff, sec, tex(top, True), tex(bot, True), tex(mid, 'mid' if k in onesided else False))
+        o += struct.pack('<hhhBBBx', xoff, yoff, sec, tex(top), tex(bot), tex(mid))
     return bytes(o)
 
-def vb_lines_sides(lines, sides, texnames):
+MISSING = collections.Counter()     # for the build's report
+
+def fill_missing(lines, sides, sectors, texnames):
+    """Upper and lower textures that are "-" or unknown get a neighbour's:
+    the other side's texture for that part, else this side's other
+    textures, else the other side's others. The engine draws nothing for
+    texture 0, and the maps have a few such parts that show (and parts that
+    show once a door or lift moves); the 32X drew its first texture there.
+    Upper and lower textures are drawn only where the heights differ, so
+    the hidden ones change nothing. Counted for the report: unknown names,
+    and "-" parts that show when the level starts."""
+    known = {t.rstrip(b'\0') for t in texnames[1:]}
+    sd = [bytearray(sides[p:p+30]) for p in range(0, len(sides), 30)]
+    name = lambda s, part: bytes(s[4 + 8*part:12 + 8*part]).split(b'\0')[0].upper()
+    good = lambda t: t[:1] != b'-' and t in known
+    sec = [struct.unpack('<hh8s8s', sectors[p:p+20]) for p in range(0, len(sectors), 26)]
+    sky = lambda k: sec[k][3].split(b'\0')[0].upper().startswith(b'F_SKY')
+    for p in range(0, len(lines), 14):
+        s0, s1 = struct.unpack('<hh', lines[p+10:p+14])
+        if s0 < 0 or s1 < 0:
+            continue
+        for a, b in ((s0, s1), (s1, s0)):
+            fa, fb = struct.unpack('<h', sd[a][28:30])[0], struct.unpack('<h', sd[b][28:30])[0]
+            for part in (0, 1):         # upper, lower
+                t = name(sd[a], part)
+                if good(t):
+                    continue
+                order = [(sd[b], part)] + [(sd[a], q) for q in (0, 1, 2) if q != part] + \
+                        [(sd[b], q) for q in (0, 1, 2) if q != part]
+                new = next((name(s, q) for s, q in order if good(name(s, q))), None)
+                if new is None:
+                    continue
+                if t[:1] != b'-':
+                    MISSING[t.decode()] += 1
+                elif (part == 1 and sec[fb][0] > sec[fa][0]) or \
+                     (part == 0 and sec[fb][1] < sec[fa][1] and not (sky(fa) and sky(fb))):
+                    MISSING['-'] += 1
+                sd[a][4 + 8*part:12 + 8*part] = new.ljust(8, b'\0')
+    return b''.join(bytes(x) for x in sd)
+
+def vb_lines_sides(lines, sides, texnames, sectors):
     """LINEDEFS (14 bytes) -> 12: v1, v2, sidenum[2], then flags (the engine
     keeps the low byte), special and tag as bytes. Sidedefs that are the same
     after vb_sides are shared, except those of special lines (switches and
     scrollers change theirs while playing); unused ones are dropped."""
-    onesided = set()
-    for p in range(0, len(lines), 14):
-        s0, s1 = struct.unpack('<hh', lines[p+10:p+14])
-        if s1 < 0 and s0 >= 0:
-            onesided.add(s0)
-    sd = vb_sides(sides, texnames, onesided)
+    sd = vb_sides(fill_missing(lines, sides, sectors, texnames), texnames)
     rec = [sd[p:p+10] for p in range(0, len(sd), 10)]
     lo = bytearray()
     new_sides, shared, remap = [], {}, {}
@@ -462,6 +593,15 @@ def res_picture(path):
     w, h, rows = read_png(path, alpha=True)
     return vw.vbobj(w, h, [[None if c is None else (max(c) + 42) // 85 for c in r] for r in rows])
 
+def data_sprite(path):
+    """a sprite (PNG in the 16 grey levels, level x 17 or the nearest; a grAb
+    chunk with its offsets; transparent pixels stay so) as the engine's
+    header lump and its pixels"""
+    w, h, rows = read_png(path, alpha=True)
+    left, top = read_grab(path) or (w // 2, h)
+    return sprite_lumps(w, h, left, top, [[None if c is None else min(15, (round(0.299*c[0] + 0.587*c[1] + 0.114*c[2]) + 8) // 17)
+                                            for c in r] for r in rows])
+
 def read_wav(path):
     """a PCM WAVE file (8 or 16 bits, any rate, channels mixed): (rate,
     samples on the unsigned 8-bit scale, as floats)"""
@@ -510,10 +650,10 @@ def title_lump(path, path_r=None):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('rom', help='Doom 32X ROM (or its IWAD): maps, textures, flats, sprites, palette')
+    ap.add_argument('res', help='Doom 32X Resurrection ROM (or its WAD): maps, textures, flats, skies')
     ap.add_argument('outwad')
     ap.add_argument('--content', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'content.json'),
-                    help='list of the interface pictures and sound effects, paths relative to it (default: data/content.json)')
+                    help='list of the sprites, interface pictures and sound effects, paths relative to it; palette.png and greys.json beside it (default: data/content.json)')
     ap.add_argument('--music', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'music'),
                     help='folder with the D_*.it modules (default: data/music); "" for no music')
     ap.add_argument('--title', nargs='+', metavar='PNG',
@@ -521,23 +661,34 @@ def main():
     ap.add_argument('--zokumbsp', default='zokumbsp',
                     help='ZokumBSP executable for smaller maps (default: from PATH); "" for none')
     a = ap.parse_args()
-    j = JagWad(extract_iwad(a.rom))
-    # the interface pictures (PNG) and sound effects (WAVE)
+    r = JagWad(extract_iwad(a.res))
+    # data/: the interface pictures (PNG), sound effects (WAVE), sprites
+    # (PNG, in S_START..S_END), palette and grey levels
     import json
-    res = []
+    datadir = os.path.dirname(a.content)
+    res, sprites, insprites = [], [], False
     for e in json.load(open(a.content)):
         if e.get('virtual'):
-            res.append((e['name'], b''))
+            if e['name'] in ('S_START', 'S_END'):
+                insprites = e['name'] == 'S_START'
+            else:
+                res.append((e['name'], b''))
             continue
-        path = os.path.join(os.path.dirname(a.content), e['filename'])
-        if e['name'] == 'M_TITLE':
+        path = os.path.join(datadir, e['filename'])
+        if insprites:
+            sprites.append((e['name'],) + data_sprite(path))
+        elif e['name'] == 'M_TITLE':
             right = e.get('right') and os.path.join(os.path.dirname(a.content), e['right'])
             res.append((e['name'], title_lump(*(a.title or [path, right]))))
         else:
             res.append((e['name'], res_sound(path) if path.lower().endswith('.wav') else res_picture(path)))
     out = vw.Out()
 
-    out.add('PLAYPALS', j.data(j.num('PLAYPALS')))
+    w, h, px = read_png(os.path.join(datadir, 'palette.png'))
+    playpal = bytes(c for row in px for rgb in row for c in rgb)
+    assert len(playpal) == 768, 'palette.png: 16 x 16 colours'
+    scale = json.load(open(os.path.join(datadir, 'greys.json')))
+    out.add('PLAYPALS', playpal)
     out.add('VBCMAP16', b'')   # filled in once the images are read
     cmidx = len(out.lumps) - 1
     out.add('VBCMAP8', b'')
@@ -548,70 +699,49 @@ def main():
     for nm, d in res[:ds0]:
         out.add(nm, d)
 
-    # images: textures (column-major w x h; the 320 bytes the 32X lumps
-    # carry after the texels are not used), 64x64 flats, sprite pixels
-    ts, te = j.num('T_START'), j.num('T_END')
-    tex1 = bytearray(texture1_with_dummy(j.data(j.num('TEXTURE1'))))
+    # images: textures (column-major w x h, composites made plain, skies
+    # added), 64x64 flats, from Resurrection
+    tex1, textures = res_textures(r)
+    tex1 = bytearray(tex1)
     texnames = texture_names(bytes(tex1))
     ntex = struct.unpack('<i', tex1[:4])[0]
     texofs = struct.unpack('<%di' % ntex, tex1[4:4 + 4*ntex])
-    dims = {bytes(tex1[o:o+8]).upper(): struct.unpack('<hh', tex1[o+12:o+16]) for o in texofs}
     dims_names = [bytes(tex1[o:o+8]).rstrip(b'\0').upper().decode() for o in texofs]
-    textures = {}
-    for k in range(ts+1, te):
-        nm = j.lumps[k][0]
-        w, h = dims[nm.encode().ljust(8, b'\0')]
-        textures[nm] = j.data(k)[:w*h]
-    fs, fe = j.num('F_START'), j.num('F_END')
-    flats = [(j.lumps[k][0], j.data(k)) for k in range(fs+1, fe)]
-    sprites = []        # sprites: everything before T_START, header + '.' pixel lump
-    k = 0
-    while k < ts:
-        nm = j.lumps[k][0]
-        if nm == '.' or k+1 >= ts or j.lumps[k+1][0] != '.':
-            k += 1; continue
-        sprites.append((nm, jag_sprite_to_d32x(j.data(k)), j.data(k+1)))
-        k += 2
+    flats = res_flats(r)
 
     # maps: converted first, so that unused images can be left out
-    mi = j.num('MAP01')
-    pcmaps = []         # the 32X maps in PC format
-    while mi >= 0:
-        lumps = {}
-        for q, ln in enumerate(MAPLUMPS):
-            assert j.lumps[mi+1+q][0] == ln
-            d = j.data(mi+1+q)
-            if ln == 'VERTEXES':
-                vv = struct.unpack('>%di' % (len(d)//4), d)
-                d = struct.pack('<%dh' % len(vv), *[v >> 16 for v in vv])
-            elif ln == 'NODES':
-                o = bytearray()
-                for p in range(0, len(d), 56):
-                    f = struct.unpack('>12i2i', d[p:p+56])
-                    o += struct.pack('<4h', *[v >> 16 for v in f[:4]])
-                    o += struct.pack('<8h', *[v >> 16 for v in f[4:12]])
-                    o += struct.pack('<2H', f[12] & 0xffff, f[13] & 0xffff)
-                d = bytes(o)
-            elif ln == 'BLOCKMAP':
-                d = struct.pack('<%dh' % (len(d)//2), *struct.unpack('>%dh' % (len(d)//2), d))
-            lumps[ln] = d
-        pcmaps.append((j.lumps[mi][0], lumps))
-        mi = next((x for x in range(mi+11, len(j.lumps)) if j.lumps[x][0].startswith('MAP')), -1)
+    pcmaps = []
+    for num in sorted(MAPNAMES):
+        mi = r.num('MAP%02d' % num)
+        assert [r.lumps[mi+1+q][0] for q in range(len(MAPLUMPS))] == MAPLUMPS, 'MAP%02d' % num
+        pcmaps.append(('MAP%02d' % num, {ln: r.data(mi+1+q) for q, ln in enumerate(MAPLUMPS)}))
     zk = shutil.which(a.zokumbsp) if a.zokumbsp else None
     if zk:
         pcmaps = zokumbsp(zk, pcmaps)
     else:
-        print('ZokumBSP not found: maps keep the 32X nodes and blockmap')
+        # Resurrection's own: SEGS, SSECTORS and NODES in d32xr's form
+        # (big-endian; SSECTORS as seg counts), BLOCKMAP as on the PC
+        print('ZokumBSP not found: maps keep Resurrection\'s nodes and blockmap')
+        swap = lambda d: struct.pack('<%dH' % (len(d)//2), *struct.unpack('>%dH' % (len(d)//2), d))
+        for mn, lumps in pcmaps:
+            lumps['SEGS'], lumps['NODES'] = swap(lumps['SEGS']), swap(lumps['NODES'])
+            counts = struct.unpack('>%dh' % (len(lumps['SSECTORS'])//2), lumps['SSECTORS'])
+            ss, first = bytearray(), 0
+            for c in counts:
+                ss += struct.pack('<hh', c, first); first += c
+            lumps['SSECTORS'] = bytes(ss)
+            lumps['compact'] = True
     flatnames = [nm.encode().upper() for nm, _ in flats]
     maps, used_tex, used_flat = [], set(), set()
     for mn, lumps in pcmaps:
         maps.append(int(mn[3:]))
         # ROM-ready formats
         verts = [struct.unpack('<hh', lumps['VERTEXES'][p:p+4]) for p in range(0, len(lumps['VERTEXES']), 4)]
-        lumps['SEGS'] = vb_segs(lumps['SEGS'])
-        lumps['NODES'] = vb_nodes(lumps['NODES'], verts)
+        if not lumps.pop('compact', False):
+            lumps['SEGS'] = vb_segs(lumps['SEGS'])
+            lumps['NODES'] = vb_nodes(lumps['NODES'], verts)
         lumps['REJECT'] = vb_reject(lumps['REJECT'], len(lumps['SECTORS']) // 26)
-        lumps['LINEDEFS'], lumps['SIDEDEFS'] = vb_lines_sides(lumps['LINEDEFS'], lumps['SIDEDEFS'], texnames)
+        lumps['LINEDEFS'], lumps['SIDEDEFS'] = vb_lines_sides(lumps['LINEDEFS'], lumps['SIDEDEFS'], texnames, lumps['SECTORS'])
         lumps['SECTORS'] = vb_sectors(lumps['SECTORS'], flatnames)
         for q in range(0, len(lumps['SIDEDEFS']), 10):
             used_tex.update(lumps['SIDEDEFS'][q+6:q+9])
@@ -622,22 +752,23 @@ def main():
     sprites = [x for x in sprites if x[0][:4] in sprnames]
     used_tn, used_fn = used_images(texnames, flatnames, used_tex, used_flat, switches, anims)
     used_tn |= {sky_of(num) for num in maps}
+    textures_all = set(textures)
     textures = {nm: d for nm, d in textures.items() if nm in used_tn}
-    if NOTEX:
-        print('wall textures shown as ASH01, as on the 32X (its texture 0): %s' % ', '.join(
-            '%s %d' % ('one-sided "-"' if nm == '-' else nm, c) for nm, c in sorted(NOTEX.items())))
+    if MISSING:
+        print('upper/lower textures taken from a neighbour: %s' % ', '.join(
+            '%s %d' % ('"-" showing' if nm == '-' else nm, c) for nm, c in sorted(MISSING.items())))
+    nodata = sorted(t for t in used_tn if t not in textures and t in dims_names[1:])
+    if nodata:
+        print('warning: textures used but without texels: %s' % ' '.join(nodata))
     print('left out as unused: textures %s, flats %s' % (
         ' '.join(sorted(set(dims_names) - used_tn)), ' '.join(nm for nm, _ in flats if nm not in used_fn)))
 
-    use = collections.Counter()
-    for d in list(textures.values()) + [d for nm, d in flats if nm in used_fn] + [p for _, _, p in sprites]:
-        use.update(d)
-    grey, lev, moved = grey_levels(j.data(j.num('PLAYPALS')), use)
-    cm = vbcmap(lev)
+    # the 16 grey levels (data/greys.json) and their shade tables
+    grey = grey_map(r.data(r.num('PLAYPALS'))[:768], scale)
+    cm = vbcmap(scale['dither'])
     out.lumps[cmidx] = ('VBCMAP16', cm)
     out.lumps[cmidx + 1] = ('VBCMAP8', bytes((e & 15) | (((e >> 8) & 15) << 4)
                                              for e in struct.unpack('<%dH' % (len(cm)//2), cm)))
-    print('16 grey levels: %.1f%% of texel x light pairs one dither step off' % (100 * moved))
     tg = bytes.maketrans(bytes(range(256)), bytes(grey))
 
     # textures: the lane goes in TEXTURE1's unused columndirectory field
@@ -657,10 +788,13 @@ def main():
     out.add('TEXTURE1', bytes(tex1))
     out.add('TEXPOOL', tpool)
     out.add('T_START')
-    for k in range(ts+1, te):
-        nm = j.lumps[k][0]
-        # an unused texture keeps its number but has no texels
-        out.add(nm, vw.Ref('TEXPOOL', tplace[nm][1], len(timg[nm])) if nm in timg else vw.Ref('TEXPOOL', 0, 0))
+    for nm in dims_names:
+        # a texture with texels has a lump; an unused one keeps its number
+        # but has no texels
+        if nm in timg:
+            out.add(nm, vw.Ref('TEXPOOL', tplace[nm][1], len(timg[nm])))
+        elif nm in textures_all:
+            out.add(nm, vw.Ref('TEXPOOL', 0, 0))
     out.add('T_END')
 
     # flats: flat n is in lane n & 1 (the engine knows it from the number);
@@ -679,7 +813,7 @@ def main():
 
     # sprites: POFFSETS gives each header and pixel lump its pixels' place
     # in the pool and length, with the lane in bit 15 of the length
-    simg = {n: p.translate(tg) for n, (_, _, p) in enumerate(sprites)}
+    simg = {n: p for n, (_, _, p) in enumerate(sprites)}
     splace = place_in_lanes(simg)
     out.add('SPRPOOL', nibble_pool(simg, splace))
     out.add('POFFSETS', b'\0' * (12 * len(sprites)))

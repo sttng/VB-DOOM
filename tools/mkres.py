@@ -17,11 +17,12 @@ the game's WAD as they are.
 
 usage: mkres.py resurrection.32x [data/content.json]
 """
-import sys, os, argparse, json, struct, zlib, wave
+import sys, os, argparse, json, struct, wave
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from jagwad import JagWad, jag_pic
 import vbwad as vw
 import imaadpcm
+from pngfile import write_png
 from mk32xvbwad import extract_iwad, engine_names
 
 CONTENT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'content.json')
@@ -49,17 +50,12 @@ def shades(name, pic, pal):
         return w, h, vw.vb_shades(rgb, gamma=0.75, normalize=True)
     return w, h, vw.vb_shades(rgb)
 
-def write_png(path, w, h, rows):
+def write_shades(path, w, h, rows):
     """rows[y][x]: shade 0..3, or None (palette entry 4, transparent)"""
-    def chunk(typ, body):
-        return struct.pack('>I', len(body)) + typ + body + struct.pack('>I', zlib.crc32(typ + body))
-    raw = b''.join(b'\0' + bytes(4 if c is None else c for c in r) for r in rows)
     clear = any(c is None for r in rows for c in r)
-    pal = bytes([0, 0, 0, 85, 0, 0, 170, 0, 0, 255, 0, 0] + ([0, 0, 0] if clear else []))
-    png = (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 3, 0, 0, 0))
-           + chunk(b'PLTE', pal) + (chunk(b'tRNS', b'\xff' * 4 + b'\0') if clear else b'')
-           + chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b''))
-    open(path, 'wb').write(png)
+    write_png(path, w, h, [[4 if c is None else c for c in r] for r in rows],
+              [(0, 0, 0), (85, 0, 0), (170, 0, 0), (255, 0, 0)] + ([(0, 0, 0)] if clear else []),
+              clear=4 if clear else None)
 
 def write_wav(path, levels):
     with wave.open(path, 'wb') as f:
@@ -75,8 +71,13 @@ def main():
     pal = res.data(res.num('PLAYPALS'))[:768]
     sounds_used = engine_names()[0]
     n = [0, 0]
+    insprites = False
     for e in json.load(open(a.content)):
-        if e.get('virtual') or e['name'] == 'M_TITLE':   # the title is ours
+        # the title is ours; the sprites are mksprites.py's
+        if e.get('virtual'):
+            insprites = {'S_START': True, 'S_END': False}.get(e['name'], insprites)
+            continue
+        if insprites or e['name'] == 'M_TITLE':
             continue
         k = res.num(e.get('source', e['name']))
         if k < 0:
@@ -90,7 +91,7 @@ def main():
             write_wav(path, vw.vb_sfx_levels([v / 256.0 + 128 for v in smp], rate))
             n[1] += 1
         else:
-            write_png(path, *shades(e['name'], jag_pic(res.data(k)), pal))
+            write_shades(path, *shades(e['name'], jag_pic(res.data(k)), pal))
             n[0] += 1
     print('%d pictures, %d sound effects' % tuple(n))
 

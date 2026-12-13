@@ -9,26 +9,34 @@ The porting was done with heavy support from Claude.ai
 
 1. Build sttng/v810-gcc and put its `bin` in `PATH` (or pass
    `V810=/path/to/bin/v810-` to make).
-2. Optional, for maps about 55 KB smaller: build ZokumBSP
-   (github.com/zokum-no/zokumbsp, commit 22af6de; later commits don't build
-   on Linux) and put `zokumbsp` in `PATH`, or pass `--zokumbsp path`.
-3. Build the WAD from **your own** Doom 32X ROM:
+2. Optional: build ZokumBSP (github.com/zokum-no/zokumbsp, commit 22af6de;
+   later commits don't build on Linux) and put `zokumbsp` in `PATH`, or
+   pass `--zokumbsp path`. It rebuilds the maps' nodes: 0.2% faster, but
+   the WAD is 9.5 KB bigger than with Resurrection's own (`--zokumbsp ""`).
+3. Build the WAD from **your own** Doom 32X Resurrection ROM (d32xr's
+   release, v3.5):
 
-       python3 tools/mk32xvbwad.py "Doom (Japan, USA).32x" build/vbdoom.wad
+       python3 tools/mk32xvbwad.py "Doom 32X Resurrection v3.5.32x" build/vbdoom.wad
 
    | Part | Source |
    |---|---|
-   | Maps, textures, flats, sprites, palette | the Doom 32X ROM |
+   | Maps, textures, flats, skies | the Resurrection ROM: the 17 maps of the 32X version |
+   | Sprites, palette, grey levels | `data/sprites`, `data/palette.png`, `data/greys.json` |
    | Status bar, faces, menu font and graphics | `data/graphics` |
    | Sound effects | `data/sounds` |
    | Title picture (left and right eye) | `data/graphics/m_title.png`, `m_title_r.png` (`--title` for others) |
    | Music | `data/music` (`--music`) |
 
-   The interface pictures and sound effects are Doom 32X Resurrection's,
-   converted; `data/README.md` describes their formats and their order in
-   `data/content.json`. The 32X status bar is cut from 40 to 32 rows (rows
-   1-2 and 32-37 are plain stone). The sounds lack NOWAY and SKLDTH; the
-   game plays OOF for them, as on the 32X.
+   The files in `data/` are converted already; `data/README.md` describes
+   them and their order in `data/content.json`. The sprites and palette are
+   the Doom 32X ROM's; the player's frames, which the 32X lacks (it has no
+   multiplayer), are Resurrection's front views, as the 32X's monsters
+   have only those. The interface pictures and sound effects are
+   Resurrection's: the 32X status bar is cut from 40 to 32 rows (rows 1-2
+   and 32-37 are plain stone), and the sounds lack NOWAY and SKLDTH, for
+   which the game plays OOF, as on the 32X. Upper and lower wall textures
+   that are missing in the maps ("-" where the wall shows, or a texture
+   Resurrection lacks) are taken from a neighbour.
 
 4. `make` builds `build/vbdoom.vb` (2 MB; `make ROMSIZE=0x400000` for 4 MB).
 
@@ -83,11 +91,12 @@ Join Game. Start cancels the wait.
   saves (`vbsave.c`), system glue (`vbsys.c`), startup (`crt0.s`), code
   placement (`vb.ld`).
 - `tools/` the WAD builder (`mk32xvbwad.py`, with `jagwad.py`, `vbwad.py`,
-  `pngread.py`), the Resurrection converter (`mkres.py`, with
-  `imaadpcm.py`) and the music converter (`it2vb.py`).
-- `data/` the interface pictures and title (`graphics`), sound effects
-  (`sounds`), their order (`content.json`) and the music (`music`); see
-  `data/README.md`.
+  `pngfile.py`), the converters that made `data/` (`mksprites.py` from
+  both ROMs, `mkres.py` with `imaadpcm.py` from Resurrection's) and the
+  music converter (`it2vb.py`).
+- `data/` the sprites (`sprites`), interface pictures and title
+  (`graphics`), sound effects (`sounds`), their order (`content.json`),
+  palette, grey levels and music (`music`); see `data/README.md`.
 - `host/` the PC test harness.
 
 ## How it works
@@ -152,8 +161,9 @@ Join Game. Start cancels the wait.
 
 Runs on hardware, in VUEPort, Lemur (also with two linked systems),
 Mednafen and the MiSTer core. In VUEPort, with 3D on, the MAP01 benchmark
-averages 16.0 fps in full detail and 20.1 fps in Low detail; 12.7 fps from a
-busier place (`-DBENCH_AT=-224,-3232,0`) and 10.5 fps among the monsters of
-MAP24 (`-DVB_STARTMAP=24 -DBENCH_AT=-576,64,0`). Options > Video > Show fps
+averages 15.9 fps in full detail and 20.0 fps in Low detail; 12.7 fps from a
+busier place (`-DBENCH_AT=-224,-3232,0`) and 8.1 fps among the monsters of
+MAP24 (`-DVB_STARTMAP=24 -DBENCH_AT=-576,64,0`; with the 32X's MAP24 the
+fight went otherwise and ended with the player dead: 10.5 fps). Options > Video > Show fps
 puts the average fps at the top of the screen, then the frame's time, game
 logic (L), 3D view (R) and wait for the display (W) in ms.
