@@ -922,7 +922,7 @@ void O_Drawer (void)
 		static const char *const help[][2] =
 		{
 			{ "Move, turn", "Left D-pad" },
-			{ "Run", "Right D-pad left/right" },
+			{ "Run", "Right D-pad left" },
 			{ "Weapon", "Right D-pad up/down" },
 			{ "Fire", "A" },
 			{ "Use", "B" },

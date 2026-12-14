@@ -167,21 +167,55 @@ def vbpic(w_, h_, rows, rows_r=None):
                 out += struct.pack('<I', v)
     return be16(w_) + be16(h_) + be16(4) + be16(nw) + be16(16 if rows_r else 0) + be16(0)*3 + bytes(out)
 
-SFX_RATE = 5555         # 20MHz / (400 * 9): the VB timer period of 9 x 20us
+SFX_US = 240            # the VB timer period, 12 x 20us (vb/vbport.h's VB_SFX_US)
+SFX_RATE = 4167         # 1e6 / SFX_US, rounded: the rate of the WAVE files
+SFX_TREBLE_HZ = 1200    # treble boost above this, before the 4-bit levels...
+SFX_TREBLE_DB = 4       # ...by this much: it makes up for the low rate
 
-def vb_sfx_levels(smp, rate):
-    """PCM on the unsigned 8-bit scale (floats) -> 4-bit levels (0..15,
-    8 = silence) at SFX_RATE, an even number of them"""
-    n = len(smp)
-    vals = []
-    step = rate / SFX_RATE
-    t = 0.0
+def resample(smp, rate, out_rate, zeros=10, beta=5.0):
+    """samples at rate -> out_rate: windowed sinc (Kaiser), cut off at the
+    lower rate's Nyquist frequency, zeros crossings each side"""
+    import math
+    def i0(x):
+        s, t, k = 1.0, 1.0, 1
+        while t > 1e-12 * s:
+            t *= (x / (2 * k)) ** 2; s += t; k += 1
+        return s
+    fc = 0.5 * min(1.0, out_rate / rate)        # cycles per input sample
+    half = zeros / (2 * fc)                     # filter half-width in input samples
+    n, step, ib = len(smp), rate / out_rate, i0(beta)
+    out, t = [], 0.0
     while t < n - 1:
-        # box filter over the source span of one output sample
-        a = int(t); b = max(a + 1, int(t + step))
-        seg = smp[a:min(b, n)]
-        vals.append(sum(seg) / len(seg) - 128)
+        a, b = max(0, int(math.ceil(t - half))), min(n - 1, int(t + half))
+        acc = 0.0
+        for k in range(a, b + 1):
+            d = k - t
+            r = d / half
+            w = i0(beta * math.sqrt(max(0.0, 1 - r * r))) / ib
+            x = 2 * fc * d
+            acc += smp[k] * 2 * fc * (math.sin(math.pi * x) / (math.pi * x) if x else 1.0) * w
+        out.append(acc)
         t += step
+    return out
+
+def treble_boost(x, rate, hz=SFX_TREBLE_HZ, db=SFX_TREBLE_DB):
+    """first-order high shelf: x plus its high-passed part, raised by db"""
+    import math
+    a = math.exp(-2 * math.pi * hz / rate)
+    g, hp, prev, out = 10 ** (db / 20) - 1, 0.0, x[0] if x else 0.0, []
+    for v in x:
+        hp = (1 + a) / 2 * (v - prev) + a * hp
+        prev = v
+        out.append(v + g * hp)
+    return out
+
+def vb_sfx_levels(smp, rate, treble_db=SFX_TREBLE_DB):
+    """PCM on the unsigned 8-bit scale (floats) -> 4-bit levels (0..15,
+    8 = silence) at the VB driver's rate (1e6 / SFX_US), an even number of
+    them: resampled with a low-pass filter, the treble raised by treble_db
+    above SFX_TREBLE_HZ"""
+    vals = resample([v - 128 for v in smp], rate, 1e6 / SFX_US)
+    vals = treble_boost(vals, 1e6 / SFX_US, db=treble_db)
     # 4 bits leave little room, and the VSU is quiet: scale each sound so
     # its 97th percentile reaches full scale through a soft knee (tanh), so
     # the louder 3% are squashed rather than hard clipped (+1.5..4.5 dB RMS

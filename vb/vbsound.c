@@ -3,7 +3,7 @@
  * The VSU has no sample playback, so samples are played as 4-bit PCM by
  * writing each sample to a channel's left/right volume register while the
  * channel plays a constant (DC) waveform, from the timer interrupt
- * (vb_timer_isr, 5.5 kHz while sounds play). Channels 1-5 are shared out
+ * (vb_timer_isr, 4.2 kHz while sounds play). Channels 1-5 are shared out
  * among the sounds playing: a sound drives all of its channels with the
  * same value, so they add up in step (one sound alone uses all five, 2.5x
  * the level of two).
@@ -113,15 +113,15 @@ isnd_t *vb_isnd_list[NCH + 1];          /* NULL-terminated */
 extern volatile unsigned vb_ms;
 static int nactive;                     /* sounds playing */
 volatile uint16_t vb_us_acc;            /* microseconds towards the next vb_ms */
-uint16_t vb_us_inc = 180;               /* microseconds per interrupt */
-static uint8_t tlr_fast = 8, tlr_slow = 53;
+uint16_t vb_us_inc = VB_SFX_US;         /* microseconds per interrupt */
+static uint8_t tlr_fast = VB_SFX_US / 20 - 1, tlr_slow = VB_SFX_US / 20 * 6 - 1;
 
 #ifdef VBHOST
 #define SET_RATE(fast)
 #else
 #define SET_RATE(fast) do { \
 	HW_TLR = (fast) ? tlr_fast : tlr_slow; \
-	vb_us_inc = (fast) ? 180 : 1080; \
+	vb_us_inc = (fast) ? VB_SFX_US : VB_SFX_US * 6; \
 } while (0)
 #endif
 
@@ -152,7 +152,7 @@ void vb_snd_end(isnd_t *e)
 }
 
 #ifndef VBHOST
-/* The timer interrupt, at the sample rate (5.5 kHz while sounds play), so
+/* The timer interrupt, at the sample rate (4.2 kHz while sounds play), so
    it is written to keep register saves and memory loads few. The vector has
    pushed r1; r10-r13 are saved here. Each playing sound writes its next
    sample's LRV value to its channels. The rare calls into C (a sound ended,
@@ -277,7 +277,7 @@ __asm__(
 	"	.previous\n");
 #endif
 
-/* interrupt count x 180, for vb_timer_calibrate() */
+/* interrupt count x VB_SFX_US, for vb_timer_calibrate() */
 unsigned vb_irq_us(void)
 {
 	unsigned ms, us;

@@ -7,8 +7,10 @@ store them in data/graphics and data/sounds as files any program opens:
   * pictures: PNG in the VB's four shades (palette: black, 1/3, 2/3 and
     full red, and a transparent entry), dithered, as the game shows them.
     The status bar is cut from 40 to 32 rows
-  * sound effects: WAVE, 8-bit mono at the VB driver's rate (5555 Hz), its
-    4-bit levels stored as level x 16 (128 = silence)
+  * sound effects: WAVE, 8-bit mono at the VB driver's rate (4167 Hz),
+    resampled with a low-pass filter and the treble raised 4 dB above
+    1.2 kHz (vbwad.py's SFX_TREBLE_*), its 4-bit levels stored as
+    level x 16 (128 = silence)
 
 data/content.json lists them in the order the engine takes them (it counts
 some from the first of a group): our lump name, the file, and

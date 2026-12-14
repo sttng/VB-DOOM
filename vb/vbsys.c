@@ -363,7 +363,7 @@ int I_ReadControls(void)
 	   intermission) makes the button walk */
 	{
 		extern int (*mltick)(void);
-		int run = (k & (K_RL | K_RR)) != 0;
+		int run = (k & K_RL) != 0;
 		if (run)
 			b |= BT_C;
 		if (alwaysrun && mltick == P_Ticker)

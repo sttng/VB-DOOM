@@ -71,7 +71,7 @@ Rebuild the WAD after updating the source: the WAD format changes with it.
 | Virtual Boy | Doom |
 |---|---|
 | Left D-pad | move, turn; menus |
-| Right D-pad left or right | run (alone: faster turning) |
+| Right D-pad left | run (alone: faster turning) |
 | Right D-pad up/down | next/previous weapon |
 | A | fire; menu select |
 | B | use; menu back |
@@ -152,7 +152,7 @@ Join Game. Start cancels the wait.
 - **Status bar**: a VIP world; numbers, face and keys are drawn into its
   characters only when they change. A bare copy of the bar is what erasing
   restores.
-- **Sound**: 4-bit samples at 5.5 kHz, two per byte, written from the timer
+- **Sound**: 4-bit samples at 4.2 kHz, two per byte, written from the timer
   interrupt into the volume registers of channels playing a constant wave.
   The sounds playing share the free channels. The interrupt is assembly
   and runs only while a sound plays.

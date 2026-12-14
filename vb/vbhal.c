@@ -14,7 +14,7 @@ void vb_init_coltable(void);
 /* The timer runs at the sound sample rate (its interrupt is vb_timer_isr
    in vbsound.c) and keeps a millisecond count for sub-frame timing. The game
    clock comes from the display's GAMESTART interrupt. */
-#define TIMER_RELOAD (9 - 1)       /* 9 x 20us: 5555 Hz */
+#define TIMER_RELOAD (VB_SFX_US / 20 - 1)   /* 12 x 20us: 4167 Hz */
 volatile unsigned vb_ms;
 static unsigned vb_ms_acc;
 volatile unsigned vb_gs;           /* display frames */
@@ -187,7 +187,7 @@ int vb_hal_frt(void)
 
 /* The interrupt period is not (reload + 1) ticks on every implementation
    (Mednafen gives one tick more), so count interrupts against the display's
-   frame clock and pick the reload that gives the sample rate (9 ticks). */
+   frame clock and pick the reload that gives the sample rate (12 ticks). */
 int vb_timer_calibrate(void)
 {
 	extern unsigned vb_irq_us(void);
@@ -204,8 +204,8 @@ int vb_timer_calibrate(void)
 		t1 = vb_irq_us();
 		if (t1 == t0)
 			break;
-		/* vb_irq_us() advances 180 per interrupt; 8 frames are 159143 us */
-		ticks = (159143u * 90u / (t1 - t0) + 5) / 10;	/* ticks per interrupt */
+		/* vb_irq_us() advances VB_SFX_US per interrupt; 8 frames are 159143 us */
+		ticks = (159143u * (VB_SFX_US / 2) / (t1 - t0) + 5) / 10;	/* ticks per interrupt */
 		r = reload - ((int)ticks - (TIMER_RELOAD + 1));
 		if (r == reload || r < TIMER_RELOAD - 2 || r > TIMER_RELOAD)
 			break;

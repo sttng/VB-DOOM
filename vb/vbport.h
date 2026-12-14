@@ -5,6 +5,10 @@
 #include <stdint.h>
 #include "vbhw.h"
 
+/* the timer period while sounds play, in us (20us ticks): one sample of a
+   sound effect each, 4167 Hz (tools/vbwad.py's SFX_US) */
+#define VB_SFX_US     240
+
 #ifdef VBHOST
 extern uint8_t vb_vram_sim[0x40000];
 #define VB_VRAM_PTR   (vb_vram_sim)

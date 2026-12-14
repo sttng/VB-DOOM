@@ -47,9 +47,11 @@ overwrite it with the converted original.
   textures and flats to these levels and builds the shade tables from
   them; `mksprites.py` chose them for those textures and flats and the
   sprites together.
-- **Sounds**: WAVE, 8-bit mono at 5555 Hz, holding each 4-bit level as
+- **Sounds**: WAVE, 8-bit mono at 4167 Hz, holding each 4-bit level as
   level x 16 (128 = silence); stored as it is. A WAVE in any other format
-  (8 or 16-bit, any rate, stereo) is converted.
+  (8 or 16-bit, any rate, stereo) is converted the same way as
+  Resurrection's: resampled with a low-pass filter, the treble raised 4 dB
+  above 1.2 kHz, scaled to the 4 bits (`tools/vbwad.py`, `SFX_*`).
 
 ## content.json
 
