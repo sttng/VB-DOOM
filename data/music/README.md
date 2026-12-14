@@ -6,6 +6,9 @@ taken unchanged from the `music` folder of Kippykip/GBADoom
 README the Doom 1 tunes were made with MS GS wavetable instruments by Sakitoshi.
 The compositions are Bobby Prince's music for Doom.
 
-Only the 19 tunes the 32X maps, title, intermission and finale use are here
-(E2M5 has no file; the game plays E1M7's tune there, as Doom does).
-tools/mk32xvbwad.py turns them into VSU music through tools/it2vb.py.
+Only the 19 tunes the game plays are here: those of the 32X's levels, the
+title, intermission and finale. The other levels play one of them
+(`vb/vbsound.c`'s table): E2M5 E1M7's, as Doom does; Episode 3 and Tower
+of Babel and Dis the ones Resurrection gives them, or another where that
+one is missing (E3M2, E3M3, E2M8, E3M8). `tools/mk32xvbwad.py` turns them
+into VSU music through `tools/it2vb.py`.

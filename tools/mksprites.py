@@ -18,8 +18,9 @@ game's 16 grey levels and store them in data/ as files any program opens:
 The 32X has no multiplayer, and lacks what only that shows: the player
 and the fog where an item respawns (deathmatch) each have one frame, an
 8 x 8 dot. Their frames (player A-W, fog A-E) come from Resurrection, as
-the 32X's monsters have them: the front view only. data/content.json lists the sprites between
-S_START and S_END.
+the 32X's monsters have them: the front view only. data/content.json lists
+the sprites between S_START and S_END; entries this does not make (SNES
+Doom's Cyberdemon and Spider Mastermind) are kept.
 
 usage: mksprites.py doom32x.32x resurrection.32x [data/content.json]
 """
@@ -98,15 +99,17 @@ def write_data(datadir, content_path, pal32, scale, sprites):
     for nm, w, h, left, top, rows in sprites:
         write_sprite(os.path.join(datadir, 'sprites', nm.lower() + '.png'), w, h, left, top, rows)
         names.append(nm)
-    # the S_START..S_END part of content.json
-    ents = json.load(open(content_path))
+    # the S_START..S_END part of content.json: these sprites, then the
+    # entries made elsewhere (SNES Doom's bosses and their "same" frames)
+    ents, keep = json.load(open(content_path)), []
     if any(e.get('name') == 'S_START' for e in ents):
         a = [e.get('name') for e in ents].index('S_START')
         b = [e.get('name') for e in ents].index('S_END')
+        keep = [e for e in ents[a + 1:b] if e.get('name') not in names]
         ents = ents[:a] + ents[b + 1:]
     ents += [{'name': 'S_START', 'virtual': True}]
     ents += [{'filename': 'sprites/%s.png' % nm.lower(), 'name': nm} for nm in names]
-    ents += [{'name': 'S_END', 'virtual': True}]
+    ents += keep + [{'name': 'S_END', 'virtual': True}]
     with open(content_path, 'w') as f:
         f.write('[\n' + ',\n'.join('    ' + json.dumps(e) for e in ents) + '\n]\n')
 

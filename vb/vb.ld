@@ -9,7 +9,7 @@ ROMSIZE = DEFINED(ROMSIZE) ? ROMSIZE : 0x200000;
 /* Hot code placement. The V810's instruction cache is 1 KB, direct mapped,
    with 8-byte lines: code 1024 bytes apart shares a line, and code that
    doesn't stay in the cache runs several times slower. The loops that run
-   together (a wall drawer with the sound interrupt, which comes 5500 times
+   together (a wall drawer with the sound interrupt, which comes 4200 times
    a second; the column drawer with the sprite and sky loops; the plane
    loop with R_RecordPlane, ...) are placed at these positions in the
    cache (address mod 1024) so that they don't push each other out; each

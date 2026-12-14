@@ -12,16 +12,16 @@
 
 All is converted to the Virtual Boy's formats already. The sprites and
 palette are based on the Doom 32X ROM's, the player's and the item respawn
-fog's frames based on Doom 32X Resurrection's (d32xr's release, v3.5);
+fog's frames on Doom 32X Resurrection's (d32xr's release, v3.5);
 `tools/mksprites.py doom32x.32x resurrection.32x` makes them, and
-`greys.json`, again. The Cyberdemon's and Spider Mastermind's
-(`cybr*`, `spid*`) are the SNES Doom cartridge's (USA, 1995), their colours
-matched to Doom's palette and reduced to the same grey levels. The
-interface pictures and sounds are based on
-Resurrection's; `tools/mkres.py resurrection.32x` makes them again. The
-alignment screen's pieces are VUEngine-Plugins' AdjustmentScreenNintendo
-(MIT licence, `graphics/LICENSE-VUEngine.txt`): the logo on its panel, and
-the corner mark.
+`greys.json`, again. The Cyberdemon's and Spider Mastermind's (`cybr*`,
+`spid*`) are the SNES Doom cartridge's (USA, 1995), their colours matched
+to Doom's palette and reduced to the same grey levels; `mksprites.py`
+keeps them and their `content.json` entries. The interface pictures and
+sounds are based on Resurrection's; `tools/mkres.py resurrection.32x`
+makes them again. The alignment screen's pieces are VUEngine-Plugins'
+AdjustmentScreenNintendo (MIT licence, `graphics/LICENSE-VUEngine.txt`):
+the logo on its panel, and the corner mark.
 
 `graphics/stbar.png` is edited by hand (the labels): `mkres.py` would
 overwrite it with the converted original.
@@ -33,9 +33,10 @@ overwrite it with the converted original.
   Transparent pixels (alpha below half) are not drawn. Converted files
   come already dithered, with a red palette.
 - **Title**: the same shades, 384 x 224, the same picture for both eyes
-  (an entry's `right` would name a right eye's picture, for 3D). The WAD
-  stores it LZSS-packed; the title screen unpacks it into the zone. A larger picture is cropped equally on both sides, a smaller one
-  gets a black border.
+  (an entry's `right` would name a right eye's picture, for 3D). A larger
+  picture is cropped equally on both sides, a smaller one gets a black
+  border. The WAD stores it LZSS-packed; the title screen unpacks it into
+  the zone.
 - **Alignment screen**: the same shades, no transparency, at their own
   size. The engine draws them at VUEngine's positions: `vbalign.png`
   (144 x 96) 64 rows down and centred, `vbmark.png` (16 x 16) in two
@@ -95,6 +96,6 @@ The font's last three lumps are named `CHAR_123`-`CHAR_125` but hold `.`,
 (14, 12, 16, 15) and the slash (13).
 
 Sprites go between `S_START` and `S_END`, in any order (the engine finds
-them by name). All other lumps (`STBAR`, `I_*`, `M_DOOM`, `M_SKULL1/2`,
+them by name), a `same` entry after the one it names. All other lumps (`STBAR`, `I_*`, `M_DOOM`, `M_SKULL1/2`,
 `O_*`, `M_TITLE`, `VBALIGN`, `VBMARK`) can go anywhere. Sounds go anywhere
 between `DS_START` and `DS_END`.

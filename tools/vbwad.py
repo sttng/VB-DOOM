@@ -1,7 +1,7 @@
 """
 vbwad.py - for mk32xvbwad.py and mkres.py: the WAD writer (big-endian, as
-the engine reads it), the Virtual Boy picture formats and the sound effect
-format.
+the engine reads it), the LZSS packer, the Virtual Boy picture formats and
+the sound effect conversion.
 """
 import os, struct
 

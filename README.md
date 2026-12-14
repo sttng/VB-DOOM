@@ -30,20 +30,21 @@ The porting was done with heavy support from Claude.ai
 
    The files in `data/` are converted already; `data/README.md` describes
    them and their order in `data/content.json`. The sprites and palette are
-   based on the Doom 32X ROM's; the frames of the player and of the item respawn fog,
-   which the 32X lacks (it has no multiplayer), are based on Resurrection's front
-   views. The sound effects are based on Resurrection's (which use the PC version) and lack NOWAY and
-   SKLDTH, for which the game plays OOF, as on the 32X. Upper and lower wall
-   textures that are missing in the maps ("-" where the wall shows, or a
-   texture Resurrection lacks) are taken from a neighbour.
+   based on the Doom 32X ROM's; the player's and the item respawn fog's
+   frames, which the 32X lacks (it has no multiplayer), on Resurrection's
+   front views. The sound effects are based on Resurrection's (the PC
+   version's) and lack NOWAY and SKLDTH, for which the game plays OOF, as on
+   the 32X. Upper and lower wall textures missing in the maps ("-" where
+   the wall shows, or a texture Resurrection lacks) are taken from a
+   neighbour.
 
    The levels: the 32X's (MAP01-15, secret MAP23 and MAP24), then
    Resurrection's Tower of Babel (MAP26) and Episode 3 in play order,
    MAP16-22 (Hell Keep to Limbo, secret MAP25 Hell Gate from Mt Erebus)
    and Dis (MAP27); the game ends after Dis. The 32X has no Cyberdemon and
    Spider Mastermind: theirs are the SNES Doom cartridge's (front views,
-   about 0.85 of the PC's size, 12 and 10 frames; the frames it lacks show
-   one it has).
+   about 0.85 of the PC's size, 12 and 10 frames; a frame it lacks shows
+   one it has). Levels whose tune is missing play another (`vb/vbsound.c`).
 
 4. `make` builds `build/vbdoom.vb` (2 MB; `make ROMSIZE=0x400000` for 4 MB).
 
@@ -148,8 +149,9 @@ Join Game. Start cancels the wait.
   groups, and screens where speed doesn't matter (title, menus,
   intermission, melt) come last, so a change in one place doesn't move the
   game's code. Menus, intermission, finale and map info are compiled
-  with `-Os` (smaller), the rest with `-O2`. The positions were picked with `VB_BENCH` in VUEPort;
-  `make L_DS=64` and so on try others. 64-bit products and quotients use
+  with `-Os` (smaller), the rest with `-O2`. The positions were picked with
+  `VB_BENCH` in VUEPort; `make L_DS=64` and so on try others. 64-bit
+  products and quotients use
   the V810's `mul` (all 64 bits) and 32-bit divides, and shade table
   entries are 16-bit, as word loads take twice as long on the 16-bit bus.
 - **Status bar**: a VIP world; numbers, face and keys are drawn into its
@@ -157,8 +159,9 @@ Join Game. Start cancels the wait.
   restores.
 - **Sound**: 4-bit samples at 4.2 kHz, two per byte, written from the timer
   interrupt into the volume registers of channels playing a constant wave.
-  The sounds playing share the free channels. The interrupt is assembly
-  and runs only while a sound plays.
+  The sounds playing share the free channels. The interrupt is assembly;
+  it comes at the sample rate while a sound plays, 6 times slower
+  otherwise.
 - **Music**: `it2vb.py` plays the `.it` tunes on the PC, reduced to three
   wave voices and noise drums, and stores per-tick register writes that the
   same interrupt replays. Each order position's stream is LZSS-packed and
@@ -180,9 +183,8 @@ Join Game. Start cancels the wait.
 
 Runs on hardware, in VUEPort, Lemur (also with two linked systems),
 Mednafen and the MiSTer core. In VUEPort, with 3D on, the MAP01 benchmark
-averages 15.9 fps in full detail and 20.0 fps in Low detail; 12.7 fps from a
-busier place (`-DBENCH_AT=-224,-3232,0`) and 8.1 fps among the monsters of
-MAP24 (`-DVB_STARTMAP=24 -DBENCH_AT=-576,64,0`; with the 32X's MAP24 the
-fight went otherwise and ended with the player dead: 10.5 fps). Options > Video > Show fps
-puts the average fps at the top of the screen, then the frame's time, game
-logic (L), 3D view (R) and wait for the display (W) in ms.
+averages 16.2 fps in full detail and 20.3 fps in Low detail; 12.9 fps from
+a busier place (`-DBENCH_AT=-224,-3232,0`) and 8.3 fps among the monsters
+of MAP24 (`-DVB_STARTMAP=24 -DBENCH_AT=-576,64,0`). Options > Video > Show
+fps puts the average fps at the top of the screen, then the frame's time,
+game logic (L), 3D view (R) and wait for the display (W) in ms.

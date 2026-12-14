@@ -20,12 +20,13 @@ data/, converted to the layout the d32xr engine expects:
     Dis (MAP26, MAP27)
 
 From data/ (data/content.json lists the files in the engine's order):
-sprites (data/sprites, the 32X's in 16 grey levels and the player's frames,
-made by mksprites.py, S_START/S_END + POFFSETS), the palette
-(data/palette.png) and grey levels (data/greys.json), the status bar, menu
-graphics and sound effects (data/graphics, data/sounds, made by mkres.py),
-the title (data/graphics/m_title.png; content.json's "right" would add a
-right-eye picture for 3D) and music (data/music).
+sprites (data/sprites in 16 grey levels, S_START/S_END + SPRPOOL +
+POFFSETS: the 32X's and Resurrection's player frames, made by
+mksprites.py, and SNES Doom's two bosses), the palette (data/palette.png)
+and grey levels (data/greys.json), the status bar, menu graphics and sound
+effects (data/graphics, data/sounds, made by mkres.py), the title
+(data/graphics/m_title.png, LZSS-packed; content.json's "right" would add
+a right-eye picture for 3D) and music (data/music, through it2vb.py).
 
 usage: mk32xvbwad.py resurrection.32x out.wad
 """
