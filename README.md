@@ -42,11 +42,11 @@ The porting was done with heavy support from Claude.ai
    Resurrection's Tower of Babel (MAP26) and Episode 3 in play order,
    MAP16-22 (Hell Keep to Limbo, secret MAP25 Hell Gate from Mt Erebus)
    and Dis (MAP27); the game ends after Dis. The 32X has no Cyberdemon and
-   Spider Mastermind: theirs are added and similar to the SNES Doom cartridge's: only front views,
-   about 0.85 of the PC's size, etc.
-   Levels whose tune is missing play another (`vb/vbsound.c`).
+   Spider Mastermind: theirs are similar to the SNES Doom cartridge's: front views,
+   about 0.85 of the PC's size, 12 and 10 frames; a frame it lacks shows
+   one it has. Levels whose tune is missing play another (`vb/vbsound.c`).
 
-5. `make` builds `build/vbdoom.vb` (2 MB; `make ROMSIZE=0x400000` for 4 MB).
+4. `make` builds `build/vbdoom.vb` (2 MB; `make ROMSIZE=0x400000` for 4 MB).
 
 Rebuild the WAD after updating the source: the WAD format changes with it.
 
