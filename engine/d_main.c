@@ -664,7 +664,7 @@ ATTR_LATE_CODE void START_Title(void)
 		return;
 
 	if (*gameinfo.titlePage || *gameinfo.creditsPage) {
-		VINT lumps[3], titlelump;
+		VINT lumps[3], titlelump = -1;
 		char lumpname[3][9];
 		lumpinfo_t li[3];
 
@@ -709,10 +709,8 @@ ATTR_LATE_CODE void START_Title(void)
 			lumps[i] = W_GetNumForName(lumpname[i]);
 		}
 
-		if (lumps[0] >= 0)
-		{
-			titlepic = W_POINTLUMPNUM(titlelump);	/* drawn from the ROM: no copy in the zone */
-		}
+		if (lumps[0] < 0)
+			titlelump = -1;
 
 		for (i = 0; i < 2; i++)
 		{
@@ -722,6 +720,10 @@ ATTR_LATE_CODE void START_Title(void)
 		}
 
 		W_LoadPWAD(PWAD_NONE);
+
+		/* stored packed: unpacked into the zone until STOP_Title */
+		if (titlelump >= 0)
+			titlepic = I_LoadTitle(titlelump);
 	}
 
 	S_StartSongByName(gameinfo.titleMus, 0, gameinfo.titleCdTrack);
@@ -737,7 +739,10 @@ ATTR_LATE_CODE void STOP_Title (void)
 	   next screen then starts on a cleared buffer, where it would have
 	   the picture's rows below its own first frame */
 	if (titlepic)
+	{
 		UpdateBuffer();
+		Z_Free(titlepic);
+	}
 	titlepic = NULL;
 	for (i = 0; i < 2; i++)
 	{

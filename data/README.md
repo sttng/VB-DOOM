@@ -3,7 +3,7 @@
 | Folder / file | Contents |
 |---|---|
 | `sprites/` | Sprites, PNG |
-| `graphics/` | Interface pictures, the title (`m_title.png`, `m_title_r.png`) and the alignment screen's pieces (`vbalign.png`, `vbmark.png`), PNG |
+| `graphics/` | Interface pictures, the title (`m_title.png`) and the alignment screen's pieces (`vbalign.png`, `vbmark.png`), PNG |
 | `sounds/` | Sound effects, WAVE |
 | `content.json` | The lumps `tools/mk32xvbwad.py` takes from `sprites/`, `graphics/` and `sounds/`, in WAD order |
 | `palette.png` | The palette (flashes, automap) |
@@ -14,7 +14,10 @@ All is converted to the Virtual Boy's formats already. The sprites and
 palette are based on the Doom 32X ROM's, the player's and the item respawn
 fog's frames based on Doom 32X Resurrection's (d32xr's release, v3.5);
 `tools/mksprites.py doom32x.32x resurrection.32x` makes them, and
-`greys.json`, again. The interface pictures and sounds are based on
+`greys.json`, again. The Cyberdemon's and Spider Mastermind's
+(`cybr*`, `spid*`) are the SNES Doom cartridge's (USA, 1995), their colours
+matched to Doom's palette and reduced to the same grey levels. The
+interface pictures and sounds are based on
 Resurrection's; `tools/mkres.py resurrection.32x` makes them again. The
 alignment screen's pieces are VUEngine-Plugins' AdjustmentScreenNintendo
 (MIT licence, `graphics/LICENSE-VUEngine.txt`): the logo on its panel, and
@@ -29,9 +32,9 @@ overwrite it with the converted original.
   colour; the brightest channel counts, other values go to the nearest).
   Transparent pixels (alpha below half) are not drawn. Converted files
   come already dithered, with a red palette.
-- **Title**: the same shades, 384 x 224, one picture per eye (3D): the
-  entry's `right` names the right eye's; without it both eyes get the
-  same. A larger picture is cropped equally on both sides, a smaller one
+- **Title**: the same shades, 384 x 224, the same picture for both eyes
+  (an entry's `right` would name a right eye's picture, for 3D). The WAD
+  stores it LZSS-packed; the title screen unpacks it into the zone. A larger picture is cropped equally on both sides, a smaller one
   gets a black border.
 - **Alignment screen**: the same shades, no transparency, at their own
   size. The engine draws them at VUEngine's positions: `vbalign.png`
@@ -69,6 +72,7 @@ One entry per lump, in WAD order:
 - `right`: the right eye's picture (the title only)
 - `plain`: a picture without transparency at its own size (the alignment screen's pieces)
 - `source`: the lump in the Resurrection ROM, where its name differs (used only by `mkres.py`)
+- `same`: a sprite frame shown with another frame's picture (no file; its lumps point at that one's)
 - `virtual`: a marker lump with no file
 
 ## Order

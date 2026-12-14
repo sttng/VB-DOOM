@@ -845,12 +845,12 @@ int S_SongForMapnum(int mapnum)
 {
 	/* by map number (tools/mk32xvbwad.py's MAPNAMES), as Resurrection has
 	   them; Slough of Despair and Pandemonium (E3M2, E3M3 there) get songs
-	   of the set */
+	   of the set, Tower of Babel and Dis (E2M8, E3M8) Phobos Anomaly's */
 	static const char *const songs[] = {
 		"D_E1M1", "D_E1M1", "D_E1M2", "D_E1M3", "D_E1M4", "D_E1M5", "D_E1M6", "D_E1M7",
 		"D_E1M8", "D_E2M1", "D_E2M2", "D_E2M3", "D_E2M4", "D_E1M7", "D_E2M6", "D_E2M7",
 		"D_E2M9", "D_E2M2", "D_E2M4", "D_E1M8", "D_E1M7", "D_E1M6", "D_E2M7", "D_E2M9",
-		"D_E1M9", "D_E1M9" };
+		"D_E1M9", "D_E1M9", "D_E1M8", "D_E1M8" };
 	int l = -1;
 	if (mapnum > 0 && mapnum < (int)(sizeof(songs) / sizeof(songs[0])))
 		l = W_CheckNumForName(songs[mapnum]);

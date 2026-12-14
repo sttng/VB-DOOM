@@ -9,21 +9,23 @@ data/, converted to the layout the d32xr engine expects:
     and stored two images per byte (TEXPOOL, FLATPOOL), with shade tables
     for either nibble (VBCMAP16, VBCMAP8); composite textures (base and
     decals) made plain, the skies made textures
-  * maps rebuilt by ZokumBSP when it is found (smaller blockmaps); sidedefs
+  * maps rebuilt by ZokumBSP when it is found (smaller blockmaps); a
+    blockmap list that is the end of a longer one points into it; sidedefs
     with texture numbers and shared where equal, missing upper and lower
     textures filled from a neighbour, sectors with flat numbers, linedefs
     with byte-sized fields; the lumps the engine copies into RAM when a level
     starts (things, linedefs, sidedefs, subsectors, sectors) LZSS-packed
-  * the 17 maps of the 32X version (MAP01-15, 23, 24) and Resurrection's
-    Episode 3 without Dis (MAP16-22, its secret level MAP25)
+  * the 17 maps of the 32X version (MAP01-15, 23, 24), Resurrection's
+    Episode 3 (MAP16-22, its secret level MAP25) and its Tower of Babel and
+    Dis (MAP26, MAP27)
 
 From data/ (data/content.json lists the files in the engine's order):
 sprites (data/sprites, the 32X's in 16 grey levels and the player's frames,
 made by mksprites.py, S_START/S_END + POFFSETS), the palette
 (data/palette.png) and grey levels (data/greys.json), the status bar, menu
 graphics and sound effects (data/graphics, data/sounds, made by mkres.py),
-the title (data/graphics/m_title.png and m_title_r.png, left and right
-eye) and music (data/music).
+the title (data/graphics/m_title.png; content.json's "right" would add a
+right-eye picture for 3D) and music (data/music).
 
 usage: mk32xvbwad.py resurrection.32x out.wad
 """
@@ -40,21 +42,24 @@ MAPNAMES = {1: "Hangar", 2: "Plant", 3: "Toxin Refinery", 4: "Command Control",
     14: "Halls of the Damned", 15: "Spawning Vats", 16: "Hell Keep",
     17: "Slough of Despair", 18: "Pandemonium", 19: "House of Pain",
     20: "Unholy Cathedral", 21: "Mt Erebus", 22: "Limbo",
-    23: "Fortress of Mystery", 24: "Military Base", 25: "Hell Gate"}
+    23: "Fortress of Mystery", 24: "Military Base", 25: "Hell Gate",
+    26: "Tower of Babel", 27: "Dis"}
 # Resurrection's lump for a map where its number differs: Episode 3 is
-# numbered in play order (Resurrection's RMAP16 and RMAP23, Tower of Babel
-# and Dis, are left out: they need the Cyberdemon and the Spider
-# Mastermind, which the 32X has no sprites for)
-RESLUMP = {16: 'MAP17', 17: 'MAP25', 25: 'MAP16'}
+# numbered in play order, Tower of Babel and Dis after the 32X's numbers
+RESLUMP = {16: 'MAP17', 17: 'MAP25', 25: 'MAP16', 26: 'RMAP16', 27: 'RMAP23'}
 # (next, secret next) where not (number + 1, none); next None: the game ends
-MAPNEXT = {3: (4, 24), 13: (14, 23), 15: (16, None), 21: (22, 25), 22: (None, None),
+MAPNEXT = {3: (4, 24), 13: (14, 23), 15: (26, None), 26: (16, None),
+           21: (22, 25), 22: (27, None), 27: (None, None),
            23: (14, None), 24: (4, None), 25: (22, None)}
-MAPSPECIAL = {8: 'BaronSpecial'}    # the barons' death lowers the floor tagged 666
-# text screens, '*' starts a line: after Spawning Vats (Episode 2's text
-# without the Cyberdemon, whose level is left out) and at the end
-INTERTEXT = {15: "YOU ARE TRIUMPHANT! BUT*WHEN YOU CLAMBER TO*THE EDGE OF THE MOON*"
-                 "AND LOOK DOWN YOU SEE*THE AWFUL TRUTH.**DEIMOS FLOATS ABOVE*"
-                 "HELL ITSELF!**YOU THEN RAPPEL DOWN*TO THE SURFACE OF HELL..."}
+MAPSPECIAL = {8: 'BaronSpecial',                # the barons' death lowers the floor tagged 666
+              26: 'CyberdemonSpecial',          # the boss's death ends the level
+              27: 'SpiderMastermindSpecial'}
+# text screens, '*' starts a line: after Tower of Babel (Episode 2's) and
+# at the end
+INTERTEXT = {26: "THE CYBERDEMON LORD*HAS BEEN SLAIN AND YOU*ARE TRIUMPHANT! BUT*"
+                 "WHEN YOU CLAMBER TO*THE EDGE OF THE MOON*AND LOOK DOWN YOU SEE*"
+                 "THE AWFUL TRUTH.**DEIMOS FLOATS ABOVE*HELL ITSELF!**"
+                 "YOU THEN RAPPEL DOWN*TO THE SURFACE OF HELL..."}
 ENDTEXT = ("     id software*     salutes you!**  the horrors of hell*  could not kill you.*"
            "  their most cunning*  traps were no match*  for you. you have*"
            "  proven yourself the*  best of all!**  congratulations!")
@@ -541,6 +546,31 @@ MAPLUMPS = ['THINGS', 'LINEDEFS', 'SIDEDEFS', 'VERTEXES', 'SEGS',
 # LZSS-packed; the others are read from ROM while playing
 PACKED_MAPLUMPS = {'THINGS', 'LINEDEFS', 'SIDEDEFS', 'SSECTORS', 'SECTORS'}
 
+def share_tails(bm):
+    """a blockmap (little-endian: x, y, columns, rows, an offset per block,
+    line lists ending in -1) with a list that is the end of a longer one
+    stored as a pointer into it (as GBADoom's GbaWadUtil): every block keeps
+    the same lines in the same order"""
+    w = struct.unpack('<%dH' % (len(bm) // 2), bm)
+    nb = w[2] * w[3]
+    lists = []
+    for b in range(nb):
+        p, l = w[4 + b], []
+        while w[p] != 0xFFFF:
+            l.append(w[p]); p += 1
+        lists.append(tuple(l))
+    at, body = {}, []
+    for l in sorted(set(lists), key=lambda l: (-len(l), l)):    # longest first
+        if l in at:
+            continue
+        start = 4 + nb + len(body)
+        body += list(l) + [0xFFFF]
+        for k in range(len(l) + 1):
+            at.setdefault(l[k:], start + k)
+    out = list(w[:4]) + [at[l] for l in lists] + body
+    assert max(out[4:4 + nb]) < 0x10000
+    return struct.pack('<%dH' % len(out), *out)
+
 def zokumbsp(exe, maps, opts=('-r-', '-bz=0o=1')):
     """Rebuild nodes, segs, subsectors and blockmap with ZokumBSP: its
     blockmap shares identical lists and drops the zero header (the engine
@@ -671,6 +701,15 @@ def title_lump(path, path_r=None):
                  for x in range(SW)] for y in range(SH)]
     return vw.vbpic(SW, SH, shades(path), shades(path_r) if path_r else None)
 
+def packed_title(pic):
+    """the title lump as stored: its columns' bytes transposed (byte 0 of
+    every column, then byte 1, ...: neighbouring columns are alike, so it
+    packs better) and LZSS-packed. vb/vbdraw.c's I_LoadTitle undoes both"""
+    cb = 4 * struct.unpack('>H', pic[6:8])[0]      # bytes per column: nw words
+    body = pic[16:]
+    ncol = len(body) // cb
+    return vw.Packed(pic[:16] + bytes(body[x * cb + j] for j in range(cb) for x in range(ncol)))
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('res', help='Doom 32X Resurrection ROM (or its WAD): maps, textures, flats, skies')
@@ -697,13 +736,18 @@ def main():
             else:
                 res.append((e['name'], b''))
             continue
+        if insprites and e.get('same'):
+            # a frame shown with another's picture: its lumps point at it
+            o = [s[0] for s in sprites].index(e['same'])
+            sprites.append((e['name'], vw.Ref(e['same'], 0, len(sprites[o][1])), sprites[o][2], e['same']))
+            continue
         path = os.path.join(datadir, e['filename'])
         if insprites:
-            sprites.append((e['name'],) + data_sprite(path))
+            sprites.append((e['name'],) + data_sprite(path) + (None,))
         elif e.get('screen'):
             # a full-screen picture (the title)
             right = e.get('right') and os.path.join(datadir, e['right'])
-            res.append((e['name'], title_lump(*(a.title if a.title and e['name'] == 'M_TITLE' else [path, right]))))
+            res.append((e['name'], packed_title(title_lump(*(a.title if a.title and e['name'] == 'M_TITLE' else [path, right])))))
         elif e.get('plain'):
             # a picture without transparency at its own size (the alignment
             # screen's pieces), in the four shades
@@ -760,6 +804,8 @@ def main():
                 ss += struct.pack('<hh', c, first); first += c
             lumps['SSECTORS'] = bytes(ss)
             lumps['compact'] = True
+    for mn, lumps in pcmaps:
+        lumps['BLOCKMAP'] = share_tails(lumps['BLOCKMAP'])
     flatnames = [nm.encode().upper() for nm, _ in flats]
     maps, used_tex, used_flat = [], set(), set()
     for mn, lumps in pcmaps:
@@ -842,13 +888,17 @@ def main():
 
     # sprites: POFFSETS gives each header and pixel lump its pixels' place
     # in the pool and length, with the lane in bit 15 of the length
-    simg = {n: p for n, (_, _, p) in enumerate(sprites)}
+    simg = {n: p for n, (_, _, p, same) in enumerate(sprites) if same is None}
     splace = place_in_lanes(simg)
-    out.add('SPRPOOL', nibble_pool(simg, splace))
+    index = {s[0]: n for n, s in enumerate(sprites)}
+    for n, (_, _, _, same) in enumerate(sprites):
+        if same is not None:
+            splace[n] = splace[index[same]]
+    out.add('SPRPOOL', nibble_pool(simg, {n: splace[n] for n in simg}))
     out.add('POFFSETS', b'\0' * (12 * len(sprites)))
     pidx = len(out.lumps) - 1
     out.add('S_START')
-    for n, (nm, hdr, p) in enumerate(sprites):
+    for n, (nm, hdr, p, _) in enumerate(sprites):
         out.add(nm, hdr)
         out.add('.' + nm[:7].lower(), vw.Ref('SPRPOOL', splace[n][1], len(p)))
     out.add('S_END')
@@ -917,7 +967,7 @@ def main():
     places = out.layout()
     pool = places[pidx - 1][0]
     poff = bytearray(); lens = bytearray()
-    for n, (_, _, p) in enumerate(sprites):
+    for n, (_, _, p, _) in enumerate(sprites):
         ln, off = splace[n]
         assert len(p) < 0x8000
         poff += vw.be32(pool + off) * 2

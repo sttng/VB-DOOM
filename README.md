@@ -13,7 +13,7 @@ The porting was done with heavy support from Claude.ai
 2. Optional: build ZokumBSP (github.com/zokum-no/zokumbsp, commit 22af6de;
    later commits don't build on Linux) and put `zokumbsp` in `PATH`, or
    pass `--zokumbsp path`. It rebuilds the maps' nodes: 0.2% faster, but
-   the WAD is 10.9 KB bigger than with Resurrection's own (`--zokumbsp ""`).
+   the WAD is 6.1 KB bigger than with Resurrection's own (`--zokumbsp ""`).
 3. Build the WAD from **your own** Doom 32X Resurrection ROM (d32xr's
    release, v3.5):
 
@@ -21,11 +21,11 @@ The porting was done with heavy support from Claude.ai
 
    | Part | Source |
    |---|---|
-   | Maps, textures, flats, skies | the Resurrection ROM: the 17 maps of the 32X version and 8 of Episode 3 |
+   | Maps, textures, flats, skies | the Resurrection ROM: the 17 maps of the 32X version, Tower of Babel, Episode 3 and Dis |
    | Sprites, palette, grey levels | `data/sprites`, `data/palette.png`, `data/greys.json` |
    | Status bar, faces, menu font and graphics | `data/graphics` |
    | Sound effects | `data/sounds` |
-   | Title picture (left and right eye) | `data/graphics/m_title.png`, `m_title_r.png` (`--title` for others) |
+   | Title picture | `data/graphics/m_title.png` (`--title` for others) |
    | Music | `data/music` (`--music`) |
 
    The files in `data/` are converted already; `data/README.md` describes
@@ -38,10 +38,12 @@ The porting was done with heavy support from Claude.ai
    texture Resurrection lacks) are taken from a neighbour.
 
    The levels: the 32X's (MAP01-15, secret MAP23 and MAP24), then
-   Resurrection's Episode 3 in play order, MAP16-22 (Hell Keep to Limbo,
-   secret MAP25 Hell Gate from Mt Erebus); the game ends after Limbo.
-   Tower of Babel and Dis are left out: the 32X has no Cyberdemon and
-   Spider Mastermind, whose sprites would take about 200 KB more.
+   Resurrection's Tower of Babel (MAP26) and Episode 3 in play order,
+   MAP16-22 (Hell Keep to Limbo, secret MAP25 Hell Gate from Mt Erebus)
+   and Dis (MAP27); the game ends after Dis. The 32X has no Cyberdemon and
+   Spider Mastermind: theirs are the SNES Doom cartridge's (front views,
+   about 0.85 of the PC's size, 12 and 10 frames; the frames it lacks show
+   one it has).
 
 4. `make` builds `build/vbdoom.vb` (2 MB; `make ROMSIZE=0x400000` for 4 MB).
 
@@ -145,7 +147,8 @@ Join Game. Start cancels the wait.
   each other; the rest of the code starts at fixed positions in three
   groups, and screens where speed doesn't matter (title, menus,
   intermission, melt) come last, so a change in one place doesn't move the
-  game's code. The positions were picked with `VB_BENCH` in VUEPort;
+  game's code. Menus, intermission, finale and map info are compiled
+  with `-Os` (smaller), the rest with `-O2`. The positions were picked with `VB_BENCH` in VUEPort;
   `make L_DS=64` and so on try others. 64-bit products and quotients use
   the V810's `mul` (all 64 bits) and 32-bit divides, and shade table
   entries are 16-bit, as word loads take twice as long on the 16-bit bus.

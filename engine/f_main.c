@@ -731,12 +731,21 @@ void F_Drawer (void)
 			fin->drawbg = 2;
 			switch (castorder[fin->castnum].type) {
 				case MT_CYBORG:
+#ifdef VIRTUALBOY
+					top = 108;	/* feet near the screen's bottom (smaller pictures) */
+#else
 					top = 115;
+#endif
 					left = 80;
 					break;
 				case MT_SPIDER:
+#ifdef VIRTUALBOY
+					top = 108;
+					left = 80;
+#else
 					top = 110;
 					left = 90;
+#endif
 					break;
 				case MT_UNDEAD:
 					top = 100;

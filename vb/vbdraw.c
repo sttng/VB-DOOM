@@ -967,6 +967,25 @@ void DrawJagobjLump(int lumpnum, int x, int y, int *ow, int *oh)
 	DrawJagobj(jo, x, y);
 }
 
+/* the title from its lump, LZSS-packed with the bytes of its columns
+   transposed (tools/mk32xvbwad.py's packed_title): unpacked into the back
+   buffer (W_GetLumpData), then put back in column order in the zone, where
+   the title screen draws it from */
+ATTR_LATE_CODE jagobj_t *I_LoadTitle(int lump)
+{
+	int len = W_LumpLength(lump);
+	const uint8_t *src = W_GetLumpData(lump);
+	uint8_t *dst = Z_Malloc(len, PU_STATIC);
+	int cb = 4 * (src[6] << 8 | src[7]);       /* bytes per column */
+	int ncol = (len - 16) / cb, x, j;
+
+	D_memcpy(dst, src, 16);
+	for (j = 0; j < cb; j++)
+		for (x = 0; x < ncol; x++)
+			dst[16 + x * cb + j] = src[16 + j * ncol + x];
+	return (jagobj_t *)dst;
+}
+
 /* a sprite at twice its size, as the 32X shows it (the finale's cast):
    its origin at (x, y) in 32X screen coordinates, its 16 grey levels
    dithered at full light; flags: 1 flipped, 2 a shadow (the spectre: every

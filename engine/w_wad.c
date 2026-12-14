@@ -283,7 +283,7 @@ static int	W_CheckWadForName (wadfile_t *wad, const char *name, int start, int e
 	/* used for stripping out the hi bit of the first character of the */
 	/* name of the lump */
 
-#ifdef i386
+#if defined(i386) || __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__	/* the V810 too */
 #define HIBIT (1<<7)
 #else
 #define HIBIT (1<<31)
