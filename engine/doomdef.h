@@ -888,6 +888,7 @@ void I_DrawSpriteCols(struct drawsprargs_s *drawargs, int x, int stopx, unsigned
 void I_DrawMaskedCols(struct drawsprargs_s *drawargs, int x, int stopx, unsigned short *spropening);
 
 void I_Print8 (int x, int y, const char *string);
+void I_SetFade (int n, int d);
 void I_Print8Outline (int x, int y, const char *string);	/* x, y in pixels */
 int I_Print8Len(const char* string);
 
@@ -1177,6 +1178,8 @@ typedef struct
 void DoubleBufferSetup (void);
 void EraseBlock (int x, int y, int width, int height);
 void DrawJagobj (jagobj_t *jo, int x, int y);
+void I_DrawPicEyes (jagobj_t *jo, int x, int y, int eyes);
+void I_DrawCastSprite (int lump, int x, int y, int flags);
 void DrawJagobjLump(int lumpnum, int x, int y, int* ow, int* oh);
 void DrawJagobj2(jagobj_t* jo, int x, int y, 
 	int src_x, int src_y, int src_w, int src_h, pixel_t* fb);

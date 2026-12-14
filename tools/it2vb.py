@@ -17,11 +17,17 @@ Stream (one per order position, identical ones shared):
   0xFE lo hi         tick length in microseconds
   0xFF               end of this order position
 
-Lump: 'VBMU' u8 nstreams u8 norders u8 loop_order u8 0,
-      u16 offset[nstreams] (from lump start), u8 order[norders], streams.
+Lump: 'VBMZ' u8 nstreams u8 norders u8 loop_order u8 0,
+      u16 offset[nstreams] (from lump start), u8 order[norders], streams,
+      each LZSS-packed on its own (vbwad.lzss_pack, no end marker: 0xFF
+      ends it) with matches reaching back at most MUS_WINDOW bytes, so the
+      player unpacks it as it plays through a ring of that size.
 Waves: one lump 'MUSWAVES' of 4 x 32 levels (0..63), shared by all songs.
 """
 import struct, math, collections
+from vbwad import lzss_pack
+
+MUS_WINDOW = 512     # vb/vbsound.c's MUS_RING
 
 NVOICE = 3          # wave voices for music (VSU channels 1-3)
 NOISE = NVOICE      # voice index of the noise channel
@@ -421,13 +427,13 @@ def encode(frames, loop_order):
     # loop target: position in order_list of loop_order
     orders_sorted = sorted(by_order)
     lp = orders_sorted.index(loop_order) if loop_order in orders_sorted else 0
-    hdr = bytearray(b'VBMU') + bytes([len(segs), len(order_list), lp, 0])
+    hdr = bytearray(b'VBMZ') + bytes([len(segs), len(order_list), lp, 0])
     offs = []
     body = bytearray()
     base = len(hdr) + 2 * len(segs) + len(order_list)
     base += base & 1
     for k in segs:
-        offs.append(base + len(body)); body += k
+        offs.append(base + len(body)); body += lzss_pack(k, MUS_WINDOW, end=False)
     for o in offs:
         hdr += struct.pack('<H', o) if o < 65536 else b''
     if any(o >= 65536 for o in offs):

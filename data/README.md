@@ -3,7 +3,7 @@
 | Folder / file | Contents |
 |---|---|
 | `sprites/` | Sprites, PNG |
-| `graphics/` | Interface pictures and the title (`m_title.png`, `m_title_r.png`), PNG |
+| `graphics/` | Interface pictures, the title (`m_title.png`, `m_title_r.png`) and the alignment screen's pieces (`vbalign.png`, `vbmark.png`), PNG |
 | `sounds/` | Sound effects, WAVE |
 | `content.json` | The lumps `tools/mk32xvbwad.py` takes from `sprites/`, `graphics/` and `sounds/`, in WAD order |
 | `palette.png` | The palette (flashes, automap) |
@@ -11,11 +11,17 @@
 | `music/` | Music, see `music/README.md` |
 
 All is converted to the Virtual Boy's formats already. The sprites and
-palette are based on the Doom 32X ROM's, the player's and the item respawn fog's
-frames based on Doom 32X Resurrection's (d32xr's release, v3.5);
+palette are based on the Doom 32X ROM's, the player's and the item respawn
+fog's frames based on Doom 32X Resurrection's (d32xr's release, v3.5);
 `tools/mksprites.py doom32x.32x resurrection.32x` makes them, and
-`greys.json`, again. The interface pictures and sounds are based on Resurrection's;
-`tools/mkres.py resurrection.32x` makes them again.
+`greys.json`, again. The interface pictures and sounds are based on
+Resurrection's; `tools/mkres.py resurrection.32x` makes them again. The
+alignment screen's pieces are VUEngine-Plugins' AdjustmentScreenNintendo
+(MIT licence, `graphics/LICENSE-VUEngine.txt`): the logo on its panel, and
+the corner mark.
+
+`graphics/stbar.png` is edited by hand (the labels): `mkres.py` would
+overwrite it with the converted original.
 
 ## Formats
 
@@ -27,6 +33,10 @@ frames based on Doom 32X Resurrection's (d32xr's release, v3.5);
   entry's `right` names the right eye's; without it both eyes get the
   same. A larger picture is cropped equally on both sides, a smaller one
   gets a black border.
+- **Alignment screen**: the same shades, no transparency, at their own
+  size. The engine draws them at VUEngine's positions: `vbalign.png`
+  (144 x 96) 64 rows down and centred, `vbmark.png` (16 x 16) in two
+  corners per eye; heights and positions are multiples of 16 rows.
 - **Sprites**: PNG in the 16 grey levels (level x 17; other values go to
   the nearest), transparent where not drawn; the offsets in a `grAb` chunk
   (as SLADE writes it). The light level darkens them in the game.
@@ -53,7 +63,9 @@ One entry per lump, in WAD order:
 
 - `filename`: the file, relative to `content.json`
 - `name`: the lump name in the game's WAD
+- `screen`: a full-screen picture (the title)
 - `right`: the right eye's picture (the title only)
+- `plain`: a picture without transparency at its own size (the alignment screen's pieces)
 - `source`: the lump in the Resurrection ROM, where its name differs (used only by `mkres.py`)
 - `virtual`: a marker lump with no file
 
@@ -78,5 +90,5 @@ The font's last three lumps are named `CHAR_123`-`CHAR_125` but hold `.`,
 
 Sprites go between `S_START` and `S_END`, in any order (the engine finds
 them by name). All other lumps (`STBAR`, `I_*`, `M_DOOM`, `M_SKULL1/2`,
-`O_*`, `M_TITLE`) can go anywhere. Sounds go anywhere between `DS_START`
-and `DS_END`.
+`O_*`, `M_TITLE`, `VBALIGN`, `VBMARK`) can go anywhere. Sounds go anywhere
+between `DS_START` and `DS_END`.

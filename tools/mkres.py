@@ -73,11 +73,11 @@ def main():
     n = [0, 0]
     insprites = False
     for e in json.load(open(a.content)):
-        # the title is ours; the sprites are mksprites.py's
+        # the full-screen pictures are ours; the sprites are mksprites.py's
         if e.get('virtual'):
             insprites = {'S_START': True, 'S_END': False}.get(e['name'], insprites)
             continue
-        if insprites or e['name'] == 'M_TITLE':
+        if insprites or e.get('screen') or e.get('plain'):
             continue
         k = res.num(e.get('source', e['name']))
         if k < 0:

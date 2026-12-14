@@ -122,6 +122,14 @@ void BufferedDrawSprite (int sprite, int frame, int rotation, int top, int left)
    if (lump < firstsprite || lump >= firstsprite + numsprites)
       return;
 
+#ifdef VIRTUALBOY
+	/* straight to the screen: the 32X draws it in a 160-pixel-wide view
+	   at twice its size */
+	I_DrawCastSprite(lump, left * 2, top * 2,
+		flip | (mobjinfo[castorder[fin->castnum].type].flags & MF_SHADOW ? 2 : 0));
+	return;
+#endif
+
 	patch = (patch_t *)W_POINTLUMPNUM(lump);
 	flags = mobjinfo[castorder[fin->castnum].type].flags;
 
@@ -228,7 +236,7 @@ void F_PrintString1(const char *string)
 			case '*':
 				val = NUMENDOBJ;
 				fin->text_x = STARTX;
-				fin->text_y += fin->endobj[0]->height + 4;
+				fin->text_y += BIGSHORT(fin->endobj[0]->height) + 4;
 				break;
 			default:
 				val = string[index] >= 'a' ? string[index] - 'a' : string[index] - 'A';			
@@ -237,11 +245,11 @@ void F_PrintString1(const char *string)
 		if (val < NUMENDOBJ)
 		{
 			DrawJagobj(fin->endobj[val],fin->text_x,fin->text_y);
-			fin->text_x += fin->endobj[val]->width;
+			fin->text_x += BIGSHORT(fin->endobj[val]->width);
 			if (fin->text_x > 316 && string[index+1] != '*')
 			{
 				fin->text_x = STARTX;
-				fin->text_y += fin->endobj[val]->height + 4;
+				fin->text_y += BIGSHORT(fin->endobj[val]->height) + 4;
 			}
 		}
 		index++;
@@ -662,6 +670,38 @@ void F_Drawer (void)
 	switch(fin->status)
 	{
 		case fin_endtext:
+#ifdef VIRTUALBOY
+			/* the VIP clears the back buffer at every flip: all the
+			   text printed so far, every frame */
+			{
+				char		str[320];
+				const char	*text;
+				const char	*secretInterText = DMAPINFO_STRFIELD(gamemapinfo, secretInterText);
+				int			n;
+
+				if (finale)
+					text = gameinfo.endText;
+				else if (secretexit && *secretInterText)
+					text = secretInterText;
+				else
+					text = DMAPINFO_STRFIELD(gamemapinfo, interText);
+				if (!text || !*text)
+					break;
+				if (!--fin->textdelay)
+				{
+					if (text[fin->textindex] && fin->textindex < (int)sizeof(str) - 1)
+						fin->textindex++;
+					fin->textdelay = TEXTTIME;
+				}
+				for (n = 0; n < fin->textindex; n++)
+					str[n] = text[n];
+				str[n] = 0;
+				fin->text_x = STARTX;
+				fin->text_y = STARTY;
+				F_PrintString1(str);
+			}
+			break;
+#endif
 			if (!--fin->textdelay)
 			{
 				char	str[2];

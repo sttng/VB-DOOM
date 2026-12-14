@@ -533,9 +533,122 @@ int TIC_Abortable (void)
 
 /*============================================================================= */
 
+/* The start-up screens of Virtual Boy games, once at power-on, before the
+   title: the precaution warning, then the alignment screen (as VUEngine's
+   recreation of Nintendo's lays it out: the logo on its panel, VBALIGN,
+   at screen depth, for the focus; corner marks, VBMARK, that both eyes
+   together show in all four corners, for the eyepieces' spacing). Each
+   fades in and waits for Start, as Nintendo's games do: the warning from
+   2.7 s, held or pressed; the alignment screen from 1.4 s, a new press.
+   Times in 1/60 s (I_GetTime) */
+#define STARTUP_FADE	30
+#define WARN_WAIT		162
+#define ALIGN_WAIT		84
+
+static int startup_t0, startup_out;
+static jagobj_t *alignpic, *markpic;
+
+static ATTR_LATE_CODE void START_Startup(void)
+{
+	int i;
+	I_SetFade(0, 1);
+	for (i = 0; i < 2; i++)
+	{
+		I_ClearFrameBuffer();
+		UpdateBuffer();
+	}
+	startup_t0 = I_GetTime();
+	startup_out = 0;
+}
+
+static ATTR_LATE_CODE void STOP_Startup(void)
+{
+	int i;
+	/* faded out: blank both buffers before the brightness is back */
+	for (i = 0; i < 2; i++)
+	{
+		I_ClearFrameBuffer();
+		UpdateBuffer();
+	}
+	I_SetFade(1, 1);
+}
+
+static ATTR_LATE_CODE int TIC_Startup(int wait, boolean newpress)
+{
+	int buttons = players[consoleplayer].ticbuttons;
+	int oldbuttons = players[consoleplayer].oldticbuttons;
+	int t = I_GetTime() - startup_t0;
+
+	if (startup_out)
+		return t - startup_out >= STARTUP_FADE;
+	if (t >= wait && (buttons & BT_START) && !(newpress && (oldbuttons & BT_START)))
+		startup_out = t;
+	return 0;
+}
+
+static ATTR_LATE_CODE void startup_fade(void)
+{
+	int t = I_GetTime() - startup_t0;
+	if (startup_out)
+		t = STARTUP_FADE - (t - startup_out);
+	I_SetFade(t < 0 ? 0 : t > STARTUP_FADE ? STARTUP_FADE : t, STARTUP_FADE);
+}
+
+static ATTR_LATE_CODE int TIC_Warning(void) { return TIC_Startup(WARN_WAIT, false); }
+static ATTR_LATE_CODE int TIC_Align(void) { return TIC_Startup(ALIGN_WAIT, true); }
+
+static ATTR_LATE_CODE void DRAW_Warning(void)
+{
+	/* every flip clears the buffer, so each frame draws it */
+	static const char *const lines[] = {
+		"IMPORTANT", "", "READ INSTRUCTION AND", "PRECAUTION BOOKLETS", "BEFORE OPERATING"
+	};
+	int i;
+	for (i = 0; i < 5; i++)
+		I_Print8((40 - I_Print8Len(lines[i])) / 2, 11 + i, lines[i]);
+	startup_fade();
+}
+
+static ATTR_LATE_CODE void DRAW_Align(void)
+{
+	/* 320-wide coordinates: the screen's 384 start at -32 */
+	I_DrawPicEyes(alignpic, (320 - BIGSHORT(alignpic->width)) / 2, 64, 3);
+	I_DrawPicEyes(markpic, -32, 0, 1);
+	I_DrawPicEyes(markpic, 336, 208, 1);
+	I_DrawPicEyes(markpic, 336, 0, 2);
+	I_DrawPicEyes(markpic, -32, 208, 2);
+	startup_fade();
+}
+
+/* from START_Title, which MiniLoop calls before it sets itself up */
+static ATTR_LATE_CODE void RunStartup(void)
+{
+	static boolean done;
+	boolean wipe = canwipe;
+	int a, m;
+
+	if (done)
+		return;
+	done = true;
+	canwipe = false;
+	MiniLoop(START_Startup, STOP_Startup, TIC_Warning, DRAW_Warning, UpdateBuffer);
+	a = W_CheckNumForName("VBALIGN");
+	m = W_CheckNumForName("VBMARK");
+	if (a >= 0 && m >= 0)
+	{
+		alignpic = W_POINTLUMPNUM(a);
+		markpic = W_POINTLUMPNUM(m);
+		MiniLoop(START_Startup, STOP_Startup, TIC_Align, DRAW_Align, UpdateBuffer);
+	}
+	canwipe = wipe;
+}
+
+
 ATTR_LATE_CODE void START_Title(void)
 {
 	int		i;
+
+	RunStartup();
 
 	for (i = 0; i < 2; i++)
 	{
@@ -743,7 +856,6 @@ ATTR_LATE_CODE void DRAW_Title (void)
 		DRAW_LineCmds(credits[creditspage-1]);
 }
 
-/*============================================================================ */
 void RunMenu (void);
 
 void RunTitle (void)

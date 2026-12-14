@@ -3,7 +3,7 @@ vbwad.py - for mk32xvbwad.py and mkres.py: the WAD writer (big-endian, as
 the engine reads it), the Virtual Boy picture formats and the sound effect
 format.
 """
-import struct
+import os, struct
 
 def be16(v): return struct.pack('>h', v)
 def ube16(v): return struct.pack('>H', v)
@@ -14,9 +14,71 @@ class Ref:
     def __init__(self, pool, offset, size):
         self.pool, self.offset, self.size = pool, offset, size
 
+def lzss_pack(data, window=4096, end=True):
+    """LZSS as engine/liblzss reads it: a flag byte for every 8 items, low
+    bit first, 1 for a match: 2 bytes, distance - 1 in the top 12 bits and
+    length - 1 (2..16) in the low 4; a match of length 1 ends the stream
+    (end=False leaves it out). Optimal parse, distances up to window."""
+    n = len(data)
+    heads, prev = {}, [0] * n
+    best = [None] * n           # (length, distance) candidates per position
+    for i in range(n):
+        cands = []
+        if i + 1 < n:
+            key = data[i:i+2]
+            j = heads.get(key, -1)
+            longest, tries = 1, 0
+            while j >= 0 and i - j <= window and tries < 256:
+                l = 2
+                while l < 16 and i + l < n and data[j + l] == data[i + l]:
+                    l += 1
+                if l > longest:
+                    cands.append((l, i - j)); longest = l
+                    if l == 16: break
+                j = prev[j]; tries += 1
+            prev[i] = heads.get(key, -1); heads[key] = i
+        best[i] = cands
+    # cost in bits from each position to the end, then walk it
+    cost = [0] * (n + 1); step = [None] * n
+    for i in range(n - 1, -1, -1):
+        c, s = 9 + cost[i + 1], None
+        lo = 2
+        for l, dist in best[i]:          # every length up to l at this distance
+            for k in range(lo, l + 1):
+                if 17 + cost[i + k] < c:
+                    c, s = 17 + cost[i + k], (k, dist)
+            lo = l + 1
+        cost[i], step[i] = c, s
+    out, flags, items, fpos = bytearray(), 0, 0, 0
+    def item(bit, b):
+        nonlocal flags, items, fpos
+        if items == 0:
+            fpos = len(out); out.append(0)
+        out[fpos] |= bit << items
+        out.extend(b)
+        items = (items + 1) & 7
+    i = 0
+    while i < n:
+        if step[i]:
+            l, dist = step[i]
+            item(1, bytes([(dist - 1) >> 4, ((dist - 1) & 15) << 4 | (l - 1)]))
+            i += l
+        else:
+            item(0, data[i:i+1]); i += 1
+    if end:
+        item(1, b'\0\0')
+    return bytes(out)
+
+class Packed:
+    """a lump stored LZSS-packed: the engine (W_GetLumpData, W_ReadLump)
+    unpacks lumps whose name has bit 7 set on its first letter; the
+    directory gives the unpacked size"""
+    def __init__(self, data):
+        self.data, self.size = lzss_pack(data), len(data)
+
 class Out:
     def __init__(self):
-        self.lumps = []   # (name, bytes or Ref); b'' for a marker
+        self.lumps = []   # (name, bytes, Packed or Ref); b'' for a marker
     def add(self, name, data=b''):
         self.lumps.append((name, data))
     def layout(self):
@@ -28,6 +90,10 @@ class Out:
                 continue
             # keep 4-byte alignment so the V810 can do word loads from ROM
             while pos & 3: pos += 1
+            if isinstance(data, Packed):
+                places.append((pos, data.size))
+                pos += len(data.data)
+                continue
             places.append((pos if data else 0, len(data)))
             pools[name] = pos
             pos += len(data)
@@ -39,13 +105,18 @@ class Out:
         body = bytearray(b'IWAD' + bytes(8))
         dirents = []
         for (name, data), (pos, size) in zip(self.lumps, self.layout()):
+            nm = bytearray(name.encode('ascii')[:8].ljust(8, b'\0'))
+            if isinstance(data, Packed):
+                nm[0] |= 0x80
+                data = data.data
             if not isinstance(data, Ref):
                 while len(body) & 3: body.append(0)
                 body += data
-            dirents.append(be32(pos) + be32(size) + name.encode('ascii')[:8].ljust(8, b'\0'))
+            dirents.append(be32(pos) + be32(size) + bytes(nm))
         while len(body) & 3: body.append(0)
         body[4:12] = be32(len(self.lumps)) + be32(len(body))
         out = bytes(body) + b''.join(dirents)
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         open(path, 'wb').write(out)
         return len(out)
 

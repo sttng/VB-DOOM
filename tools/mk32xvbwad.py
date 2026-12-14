@@ -4,7 +4,7 @@ mk32xvbwad.py - build the Virtual Boy Doom WAD from the Doom 32X
 Resurrection ROM (d32xr's release, v3.5: maps, textures, flats, skies) and
 data/, converted to the layout the d32xr engine expects:
 
-  * LZSS lumps decompressed (ROM space is cheap, RAM is not)
+  * Resurrection's LZSS lumps unpacked
   * textures and flats reduced to the 16 grey levels of data/greys.json
     and stored two images per byte (TEXPOOL, FLATPOOL), with shade tables
     for either nibble (VBCMAP16, VBCMAP8); composite textures (base and
@@ -12,8 +12,10 @@ data/, converted to the layout the d32xr engine expects:
   * maps rebuilt by ZokumBSP when it is found (smaller blockmaps); sidedefs
     with texture numbers and shared where equal, missing upper and lower
     textures filled from a neighbour, sectors with flat numbers, linedefs
-    with byte-sized fields
-  * the 17 maps of the 32X version (MAP01-15, 23, 24)
+    with byte-sized fields; the lumps the engine copies into RAM when a level
+    starts (things, linedefs, sidedefs, subsectors, sectors) LZSS-packed
+  * the 17 maps of the 32X version (MAP01-15, 23, 24) and Resurrection's
+    Episode 3 without Dis (MAP16-22, its secret level MAP25)
 
 From data/ (data/content.json lists the files in the engine's order):
 sprites (data/sprites, the 32X's in 16 grey levels and the player's frames,
@@ -35,9 +37,27 @@ MAPNAMES = {1: "Hangar", 2: "Plant", 3: "Toxin Refinery", 4: "Command Control",
     5: "Phobos Lab", 6: "Central Processing", 7: "Computer Station",
     8: "Phobos Anomaly", 9: "Deimos Anomaly", 10: "Containment Area",
     11: "Refinery", 12: "Deimos Lab", 13: "Command Center",
-    14: "Halls of the Damned", 15: "Spawning Vats", 23: "Fortress of Mystery",
-    24: "Military Base"}
-MAPNEXT = {3: (4, 24), 13: (14, 23), 15: (1, None), 23: (14, None), 24: (4, None)}
+    14: "Halls of the Damned", 15: "Spawning Vats", 16: "Hell Keep",
+    17: "Slough of Despair", 18: "Pandemonium", 19: "House of Pain",
+    20: "Unholy Cathedral", 21: "Mt Erebus", 22: "Limbo",
+    23: "Fortress of Mystery", 24: "Military Base", 25: "Hell Gate"}
+# Resurrection's lump for a map where its number differs: Episode 3 is
+# numbered in play order (Resurrection's RMAP16 and RMAP23, Tower of Babel
+# and Dis, are left out: they need the Cyberdemon and the Spider
+# Mastermind, which the 32X has no sprites for)
+RESLUMP = {16: 'MAP17', 17: 'MAP25', 25: 'MAP16'}
+# (next, secret next) where not (number + 1, none); next None: the game ends
+MAPNEXT = {3: (4, 24), 13: (14, 23), 15: (16, None), 21: (22, 25), 22: (None, None),
+           23: (14, None), 24: (4, None), 25: (22, None)}
+MAPSPECIAL = {8: 'BaronSpecial'}    # the barons' death lowers the floor tagged 666
+# text screens, '*' starts a line: after Spawning Vats (Episode 2's text
+# without the Cyberdemon, whose level is left out) and at the end
+INTERTEXT = {15: "YOU ARE TRIUMPHANT! BUT*WHEN YOU CLAMBER TO*THE EDGE OF THE MOON*"
+                 "AND LOOK DOWN YOU SEE*THE AWFUL TRUTH.**DEIMOS FLOATS ABOVE*"
+                 "HELL ITSELF!**YOU THEN RAPPEL DOWN*TO THE SURFACE OF HELL..."}
+ENDTEXT = ("     id software*     salutes you!**  the horrors of hell*  could not kill you.*"
+           "  their most cunning*  traps were no match*  for you. you have*"
+           "  proven yourself the*  best of all!**  congratulations!")
 
 def extract_iwad(path):
     d = open(path, 'rb').read()
@@ -517,6 +537,9 @@ def vb_sectors(d, flatnames):
 
 MAPLUMPS = ['THINGS', 'LINEDEFS', 'SIDEDEFS', 'VERTEXES', 'SEGS',
             'SSECTORS', 'NODES', 'SECTORS', 'REJECT', 'BLOCKMAP']
+# copied into RAM (or read once) when a level starts, so they can be stored
+# LZSS-packed; the others are read from ROM while playing
+PACKED_MAPLUMPS = {'THINGS', 'LINEDEFS', 'SIDEDEFS', 'SSECTORS', 'SECTORS'}
 
 def zokumbsp(exe, maps, opts=('-r-', '-bz=0o=1')):
     """Rebuild nodes, segs, subsectors and blockmap with ZokumBSP: its
@@ -677,9 +700,15 @@ def main():
         path = os.path.join(datadir, e['filename'])
         if insprites:
             sprites.append((e['name'],) + data_sprite(path))
-        elif e['name'] == 'M_TITLE':
-            right = e.get('right') and os.path.join(os.path.dirname(a.content), e['right'])
-            res.append((e['name'], title_lump(*(a.title or [path, right]))))
+        elif e.get('screen'):
+            # a full-screen picture (the title)
+            right = e.get('right') and os.path.join(datadir, e['right'])
+            res.append((e['name'], title_lump(*(a.title if a.title and e['name'] == 'M_TITLE' else [path, right]))))
+        elif e.get('plain'):
+            # a picture without transparency at its own size (the alignment
+            # screen's pieces), in the four shades
+            w, h, px = read_png(path)
+            res.append((e['name'], vw.vbpic(w, h, [[(max(c) + 42) // 85 for c in r] for r in px])))
         else:
             res.append((e['name'], res_sound(path) if path.lower().endswith('.wav') else res_picture(path)))
     out = vw.Out()
@@ -712,7 +741,7 @@ def main():
     # maps: converted first, so that unused images can be left out
     pcmaps = []
     for num in sorted(MAPNAMES):
-        mi = r.num('MAP%02d' % num)
+        mi = r.num(RESLUMP.get(num, 'MAP%02d' % num))
         assert [r.lumps[mi+1+q][0] for q in range(len(MAPLUMPS))] == MAPLUMPS, 'MAP%02d' % num
         pcmaps.append(('MAP%02d' % num, {ln: r.data(mi+1+q) for q, ln in enumerate(MAPLUMPS)}))
     zk = shutil.which(a.zokumbsp) if a.zokumbsp else None
@@ -826,17 +855,27 @@ def main():
     nspr = len(sprites)
 
 
-    mapinfo = ['gameinfo\n{\n    borderFlat = "FLOOR7_2"\n    titleTime = 1000\n    titlePage = "M_TITLE"\n}\n']
+    mapinfo = ['gameinfo\n{\n    borderFlat = "FLOOR7_2"\n    titleTime = 1000\n    titlePage = "M_TITLE"\n'
+               '    endText = "%s"\n    endShowCast = 1\n}\n' % ENDTEXT]
     for mn, lumps in pcmaps:
         out.add(mn)
         for ln in MAPLUMPS:
-            out.add(ln, lumps[ln])
+            d = lumps[ln]
+            if ln in PACKED_MAPLUMPS and d:
+                pk = vw.Packed(d)
+                if len(pk.data) < len(d):
+                    d = pk
+            out.add(ln, d)
     for num in maps:
         nx, sn = MAPNEXT.get(num, (num+1, None))
         sky = sky_of(num)
-        e = 'map "MAP%02d" "%s"\n{\n    sky = "%s"\n    next = "MAP%02d"\n' % (num, MAPNAMES.get(num, 'MAP%02d' % num), sky, nx)
-        if sn: e += '    secretnext = "MAP%02d"\n' % sn
-        e += '    mapnumber = %d\n}\n' % num
+        e = 'map "MAP%02d" "%s"\n{\n    sky = "%s"\n' % (num, MAPNAMES.get(num, 'MAP%02d' % num), sky)
+        if nx in maps: e += '    next = "MAP%02d"\n' % nx
+        if sn in maps: e += '    secretnext = "MAP%02d"\n' % sn
+        if num in INTERTEXT: e += '    intermissionText = "%s"\n' % INTERTEXT[num]
+        e += '    mapnumber = %d\n' % num
+        if num in MAPSPECIAL: e += '    %s\n' % MAPSPECIAL[num]
+        e += '}\n'
         mapinfo.append(e)
     out.add('DMAPINFO', ''.join(mapinfo).encode())
 

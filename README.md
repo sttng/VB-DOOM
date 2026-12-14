@@ -7,12 +7,13 @@ The porting was done with heavy support from Claude.ai
 
 ## Building
 
-1. Build sttng/v810-gcc and put its `bin` in `PATH` (or pass
+1. Build sttng/v810-gcc (its scripts need autoconf: on Ubuntu,
+   `sudo apt install autoconf`) and put its `bin` in `PATH` (or pass
    `V810=/path/to/bin/v810-` to make).
 2. Optional: build ZokumBSP (github.com/zokum-no/zokumbsp, commit 22af6de;
    later commits don't build on Linux) and put `zokumbsp` in `PATH`, or
    pass `--zokumbsp path`. It rebuilds the maps' nodes: 0.2% faster, but
-   the WAD is 9.5 KB bigger than with Resurrection's own (`--zokumbsp ""`).
+   the WAD is 10.9 KB bigger than with Resurrection's own (`--zokumbsp ""`).
 3. Build the WAD from **your own** Doom 32X Resurrection ROM (d32xr's
    release, v3.5):
 
@@ -20,7 +21,7 @@ The porting was done with heavy support from Claude.ai
 
    | Part | Source |
    |---|---|
-   | Maps, textures, flats, skies | the Resurrection ROM: the 17 maps of the 32X version |
+   | Maps, textures, flats, skies | the Resurrection ROM: the 17 maps of the 32X version and 8 of Episode 3 |
    | Sprites, palette, grey levels | `data/sprites`, `data/palette.png`, `data/greys.json` |
    | Status bar, faces, menu font and graphics | `data/graphics` |
    | Sound effects | `data/sounds` |
@@ -35,6 +36,12 @@ The porting was done with heavy support from Claude.ai
    SKLDTH, for which the game plays OOF, as on the 32X. Upper and lower wall
    textures that are missing in the maps ("-" where the wall shows, or a
    texture Resurrection lacks) are taken from a neighbour.
+
+   The levels: the 32X's (MAP01-15, secret MAP23 and MAP24), then
+   Resurrection's Episode 3 in play order, MAP16-22 (Hell Keep to Limbo,
+   secret MAP25 Hell Gate from Mt Erebus); the game ends after Limbo.
+   Tower of Babel and Dis are left out: the 32X has no Cyberdemon and
+   Spider Mastermind, whose sprites would take about 200 KB more.
 
 4. `make` builds `build/vbdoom.vb` (2 MB; `make ROMSIZE=0x400000` for 4 MB).
 
@@ -75,6 +82,12 @@ Rebuild the WAD after updating the source: the WAD format changes with it.
 With Options > Controls > Always run on, the run button walks instead.
 Options > Help shows the controls in the game.
 
+At power-on, as in Nintendo's games, the precaution warning and the
+alignment screen come first; each takes Start only: the warning from 2.7 s
+on, the alignment screen from 1.4 s on and with a new press. On the
+alignment screen, set the eyepieces' spacing until the corner marks show
+in all four corners, and the focus until the logo is sharp.
+
 ## Two players
 
 Link two Virtual Boys (or use Lemur's Multiplayer mode). Player 1 picks
@@ -102,9 +115,12 @@ Join Game. Start cancels the wait.
 - **Memory**: WRAM (64 KB) holds globals, the stack, the renderer's work
   area, the 3D view and its disparity map. VIP memory the display doesn't
   use holds the zone (91 KB) and renderer scratch (19 KB); it is half as
-  fast as WRAM. Level data and textures are read in place from ROM, in
-  compact forms the WAD builder makes (texture and flat numbers, shared
-  sidedefs, byte-sized fields).
+  fast as WRAM. Textures and most level data (vertexes, segs, nodes,
+  blockmap, reject) are read in place from ROM, in compact forms the WAD
+  builder makes (texture and flat numbers, shared sidedefs, byte-sized
+  fields). What a level copies into the zone when it starts (things,
+  linedefs, sidedefs, subsectors, sectors) is stored LZSS-packed and
+  unpacked by the engine's `liblzss`.
 - **Images**: textures, flats and sprites hold 16 grey levels, two images
   per byte (one per nibble). The shade tables give each grey level's 2x2
   dither block per light level, with a half for each nibble.
@@ -142,7 +158,9 @@ Join Game. Start cancels the wait.
   and runs only while a sound plays.
 - **Music**: `it2vb.py` plays the `.it` tunes on the PC, reduced to three
   wave voices and noise drums, and stores per-tick register writes that the
-  same interrupt replays. While music plays, effects use channels 4-5.
+  same interrupt replays. Each order position's stream is LZSS-packed and
+  unpacked a byte at a time as it plays, through a 512-byte ring. While
+  music plays, effects use channels 4-5.
 - **Link play**: the 32X protocol over the link port. Each tic both machines
   exchange buttons, a consistency check and player 1's tic length; a lost
   link or desync restarts the level.

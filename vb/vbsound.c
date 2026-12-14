@@ -14,7 +14,8 @@
  * Music (D_* lumps from tools/it2vb.py) takes channels 1-3 and the noise
  * channel while it plays; sound effects then share channels 4-5. The music
  * lumps are streams of register changes per tracker tick, replayed from the
- * same timer interrupt.
+ * same timer interrupt. Each stream is LZSS-packed and unpacked a byte at a
+ * time as it plays, through a ring of the last MUS_RING bytes.
  *
  * Sample lumps (DS*) are made by tools/mk32xvbwad.py: two samples per byte,
  * the first in the low nibble, each a level 0..15 with 8 as silence.
@@ -42,8 +43,8 @@ volatile unsigned vb_ms;
 #define VB_DI()
 #define VB_EI()
 #else
-#define VB_DI() __asm__ volatile ("sei")
-#define VB_EI() __asm__ volatile ("cli")
+#define VB_DI() __asm__ volatile ("sei" ::: "memory")
+#define VB_EI() __asm__ volatile ("cli" ::: "memory")
 #endif
 
 #define NCH      5       /* wave channels 1-5; 6 is noise only */
@@ -74,7 +75,12 @@ static int sfx_first;               /* first channel for sound effects (MUS_NV w
 
 /* music */
 static const uint8_t *mus_lump;     /* playing song, NULL: none */
-static const uint8_t *volatile mus_p;
+#define MUS_RING 512                /* tools/it2vb.py's MUS_WINDOW */
+static uint8_t mus_ring[MUS_RING];  /* the stream's last bytes, for its matches */
+static const uint8_t *mus_in;       /* next packed byte */
+static unsigned mus_out;            /* bytes unpacked from this stream */
+static unsigned mus_src, mus_run;   /* a match: ring position, bytes still to copy */
+static unsigned mus_flags;          /* flag bits left, above them a 1 */
 volatile uint8_t vb_mus_on;          /* read by the timer interrupt */
 #define mus_on vb_mus_on
 static int mus_order, mus_norders, mus_loop, mus_looping, mus_wait;
@@ -634,8 +640,34 @@ static void mus_seek(int order)
 	const uint8_t *h = mus_lump;
 	int seg = h[8 + 2 * h[4] + order];
 	mus_order = order;
-	mus_p = h + (h[8 + 2 * seg] | h[9 + 2 * seg] << 8);
+	mus_in = h + (h[8 + 2 * seg] | h[9 + 2 * seg] << 8);
+	mus_out = mus_run = mus_flags = 0;
 	mus_wait = 0;
+}
+
+/* the stream's next byte (LZSS as engine/liblzss: flag bit 1 = a match of
+   distance - 1 (12 bits) and length - 1 (4 bits)) */
+static unsigned mus_byte(void)
+{
+	unsigned c;
+	if (mus_run) {
+		mus_run--;
+		c = mus_ring[mus_src++ & (MUS_RING - 1)];
+	} else {
+		if (mus_flags <= 1)
+			mus_flags = *mus_in++ | 0x100;
+		if (mus_flags & 1) {
+			const uint8_t *in = mus_in;
+			mus_src = mus_out - ((in[0] << 4 | in[1] >> 4) + 1);
+			mus_run = in[1] & 15;
+			mus_in = in + 2;
+			c = mus_ring[mus_src++ & (MUS_RING - 1)];
+		} else
+			c = *mus_in++;
+		mus_flags >>= 1;
+	}
+	mus_ring[mus_out++ & (MUS_RING - 1)] = c;
+	return c;
 }
 
 static void mus_silence(void)
@@ -650,27 +682,25 @@ static void mus_silence(void)
 /* one tracker tick, from the timer interrupt */
 static void mus_tick(void)
 {
-	const uint8_t *p;
 	if (mus_wait) {
 		mus_wait--;
 		return;
 	}
-	p = mus_p;
 	for (;;) {
-		unsigned c = *p++;
+		unsigned c = mus_byte();
 		if (c < 0x40) {
 			mus_wait = c;
 			break;
 		}
 		if (c < 0x80) {
 			int v = c & 7;
-			mus_lrv[v] = *p++;
+			mus_lrv[v] = mus_byte();
 			mus_set_lrv(v);
 			continue;
 		}
 		if (c == 0xFE) {
-			mus_tick_us = p[0] | p[1] << 8;
-			p += 2;
+			c = mus_byte();
+			mus_tick_us = c | mus_byte() << 8;
 			continue;
 		}
 		if (c == 0xFF) {
@@ -683,29 +713,26 @@ static void mus_tick(void)
 				mus_on = 0;
 				return;
 			}
-			p = mus_p;
 			continue;
 		}
 		{
 			int v = (c >> 4) & 7, ch = v < MUS_NV ? v : NOISE_CH;
 			if (c & 1) {
-				CHR(ch, VSU_FQL) = p[0];
-				CHR(ch, VSU_FQH) = p[1];
-				p += 2;
+				CHR(ch, VSU_FQL) = mus_byte();
+				CHR(ch, VSU_FQH) = mus_byte();
 			}
 			if (c & 2)
-				CHR(ch, VSU_EV0) = *p++;
+				CHR(ch, VSU_EV0) = mus_byte();
 			if (c & 4) {
 				if (ch == NOISE_CH)
-					CHR(ch, VSU_EV1) = *p++;
+					CHR(ch, VSU_EV1) = mus_byte();
 				else
-					CHR(ch, VSU_RAM) = *p++;
+					CHR(ch, VSU_RAM) = mus_byte();
 			}
 			if (c & 8)
 				CHR(ch, VSU_INT) = 0x80;
 		}
 	}
-	mus_p = p;
 }
 
 /* move the "silent" DC level of channels [a, b) between 0 and 8 a step every
@@ -778,7 +805,7 @@ static void start_song(int lump, int looping)
 	if (!sound_ok || lump < 0)
 		return;
 	h = W_POINTLUMPNUM(lump);
-	if (h[0] != 'V' || h[1] != 'B' || h[2] != 'M' || h[3] != 'U')
+	if (h[0] != 'V' || h[1] != 'B' || h[2] != 'M' || h[3] != 'Z')
 		return;
 	if (h == mus_lump && mus_on)
 		return;                         /* already playing: carry on */
@@ -816,11 +843,14 @@ void S_StartSongByName(const char *name, int looping, int cdtrack)
 /* the 32X maps are Doom episode 1-2 levels; E2M5 had E1M7's tune */
 int S_SongForMapnum(int mapnum)
 {
+	/* by map number (tools/mk32xvbwad.py's MAPNAMES), as Resurrection has
+	   them; Slough of Despair and Pandemonium (E3M2, E3M3 there) get songs
+	   of the set */
 	static const char *const songs[] = {
 		"D_E1M1", "D_E1M1", "D_E1M2", "D_E1M3", "D_E1M4", "D_E1M5", "D_E1M6", "D_E1M7",
 		"D_E1M8", "D_E2M1", "D_E2M2", "D_E2M3", "D_E2M4", "D_E1M7", "D_E2M6", "D_E2M7",
-		"D_E2M8", "D_E3M1", "D_E3M2", "D_E3M3", "D_E3M4", "D_E3M5", "D_E3M6", "D_E2M9",
-		"D_E1M9" };
+		"D_E2M9", "D_E2M2", "D_E2M4", "D_E1M8", "D_E1M7", "D_E1M6", "D_E2M7", "D_E2M9",
+		"D_E1M9", "D_E1M9" };
 	int l = -1;
 	if (mapnum > 0 && mapnum < (int)(sizeof(songs) / sizeof(songs[0])))
 		l = W_CheckNumForName(songs[mapnum]);

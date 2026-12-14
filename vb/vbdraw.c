@@ -119,6 +119,13 @@ void I_SetPalette(const byte *palette)
 	}
 }
 
+/* the start-up screens' fades: n/d of the normal brightness (I_SetPalette's
+   for the base palette) */
+ATTR_LATE_CODE void I_SetFade(int n, int d)
+{
+	vb_hal_set_brightness(32 * n / d, 64 * n / d, 32 * n / d);
+}
+
 /* ------------------------------------------------------------------------ */
 /* buffer management */
 
@@ -853,6 +860,30 @@ static void vb_draw_vbobj(jagobj_t *jo, int x, int y, int src_x, int src_y, int 
 /* a picture without a mask (depth 4, the title): per column, uint32 of 16
    rows; drawn from the top of the screen, whole columns at a time. With
    flags 16 the right eye's picture follows the left eye's (3D) */
+/* a picture without a mask (depth 4) at x (320-wide coordinates) and y (a
+   multiple of 16), into the left (eyes & 1) and right (eyes & 2) eye: the
+   start-up screens */
+ATTR_LATE_CODE void I_DrawPicEyes(jagobj_t *jo, int x, int y, int eyes)
+{
+	const int width = BIGSHORT(jo->width), nw = BIGSHORT(jo->index);
+	const uint32_t *src = (const uint32_t *)jo->data;
+	const int w0 = y / 16;
+	int i, k;
+
+	vb_wait_back();
+	x += VB_UI_XOFS;
+	for (i = 0; i < width; i++, x++, src += nw) {
+		if (x < 0 || x >= VB_SCREEN_W)
+			continue;
+		for (k = 0; k < nw && w0 + k < VB_SCREEN_H / 16; k++) {
+			if (eyes & 1)
+				((uint32_t *)(vb_back_l + x * 64))[w0 + k] = src[k];
+			if (eyes & 2)
+				((uint32_t *)(vb_back_r + x * 64))[w0 + k] = src[k];
+		}
+	}
+}
+
 static ATTR_LATE_CODE void vb_draw_vbpic(jagobj_t *jo, int x)
 {
 	const int width = BIGSHORT(jo->width), nw = BIGSHORT(jo->index);
@@ -934,6 +965,46 @@ void DrawJagobjLump(int lumpnum, int x, int y, int *ow, int *oh)
 	if (ow) *ow = BIGSHORT(jo->width);
 	if (oh) *oh = BIGSHORT(jo->height);
 	DrawJagobj(jo, x, y);
+}
+
+/* a sprite at twice its size, as the 32X shows it (the finale's cast):
+   its origin at (x, y) in 32X screen coordinates, its 16 grey levels
+   dithered at full light; flags: 1 flipped, 2 a shadow (the spectre: every
+   other pixel) */
+ATTR_LATE_CODE void I_DrawCastSprite(int lump, int x, int y, int flags)
+{
+	int flip = flags & 1, shadow = flags & 2;
+	const uint8_t *h = W_POINTLUMPNUM(lump);
+	const uint8_t *pix = R_CheckSpritePixels(lump);
+	int sh = (BIGSHORT(plengths[lump - firstsprite]) & 0x8000) ? 4 : 0;
+	int w = (int16_t)(h[0] << 8 | h[1]);
+	int left = (int16_t)(h[2] << 8 | h[3]), top = (int16_t)(h[4] << 8 | h[5]);
+	int c, i, j;
+
+	vb_wait_back();
+	x += VB_UI_XOFS;
+	for (c = 0; c < w; c++) {
+		int sx = flip ? x + 2 * (left - 1 - c) : x + 2 * (c - left);
+		const uint8_t *post = h + (h[6 + 2 * c] << 8 | h[7 + 2 * c]);
+		for (;;) {
+			int td = post[0], len = post[1];
+			const uint8_t *p = pix + (post[2] << 8 | post[3]);
+			int q;
+			if (td == 0xff)
+				break;
+			for (q = 0; q <= (len & 0x7f); q++) {
+				int sy = y + 2 * (td + q - top), g = ((p[q] >> sh) & 15) * 12 / 15;
+				for (i = 0; i < 2; i++)
+					for (j = 0; j < 2; j++)
+						if (sx + i >= 0 && sx + i < VB_SCREEN_W && sy + j >= 0 && sy + j < VB_SCREEN_H
+						 && !(shadow && ((sx + i + sy + j) & 1)))
+							pset(sx + i, sy + j, dither2(g, sx + i, sy + j));
+			}
+			if (len & 0x80)
+				break;
+			post += 4;
+		}
+	}
 }
 
 void DrawFillRect(int x, int y, int w, int h, int c)
