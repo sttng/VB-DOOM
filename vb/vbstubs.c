@@ -5,7 +5,6 @@
 
 /* ---- music and sound effects: vbsound.c ---- */
 int S_SongForName(const char *str) { return -1; }
-void S_SetMusicType(int t) { }
 void S_SetSoundDriver(int newdrv) { }
 void S_SetSPCMDir(const char *dir) { }
 int S_CDAvailable(void) { return 0; }

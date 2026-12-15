@@ -11,6 +11,15 @@ static void *VB_ROMLUMP(int lump)
 }
 #include "mars.h"
 
+/* a map lump the level keeps in the zone (blockmap, reject): stored
+   LZSS-packed where that is smaller */
+static ATTR_LATE_CODE void *VB_ZONELUMP(int lump)
+{
+	void *p = Z_Malloc (W_LumpLength(lump), PU_LEVEL);
+	W_ReadLump(lump, p);
+	return p;
+}
+
 #define MAX_AUX_TEXTURES 32
 
 VINT		numvertexes;
@@ -602,7 +611,7 @@ void P_LoadRejectMatrix (int lump)
 	outsize = (outsize + 7) / 8;
 
 	/* already compressed by mk32xvbwad.py */
-	rejectmatrix = (byte *)VB_ROMLUMP(lump);
+	rejectmatrix = (byte *)VB_ZONELUMP(lump);
 	return;
 	rejectmatrix = Z_Malloc (outsize,PU_LEVEL);
 	D_memset(rejectmatrix, 0, outsize);
@@ -651,8 +660,8 @@ void P_LoadBlockMap (int lump)
 	int		i;
 	int		count;
 
-	/* little endian in ROM, read only */
-	blockmaplump = (short *)VB_ROMLUMP(lump);
+	/* little endian, read only */
+	blockmaplump = (short *)VB_ZONELUMP(lump);
 
 	bmaporgx = blockmaplump[0]<<FRACBITS;
 	bmaporgy = blockmaplump[1]<<FRACBITS;

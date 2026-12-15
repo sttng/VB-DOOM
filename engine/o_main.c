@@ -850,7 +850,7 @@ void O_Drawer (void)
 			print(menuitem[mi_music].x + 85, menuitem[mi_music].y, "off");
 			break;
 		case mustype_fm:
-			print(menuitem[mi_music].x + 85, menuitem[mi_music].y, "fm");
+			print(menuitem[mi_music].x + 85, menuitem[mi_music].y, "on");
 			break;
 		case mustype_cd:
 			print(menuitem[mi_music].x + 85, menuitem[mi_music].y, "cda");

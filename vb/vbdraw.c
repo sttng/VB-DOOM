@@ -983,13 +983,19 @@ ATTR_LATE_CODE void I_DrawCastSprite(int lump, int x, int y, int flags)
 	x += VB_UI_XOFS;
 	for (c = 0; c < w; c++) {
 		int sx = flip ? x + 2 * (left - 1 - c) : x + 2 * (c - left);
-		const uint8_t *post = h + (h[6 + 2 * c] << 8 | h[7 + 2 * c]);
+		/* the column's entry: first post, then its pixels or the rest's place */
+		const uint8_t *e = h + 6 + 4 * c, *post = e;
+		const uint8_t *p = pix + (e[2] | e[3] << 8);
+		if (e[0] == 0xff)
+			continue;
+		if (!(e[1] & 0x80)) {
+			const uint8_t *rest = h + (e[2] | e[3] << 8);
+			p = pix + (rest[0] | rest[1] << 8);
+			e = rest;           /* the further posts follow the pixel offset */
+		}
 		for (;;) {
 			int td = post[0], len = post[1];
-			const uint8_t *p = pix + (post[2] << 8 | post[3]);
 			int q;
-			if (td == 0xff)
-				break;
 			for (q = 0; q <= (len & 0x7f); q++) {
 				int sy = y + 2 * (td + q - top), g = ((p[q] >> sh) & 15) * 12 / 15;
 				for (i = 0; i < 2; i++)
@@ -1000,7 +1006,8 @@ ATTR_LATE_CODE void I_DrawCastSprite(int lump, int x, int y, int flags)
 			}
 			if (len & 0x80)
 				break;
-			post += 4;
+			p += (len & 0x7f) + 1;
+			post = e += 2;
 		}
 	}
 }

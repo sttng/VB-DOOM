@@ -66,8 +66,10 @@ void I_DrawMaskedColsC(drawsprargs_t *drawargs, int x, int stopx, unsigned short
       const unsigned open    = spropening[x];
       const int topclip      = open >> 8;
       const int bottomclip   = (open & 0xff) - 1;
-      unsigned columnofs;
       const column_t *column;
+      const unsigned short *more;
+      inpixel_t *src;
+      unsigned post;
       fixed_t sprtop, iscale, fracbase;
       int light;
 
@@ -83,32 +85,34 @@ void I_DrawMaskedColsC(drawsprargs_t *drawargs, int x, int stopx, unsigned short
 
       light = (masked & OPENMARK) + lightofs;
 
-      // a post record has four bytes: topdelta length pixelofs*2
-      // an inlined column is a single post: topdelta count pixels...
-      columnofs = BIGSHORT(patch->columnofs[masked & widthmask]);
-      column = (const column_t *)((byte *)patch + (columnofs & ~COLUMN_INLINE));
-      if (column->topdelta == 0xff)
+      // the column's first post and, for a column of one post, its pixels
+      column = &patch->columns[masked & widthmask];
+      post = column->post;
+      if (COLUMN_EMPTY(post))
          continue;
 
       sprtop   = centerYFrac - FixedMul(texturemid, spryscale);
       iscale   = 0xffffffffu / spryscale;
       fracbase = FixedMul(-sprtop, iscale);
 
-      do {
-         int top    = column->topdelta * spryscale + sprtop;
-         int bottom = ((column->length & 0x7f) + 1) * spryscale + top;
-         inpixel_t *src;
-         fixed_t frac;
+      // several posts: the pixels' place and the further posts are apart
+      if (post & COLUMN_LAST)
+      {
+         src = pixels + column->ofs;
+         more = NULL;
+      }
+      else
+      {
+         more = (const unsigned short *)((const byte *)patch + column->ofs);
+         src = pixels + *more++;
+      }
 
-         // an inlined column has its pixels right after the two byte
-         // header; dataofs may sit at an odd address: two byte reads
-         if ((columnofs & COLUMN_INLINE) != 0)
-            src = (inpixel_t *)((byte *)column + 2);
-         else
-         {
-            const byte *dataofs = (const byte *)column + offsetof(column_t, dataofs);
-            src = pixels + ((dataofs[0] << 8) | dataofs[1]);
-         }
+      do {
+         const int topdelta = post & 0xff;
+         const int count    = ((post >> 8) & 0x7f) + 1;
+         int top    = topdelta * spryscale + sprtop;
+         int bottom = count * spryscale + top;
+         fixed_t frac;
 
          top = (top + FRACUNIT - 1) >> FRACBITS;
          bottom = (bottom - 1) >> FRACBITS;
@@ -133,16 +137,17 @@ void I_DrawMaskedColsC(drawsprargs_t *drawargs, int x, int stopx, unsigned short
             // from the post's first screen row, so that posts that touch are
             // drawn exactly like a single post
             // fracbase + top * iscale is FixedMul((top << FRACBITS) - sprtop, iscale)
-            frac = fracbase + top * iscale - (column->topdelta << FRACBITS);
+            frac = fracbase + top * iscale - (topdelta << FRACBITS);
             if (frac < 0)
                frac = 0;
 
             dcol(x, top, bottom, light, frac, iscale, src, 128);
          }
 
-         if (column->length < 0)
+         if (post & COLUMN_LAST)
             break;
-         column++;
+         src += count;
+         post = *more++;
       } while (1);
    } while (++x < stopx);
 }
@@ -167,8 +172,10 @@ void I_DrawSpriteColsC(drawsprargs_t *drawargs, int x, int stopx, unsigned short
       const int topclip      = open >> 8;
       const int bottomclip   = (open & 0xff) - 1;
       const int colnum       = xfrac >> FRACBITS;
-      unsigned columnofs;
       const column_t *column;
+      const unsigned short *more;
+      inpixel_t *src;
+      unsigned post;
 
       xfrac += fracstep;
 
@@ -176,28 +183,30 @@ void I_DrawSpriteColsC(drawsprargs_t *drawargs, int x, int stopx, unsigned short
       if (topclip > bottomclip)
          continue;
 
-      // a post record has four bytes: topdelta length pixelofs*2
-      // an inlined column is a single post: topdelta count pixels...
-      columnofs = BIGSHORT(patch->columnofs[colnum]);
-      column = (const column_t *)((byte *)patch + (columnofs & ~COLUMN_INLINE));
-      if (column->topdelta == 0xff)
+      // the column's first post and, for a column of one post, its pixels
+      column = &patch->columns[colnum];
+      post = column->post;
+      if (COLUMN_EMPTY(post))
          continue;
 
-      do {
-         int top    = column->topdelta * spryscale + sprtop;
-         int bottom = ((column->length & 0x7f) + 1) * spryscale + top;
-         inpixel_t *src;
-         fixed_t frac;
+      // several posts: the pixels' place and the further posts are apart
+      if (post & COLUMN_LAST)
+      {
+         src = pixels + column->ofs;
+         more = NULL;
+      }
+      else
+      {
+         more = (const unsigned short *)((const byte *)patch + column->ofs);
+         src = pixels + *more++;
+      }
 
-         // an inlined column has its pixels right after the two byte
-         // header; dataofs may sit at an odd address: two byte reads
-         if ((columnofs & COLUMN_INLINE) != 0)
-            src = (inpixel_t *)((byte *)column + 2);
-         else
-         {
-            const byte *dataofs = (const byte *)column + offsetof(column_t, dataofs);
-            src = pixels + ((dataofs[0] << 8) | dataofs[1]);
-         }
+      do {
+         const int topdelta = post & 0xff;
+         const int count    = ((post >> 8) & 0x7f) + 1;
+         int top    = topdelta * spryscale + sprtop;
+         int bottom = count * spryscale + top;
+         fixed_t frac;
 
          top = (top + FRACUNIT - 1) >> FRACBITS;
          bottom = (bottom - 1) >> FRACBITS;
@@ -222,7 +231,7 @@ void I_DrawSpriteColsC(drawsprargs_t *drawargs, int x, int stopx, unsigned short
             // from the post's first screen row, so that posts that touch are
             // drawn exactly like a single post
             // fracbase + top * iscale is FixedMul((top << FRACBITS) - sprtop, iscale)
-            frac = fracbase + top * iscale - (column->topdelta << FRACBITS);
+            frac = fracbase + top * iscale - (topdelta << FRACBITS);
             if (frac < 0)
                frac = 0;
 
@@ -230,9 +239,10 @@ void I_DrawSpriteColsC(drawsprargs_t *drawargs, int x, int stopx, unsigned short
             dcol(x, top, bottom, light, frac, iscale, src, 128);
          }
 
-         if (column->length < 0)
+         if (post & COLUMN_LAST)
             break;
-         column++;
+         src += count;
+         post = *more++;
       } while (1);
    } while (++x < stopx);
 }

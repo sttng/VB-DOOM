@@ -623,54 +623,27 @@ void R_InitMathTables(void)
 // variables used to look up
 //  and range check thing_t sprites patches
 
+// The game shows four views of a thing: front, sides and back (Doom's
+// rotations 1, 3, 7 and 5). Lumps of the diagonal views are not used.
+#define SPR_VIEWS	4
+
 typedef struct
 {
-	short		rotate;		/* if false use 0 for any position */
-	short		lump[8];	/* lump to use for view angles 0-7 */
+	short		lump[9];	/* [0] the rot=0 lump, [1..8] rotations 1-8 */
 } tempspriteframe_t;
 
 //
 // R_InstallSpriteLump
 // Local function for R_InitSprites.
 //
-void
+static ATTR_LATE_CODE void
 R_InstallSpriteLump(const char* spritename, char letter, tempspriteframe_t* frame,
 	int lump, int rotation, boolean flipped)
 {
-	int r;
-
-	if (rotation == 0)
-	{
-		// the lump should be used for all rotations
-		if (frame->rotate == 0)
-			I_Error("R_InitSprites: Sprite %s frame %c has "
-				"multip rot=0 lump", spritename, letter);
-
-		if (frame->rotate == 1)
-			I_Error("R_InitSprites: Sprite %s frame %c has rotations "
-				"and a rot=0 lump", spritename, letter);
-
-		frame->rotate = 0;
-		for (r = 0; r < 8; r++)
-		{
-			frame->lump[r] = flipped ? lump|SL_FLIPPED : lump;
-		}
-		return;
-	}
-
-	// the lump is only used for one rotation
-	if (frame->rotate == 0)
-		I_Error("R_InitSprites: Sprite %s frame %c has rotations "
-			"and a rot=0 lump", spritename, letter);
-
-	frame->rotate = 1;
-
-	// make 0 based
-	rotation--;
 	if (frame->lump[rotation] != -1)
 		I_Error("R_InitSprites: Sprite %s : %c : %c "
 			"has two lumps mapped to it",
-			spritename, letter, '1' + rotation);
+			spritename, letter, '0' + rotation);
 
 	frame->lump[rotation] = flipped ? lump|SL_FLIPPED : lump;
 }
@@ -691,9 +664,11 @@ R_InstallSpriteLump(const char* spritename, char letter, tempspriteframe_t* fram
 //  a letter for the frame, and a number for the rotation.
 // A sprite that is flippable will have an additional
 //  letter/number appended.
-// The rotation character can be 0 to signify no rotations.
+// The rotation character can be 0 to signify no rotations. A frame
+//  can have a rot=0 lump and views of its own: the rot=0 lump is
+//  shown for every view the frame has no lump for.
 //
-void R_InitSpriteDefs(const char** namelist)
+ATTR_LATE_CODE void R_InitSpriteDefs(const char** namelist)
 {
 	int		i;
 	int		l;
@@ -781,24 +756,29 @@ void R_InitSpriteDefs(const char** namelist)
 
 		for (frame = 0; frame < maxframe; frame++)
 		{
-			switch ((int)sprtemp[frame].rotate)
+			short *lump = sprtemp[frame].lump;
+			int views = 0;
+
+			// the views: the frame's own lump, or else its rot=0 lump
+			for (rotation = 0; rotation < SPR_VIEWS; rotation++)
 			{
-			case -1:
-				sprtemp[frame].rotate = 0;
-			case 0:
-				// only the first rotation is needed
-				break;
-			case 1:
-				// must have all 8 frames
-				for (rotation = 0; rotation < 8; rotation++)
-					if (sprtemp[frame].lump[rotation] == -1)
-						I_Error("Sprite %s frame %c "
-							"is missing rotations",
-							spritename, frame + 'A');
-				totallumps += 8;
-				spr_rotations = true;
-				break;
+				int r = 1 + rotation * (8 / SPR_VIEWS);
+				if (lump[r] != -1)
+					views++;
+				else
+					lump[r] = lump[0];
 			}
+			if (!views)
+				continue;	// the rot=0 lump only, or none
+
+			for (rotation = 0; rotation < SPR_VIEWS; rotation++)
+				if (lump[1 + rotation * (8 / SPR_VIEWS)] == -1)
+					I_Error("Sprite %s frame %c "
+						"is missing rotations",
+						spritename, frame + 'A');
+			lump[0] = -2;	// a frame with views
+			totallumps += SPR_VIEWS;
+			spr_rotations = true;
 		}
 
 		// allocate space for the frames present and copy sprtemp to it
@@ -816,16 +796,16 @@ void R_InitSpriteDefs(const char** namelist)
 
 	for (i = 0; i < totalframes; i++)
 	{
-		if (!sprtemp[i].rotate)
+		if (sprtemp[i].lump[0] != -2)
 		{
 			spriteframes[i].lump = sprtemp[i].lump[0]|SL_SINGLESIDED;
 		}
 		else
 		{
 			spriteframes[i].lump = lumps - spritelumps;
-			for (l = 0; l < 8; l++)
-				lumps[l] = sprtemp[i].lump[l];
-			lumps += 8;
+			for (l = 0; l < SPR_VIEWS; l++)
+				lumps[l] = sprtemp[i].lump[1 + l * (8 / SPR_VIEWS)];
+			lumps += SPR_VIEWS;
 		}
 #if 0
 		int j;

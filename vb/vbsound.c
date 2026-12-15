@@ -797,6 +797,10 @@ static void mus_take_channels(int take)
 	}
 }
 
+/* the song the game asked for last, so that Options > Audio > Music can
+   start it again */
+static int mus_want = -1, mus_want_looping;
+
 static void start_song(int lump, int looping)
 {
 	const uint8_t *h;
@@ -806,10 +810,12 @@ static void start_song(int lump, int looping)
 	h = W_POINTLUMPNUM(lump);
 	if (h[0] != 'V' || h[1] != 'B' || h[2] != 'M' || h[3] != 'S')
 		return;
+	mus_want = lump;
+	mus_want_looping = looping;
 	if (h == mus_lump && mus_on)
 		return;                         /* already playing: carry on */
 	S_StopSong();
-	if (!musicvolume) {
+	if (!musicvolume || musictype == mustype_none) {
 		mus_take_channels(0);           /* music off: all channels to the effects */
 		return;
 	}
@@ -825,6 +831,20 @@ static void start_song(int lump, int looping)
 	mus_acc = mus_tick_us;              /* first tick at the next interrupt */
 	mus_on = 1;
 	VB_EI();
+}
+
+/* Options > Audio > Music: off gives the music's channels to the effects;
+   on starts the level's song again (a song that plays once doesn't) */
+ATTR_LATE_CODE void S_SetMusicType(int t)
+{
+	if (t == musictype)
+		return;
+	musictype = t;
+	if (t == mustype_none) {
+		S_StopSong();
+		mus_take_channels(0);
+	} else if (mus_want >= 0 && mus_want_looping)
+		start_song(mus_want, 1);
 }
 
 void S_StartSong(int musiclump, int looping, int cdtrack)
@@ -846,8 +866,8 @@ int S_SongForMapnum(int mapnum)
 	static const char *const songs[] = {
 		"D_E1M1", "D_E1M1", "D_E1M2", "D_E1M3", "D_E1M4", "D_E1M5", "D_E1M6", "D_E1M7",
 		"D_E1M8", "D_E2M1", "D_E2M2", "D_E2M3", "D_E2M4", "D_E1M7", "D_E2M6", "D_E2M7",
-		"D_E2M9", "D_E3M2", "D_E3M3", "D_E1M8", "D_E1M7", "D_E1M6", "D_E2M7", "D_E2M9",
-		"D_E1M9", "D_E1M9", "D_E2M8", "D_E3M8" };
+		"D_E2M8", "D_E2M9", "D_E3M2", "D_E3M3", "D_E1M8", "D_E1M7", "D_E1M6", "D_E2M7",
+		"D_E3M8", "D_E1M9", "D_E2M9", "D_E1M9" };
 	int l = -1;
 	if (mapnum > 0 && mapnum < (int)(sizeof(songs) / sizeof(songs[0])))
 		l = W_CheckNumForName(songs[mapnum]);

@@ -18,9 +18,17 @@ game's 16 grey levels and store them in data/ as files any program opens:
 The 32X has no multiplayer, and lacks what only that shows: the player
 and the fog where an item respawns (deathmatch) each have one frame, an
 8 x 8 dot. Their frames (player A-W, fog A-E) come from Resurrection, as
-the 32X's monsters have them: the front view only. data/content.json lists
-the sprites between S_START and S_END; entries this does not make (SNES
-Doom's Cyberdemon and Spider Mastermind) are kept.
+the 32X's monsters have them: the front view only.
+
+The 32X shows a monster from the front wherever it looks. Resurrection has
+the other views; its side and back views (rotations 3, 7 and 5) of the
+monsters and the player are added, named as Doom names them (TROOA3A7: frame
+A seen from the side, mirrored for the other side; TROOA5). The diagonal
+views are left out. A frame's front view stays the 0 lump. The added views
+are converted with the grey levels as they are (they do not weigh in).
+
+data/content.json lists the sprites between S_START and S_END; entries
+this does not make (SNES Doom's Cyberdemon and Spider Mastermind) are kept.
 
 usage: mksprites.py doom32x.32x resurrection.32x [data/content.json]
 """
@@ -57,6 +65,32 @@ def res_frames(r, sprite, frames):
         if nm[:4] == sprite and nm[4] in frames and nm[5] in '01' and r.lumps[k + 1][0] == '.':
             out.append((sprite + nm[4] + '0', r.data(k), r.data(k + 1)))
         k += 1
+    return out
+
+VIEWS = ('POSS', 'SPOS', 'TROO', 'SARG', 'HEAD', 'BOSS', 'SKUL', 'PLAY')
+
+def res_views(r, sprite):
+    """Resurrection's side and back views of a sprite: [(name, header,
+    pixels)], the lumps of rotations 3, 7 and 5. A frame whose two sides
+    are different lumps keeps side 3, named as mirrored for 7 (SARGE3E7)"""
+    s0, s1 = r.num('S_START'), r.num('S_END')
+    lumps = [(r.lumps[k][0], k) for k in range(s0 + 1, s1 - 1)
+             if r.lumps[k][0][:4] == sprite and r.lumps[k + 1][0] == '.']
+    views = lambda nm: [(nm[i], nm[i + 1]) for i in range(4, len(nm) - 1, 2)]
+    out = []
+    for nm, k in lumps:
+        v = views(nm)
+        if not any(rot in '357' for _, rot in v):
+            continue
+        assert all(rot in '357' for _, rot in v), nm
+        if len(v) == 1 and v[0][1] in '37':
+            frame, rot = v[0]
+            other = '7' if rot == '3' else '3'
+            if rot == '7' and any((frame, '3') in views(n) for n, _ in lumps):
+                continue
+            assert not any((frame, other) in views(n) for n, _ in lumps if len(views(n)) > 1), nm
+            nm = sprite + frame + rot + frame + other
+        out.append((nm, r.data(k), r.data(k + 1)))
     return out
 
 def scale_weights(r, sprites32, pal32, players, rpal):
@@ -139,9 +173,16 @@ def main():
     sprites[at:at] = [(nm,) + m.d32xr_sprite_greys(hdr, pix, gres) for nm, hdr, pix in players]
     f += len(players) if f >= at else 0
     sprites[f:f] = [(nm,) + m.d32xr_sprite_greys(hdr, pix, gres) for nm, hdr, pix in fog]
+    # the side and back views, each sprite's after its front views
+    nviews = 0
+    for spr in VIEWS:
+        v = [(nm,) + m.d32xr_sprite_greys(hdr, pix, gres) for nm, hdr, pix in res_views(r, spr)]
+        at = max(i for i, x in enumerate(sprites) if x[0][:4] == spr) + 1
+        sprites[at:at] = v
+        nviews += len(v)
     write_data(os.path.dirname(os.path.abspath(a.content)), a.content, pal32, scale, sprites)
-    print('%d sprites (%d frames from Resurrection); 16 grey levels: %.1f%% of texel x light pairs one dither step off'
-          % (len(sprites), len(players) + len(fog), 100 * moved))
+    print('%d sprites (%d frames and %d side and back views from Resurrection); 16 grey levels: %.1f%% of texel x light pairs one dither step off'
+          % (len(sprites), len(players) + len(fog), nviews, 100 * moved))
 
 if __name__ == '__main__':
     main()

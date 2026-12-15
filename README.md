@@ -13,7 +13,7 @@ The porting was done with heavy support from Claude.ai
 2. Optional: build ZokumBSP (github.com/zokum-no/zokumbsp, commit 22af6de;
    later commits don't build on Linux) and put `zokumbsp` in `PATH`, or
    pass `--zokumbsp path`. It rebuilds the maps' nodes: 0.2% faster, but
-   the WAD is 6.1 KB bigger than with Resurrection's own (`--zokumbsp ""`).
+   the WAD is 7.6 KB bigger than with Resurrection's own (`--zokumbsp ""`).
 3. Build the WAD from **your own** Doom 32X Resurrection ROM (d32xr's
    release, v3.5):
 
@@ -31,16 +31,23 @@ The porting was done with heavy support from Claude.ai
    them and their order in `data/content.json`. The sprites and palette are
    based on the Doom 32X ROM's; the player's and the item respawn fog's
    frames, which the 32X lacks (it has no multiplayer), on Resurrection's
-   front views. The sound effects are based on Resurrection's (the PC
+   front views. The 32X shows a monster from the front wherever it looks;
+   the side and back views of the monsters and the player are
+   Resurrection's: four views (front, sides, back), one side the other's
+   mirror image. As in Resurrection, monsters that have views fight each
+   other. The sound effects are based on Resurrection's (the PC
    version's) and lack NOWAY and SKLDTH, for which the game plays OOF, as on
    the 32X. Upper and lower wall textures missing in the maps ("-" where
    the wall shows, or a texture Resurrection lacks) are taken from a
-   neighbour.
+   neighbour. Door specials on one-sided lines (four door frames in Unholy
+   Cathedral, as on the PC) are dropped: using one stopped the game with
+   an error.
 
-   The levels: the 32X's (MAP01-15, secret MAP23 and MAP24), then
-   Resurrection's Tower of Babel (MAP26) and Episode 3 in play order,
-   MAP16-22 (Hell Keep to Limbo, secret MAP25 Hell Gate from Mt Erebus)
-   and Dis (MAP27); the game ends after Dis. The 32X has no Cyberdemon and
+   The levels, numbered as in Resurrection: MAP01-24 in play order, the
+   32X's MAP01-15, then Tower of Babel (MAP16), Episode 3 (MAP17-23, Hell
+   Keep to Limbo) and Dis (MAP24), where the game ends; then the secret
+   levels Military Base (MAP25, from Toxin Refinery), Fortress of Mystery
+   (MAP26, from Command Center) and Hell Gate (MAP27, from Mt Erebus). The 32X has no Cyberdemon and
    Spider Mastermind: theirs are similar to the SNES Doom cartridge's: front views,
    about 0.85 of the PC's size, 12 and 10 frames; a frame it lacks shows
    one it has. Levels whose tune is missing play another (`vb/vbsound.c`).
@@ -116,12 +123,12 @@ Join Game. Start cancels the wait.
 - **Memory**: WRAM (64 KB) holds globals, the stack, the renderer's work
   area, the 3D view and its disparity map. VIP memory the display doesn't
   use holds the zone (91 KB) and renderer scratch (19 KB); it is half as
-  fast as WRAM. Textures and most level data (vertexes, segs, nodes,
-  blockmap, reject) are read in place from ROM, in compact forms the WAD
-  builder makes (texture and flat numbers, shared sidedefs, byte-sized
-  fields). What a level copies into the zone when it starts (things,
-  linedefs, sidedefs, subsectors, sectors) is stored LZSS-packed and
-  unpacked by the engine's `liblzss`.
+  fast as WRAM. Textures and part of the level data (vertexes, segs, nodes)
+  are read in place from ROM, in compact forms the WAD builder makes
+  (texture and flat numbers, shared sidedefs, byte-sized fields). What a
+  level copies into the zone when it starts (things, linedefs, sidedefs,
+  subsectors, sectors, blockmap, reject) is stored LZSS-packed and unpacked
+  by the engine's `liblzss`.
 - **Images**: textures, flats and sprites hold 16 grey levels, two images
   per byte (one per nibble). The shade tables give each grey level's 2x2
   dither block per light level, with a half for each nibble.
@@ -187,6 +194,6 @@ Runs on hardware, in VUEPort, Lemur (also with two linked systems),
 Mednafen and the MiSTer core. In VUEPort, with 3D on, the MAP01 benchmark
 averages 16.2 fps in full detail and 20.3 fps in Low detail; 12.9 fps from
 a busier place (`-DBENCH_AT=-224,-3232,0`) and 8.3 fps among the monsters
-of MAP24 (`-DVB_STARTMAP=24 -DBENCH_AT=-576,64,0`). Options > Video > Show
+of Military Base (`-DVB_STARTMAP=25 -DBENCH_AT=-576,64,0`). Options > Video > Show
 fps puts the average fps at the top of the screen, then the frame's time,
 game logic (L), 3D view (R) and wait for the display (W) in ms.

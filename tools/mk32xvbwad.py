@@ -13,11 +13,13 @@ data/, converted to the layout the d32xr engine expects:
     blockmap list that is the end of a longer one points into it; sidedefs
     with texture numbers and shared where equal, missing upper and lower
     textures filled from a neighbour, sectors with flat numbers, linedefs
-    with byte-sized fields; the lumps the engine copies into RAM when a level
-    starts (things, linedefs, sidedefs, subsectors, sectors) LZSS-packed
-  * the 17 maps of the 32X version (MAP01-15, 23, 24), Resurrection's
-    Episode 3 (MAP16-22, its secret level MAP25) and its Tower of Babel and
-    Dis (MAP26, MAP27)
+    with byte-sized fields and no door special where there is no door; the
+    lumps the engine copies into RAM when a level starts (things, linedefs,
+    sidedefs, subsectors, sectors, reject, blockmap) LZSS-packed
+  * the 17 maps of the 32X version and Resurrection's Tower of Babel,
+    Episode 3 and Dis, numbered as Resurrection does: MAP01-24 in play
+    order (Tower of Babel 16, Dis 24), then the secret levels Military
+    Base, Fortress of Mystery and Hell Gate (MAP25-27)
 
 From data/ (data/content.json lists the files in the engine's order):
 sprites (data/sprites in 16 grey levels, S_START/S_END + SPRPOOL +
@@ -36,28 +38,29 @@ from jagwad import JagWad
 import vbwad as vw
 from pngfile import read_png, read_grab
 
+# numbered as Resurrection's DMAPINFO does (its "mapnumber"): in play order,
+# the secret levels last
 MAPNAMES = {1: "Hangar", 2: "Plant", 3: "Toxin Refinery", 4: "Command Control",
     5: "Phobos Lab", 6: "Central Processing", 7: "Computer Station",
     8: "Phobos Anomaly", 9: "Deimos Anomaly", 10: "Containment Area",
     11: "Refinery", 12: "Deimos Lab", 13: "Command Center",
-    14: "Halls of the Damned", 15: "Spawning Vats", 16: "Hell Keep",
-    17: "Slough of Despair", 18: "Pandemonium", 19: "House of Pain",
-    20: "Unholy Cathedral", 21: "Mt Erebus", 22: "Limbo",
-    23: "Fortress of Mystery", 24: "Military Base", 25: "Hell Gate",
-    26: "Tower of Babel", 27: "Dis"}
-# Resurrection's lump for a map where its number differs: Episode 3 is
-# numbered in play order, Tower of Babel and Dis after the 32X's numbers
-RESLUMP = {16: 'MAP17', 17: 'MAP25', 25: 'MAP16', 26: 'RMAP16', 27: 'RMAP23'}
+    14: "Halls of the Damned", 15: "Spawning Vats", 16: "Tower of Babel",
+    17: "Hell Keep", 18: "Slough of Despair", 19: "Pandemonium",
+    20: "House of Pain", 21: "Unholy Cathedral", 22: "Mt Erebus",
+    23: "Limbo", 24: "Dis", 25: "Military Base",
+    26: "Fortress of Mystery", 27: "Hell Gate"}
+# Resurrection's lump for a map where its name differs from MAPnn
+RESLUMP = {16: 'RMAP16', 18: 'MAP25', 19: 'MAP18', 20: 'MAP19', 21: 'MAP20',
+           22: 'MAP21', 23: 'MAP22', 24: 'RMAP23', 25: 'MAP24', 26: 'MAP23', 27: 'MAP16'}
 # (next, secret next) where not (number + 1, none); next None: the game ends
-MAPNEXT = {3: (4, 24), 13: (14, 23), 15: (26, None), 26: (16, None),
-           21: (22, 25), 22: (27, None), 27: (None, None),
-           23: (14, None), 24: (4, None), 25: (22, None)}
+MAPNEXT = {3: (4, 25), 13: (14, 26), 22: (23, 27), 24: (None, None),
+           25: (4, None), 26: (14, None), 27: (23, None)}
 MAPSPECIAL = {8: 'BaronSpecial',                # the barons' death lowers the floor tagged 666
-              26: 'CyberdemonSpecial',          # the boss's death ends the level
-              27: 'SpiderMastermindSpecial'}
+              16: 'CyberdemonSpecial',          # the boss's death ends the level
+              24: 'SpiderMastermindSpecial'}
 # text screens, '*' starts a line: after Tower of Babel (Episode 2's) and
 # at the end
-INTERTEXT = {26: "THE CYBERDEMON LORD*HAS BEEN SLAIN AND YOU*ARE TRIUMPHANT! BUT*"
+INTERTEXT = {16: "THE CYBERDEMON LORD*HAS BEEN SLAIN AND YOU*ARE TRIUMPHANT! BUT*"
                  "WHEN YOU CLAMBER TO*THE EDGE OF THE MOON*AND LOOK DOWN YOU SEE*"
                  "THE AWFUL TRUTH.**DEIMOS FLOATS ABOVE*HELL ITSELF!**"
                  "YOU THEN RAPPEL DOWN*TO THE SURFACE OF HELL..."}
@@ -197,13 +200,18 @@ def d32xr_sprite_greys(hdr, pix, grey_of):
 
 def sprite_lumps(w, h, left, top, rows):
     """a sprite (rows[y][x]: grey level or None) as the engine's header lump
-    (d32xr posts: top delta, length - 1 with bit 7 on a column's last post,
-    pixel offset) and its pixels, one grey level a byte"""
-    out = bytearray(vw.be16(w) + vw.be16(left) + vw.be16(top))
-    cpos = len(out); out += b'\0\0' * w
+    and its pixels, one grey level a byte, a column's posts one after the
+    other. Header: width, left and top offset (big-endian), then 4 bytes per
+    column: its first post's top delta and length - 1 (bit 7: the column
+    has no other post), and 16 bits (little-endian): that post's pixel
+    offset, or for a column of several posts the header offset of the
+    rest: the column's pixel offset (16 bits), then top delta and
+    length - 1 of each further post, bit 7 on the last. ff ff 00 00 is an
+    empty column"""
+    hdr = bytearray(vw.be16(w) + vw.be16(left) + vw.be16(top))
+    ents, rest, base = bytearray(), bytearray(), 6 + 4 * w
     pix = bytearray()
     for x in range(w):
-        struct.pack_into('>H', out, cpos + 2*x, len(out))
         posts = []
         y = 0
         while y < h:
@@ -212,17 +220,22 @@ def sprite_lumps(w, h, left, top, rows):
             y0 = y
             while y < h and rows[y][x] is not None and y - y0 < 128:
                 y += 1
-            posts.append([y0, y - y0 - 1, len(pix)])
+            posts.append((y0, y - y0 - 1, len(pix)))
             pix += bytes(rows[q][x] for q in range(y0, y))
-        # the engine stops at the post whose length has bit 7 set, so only
-        # an empty column needs the 0xff terminator
-        if posts:
-            posts[-1][1] |= 0x80
-        for td, ln, dofs in posts:
-            out += bytes([td, ln]) + vw.ube16(dofs)
         if not posts:
-            out += b'\xff\0\0\0'
-    return bytes(out), bytes(pix)
+            ents += b'\xff\xff\0\0'
+            continue
+        assert all(td < 255 for td, _, _ in posts)
+        td, ln, dofs = posts[0]
+        if len(posts) == 1:
+            ents += struct.pack('<BBH', td, ln | 0x80, dofs)
+            continue
+        ents += struct.pack('<BBH', td, ln, base + len(rest))
+        rest += struct.pack('<H', dofs)
+        for k, (td, ln, _) in enumerate(posts[1:]):
+            rest += bytes([td, ln | (0x80 if k == len(posts) - 2 else 0)])
+    assert base + len(rest) < 0x10000 and len(pix) < 0x10000
+    return bytes(hdr + ents + rest), bytes(pix)
 
 def vbcmap(lev):
     """Shade tables: 2 planes x 33 light rows x 256 16-bit entries, one per
@@ -266,7 +279,8 @@ def nibble_pool(images, place):
 
 # ---------------------------------------------------------------------------
 # ROM-ready level data for the VB engine: the engine points straight at
-# these lumps instead of copying them into the zone
+# vertexes, segs and nodes instead of copying them into the zone, and takes
+# blockmap and reject as they are
 
 BOXTOP, BOXBOTTOM, BOXLEFT, BOXRIGHT = 0, 1, 2, 3
 
@@ -501,11 +515,18 @@ def fill_missing(lines, sides, sectors, texnames, switches):
                 sd[a][4 + 8*part:12 + 8*part] = new.ljust(8, b'\0')
     return b''.join(bytes(x) for x in sd)
 
+# the specials P_UseSpecialLine opens as a door on the line's other side
+MANUAL_DOORS = {1, 26, 27, 28, 31, 32, 33, 34, 117, 118}
+DOORLESS = collections.Counter()    # for the build's report
+
 def vb_lines_sides(lines, sides, texnames, sectors, switches):
     """LINEDEFS (14 bytes) -> 12: v1, v2, sidenum[2], then flags (the engine
     keeps the low byte), special and tag as bytes. Sidedefs that are the same
     after vb_sides are shared, except those of special lines (switches and
-    scrollers change theirs while playing); unused ones are dropped."""
+    scrollers change theirs while playing); unused ones are dropped. A
+    manual door special on a line with one side is dropped: there is no
+    door behind it, and the engine stops with an error when it is used
+    (Unholy Cathedral's door frames have four, as on the PC)."""
     sd = vb_sides(fill_missing(lines, sides, sectors, texnames, switches), texnames)
     rec = [sd[p:p+10] for p in range(0, len(sd), 10)]
     lo = bytearray()
@@ -523,6 +544,9 @@ def vb_lines_sides(lines, sides, texnames, sectors, switches):
     for p in range(0, len(lines), 14):
         v1, v2, flags, special, tag, s0, s1 = struct.unpack('<hhhhhhh', lines[p:p+14])
         assert 0 <= special < 256 and 0 <= tag < 256
+        if s1 < 0 and special in MANUAL_DOORS:
+            special = 0
+            DOORLESS['lines'] += 1
         lo += struct.pack('<hhhhBBBx', v1, v2, side(s0, special), side(s1, special),
                           flags & 0xff, special, tag)
     return bytes(lo), b''.join(new_sides)
@@ -548,7 +572,7 @@ MAPLUMPS = ['THINGS', 'LINEDEFS', 'SIDEDEFS', 'VERTEXES', 'SEGS',
             'SSECTORS', 'NODES', 'SECTORS', 'REJECT', 'BLOCKMAP']
 # copied into RAM (or read once) when a level starts, so they can be stored
 # LZSS-packed; the others are read from ROM while playing
-PACKED_MAPLUMPS = {'THINGS', 'LINEDEFS', 'SIDEDEFS', 'SSECTORS', 'SECTORS'}
+PACKED_MAPLUMPS = {'THINGS', 'LINEDEFS', 'SIDEDEFS', 'SSECTORS', 'SECTORS', 'REJECT', 'BLOCKMAP'}
 
 def share_tails(bm):
     """a blockmap (little-endian: x, y, columns, rows, an offset per block,
@@ -797,13 +821,15 @@ def main():
             used_tex.update(lumps['SIDEDEFS'][q+6:q+9])
         for q in range(0, len(lumps['SECTORS']), 10):
             used_flat.update(lumps['SECTORS'][q+6:q+8])
-    sky_of = lambda num: 'SKY1' if num <= 8 or num == 24 else 'SKY2' if num <= 15 or num == 23 else 'SKY3'
+    sky_of = lambda num: 'SKY1' if num <= 8 or num == 25 else 'SKY2' if num <= 15 or num == 26 else 'SKY3'
 
     sprites = [x for x in sprites if x[0][:4] in sprnames]
     used_tn, used_fn = used_images(texnames, flatnames, used_tex, used_flat, switches, anims)
     used_tn |= {sky_of(num) for num in maps}
     textures_all = set(textures)
     textures = {nm: d for nm, d in textures.items() if nm in used_tn}
+    if DOORLESS:
+        print('manual door specials dropped from one-sided lines: %d' % DOORLESS['lines'])
     if MISSING:
         print('upper/lower textures taken from a neighbour: %s' % ', '.join(
             '%s %d' % ('"-" showing' if nm == '-' else nm, c) for nm, c in sorted(MISSING.items())))
