@@ -27,8 +27,14 @@ A seen from the side, mirrored for the other side; TROOA5). The diagonal
 views are left out. A frame's front view stays the 0 lump. The added views
 are converted with the grey levels as they are (they do not weigh in).
 
+The Cyberdemon, which the 32X lacks, is Resurrection's at 0.85 of its size
+(CYBER_SCALE, as SNES Doom's bosses are): frames A-G in the four views
+(rotations 1, 3 mirrored for 7, and 5), the death frames H-P. It is scaled
+in luminance, each pixel averaged over the area it covers, then reduced to
+the grey levels; a pixel half covered or more is shown.
+
 data/content.json lists the sprites between S_START and S_END; entries
-this does not make (SNES Doom's Cyberdemon and Spider Mastermind) are kept.
+this does not make (SNES Doom's Spider Mastermind) are kept.
 
 usage: mksprites.py doom32x.32x resurrection.32x [data/content.json]
 """
@@ -93,6 +99,36 @@ def res_views(r, sprite):
         out.append((nm, r.data(k), r.data(k + 1)))
     return out
 
+CYBER_SCALE = 0.85
+
+def res_cyber(r, rpal, scale, f=CYBER_SCALE):
+    """Resurrection's Cyberdemon at f of its size: [(name, w, h, left, top,
+    rows)], frames A-G from the front (CYBRA1), the side (CYBRA3A7) and the
+    back (CYBRA5), and the death frames (CYBRH0-P0)"""
+    from PIL import Image
+    lum, lv = m.pal_lum(rpal), scale['levels']
+    def grey(x):
+        return min(range(len(lv)), key=lambda g: 0 if lv[g][0] <= x <= lv[g][1]
+                   else min(abs(x - lv[g][0]), abs(x - lv[g][1])))
+    s0, s1 = r.num('S_START'), r.num('S_END')
+    front = [(r.lumps[k][0], r.data(k), r.data(k + 1)) for k in range(s0 + 1, s1 - 1)
+             if r.lumps[k][0][:4] == 'CYBR' and r.lumps[k + 1][0] == '.' and r.lumps[k][0][5] in '01']
+    lumps = sorted(front + res_views(r, 'CYBR'), key=lambda x: (x[0][4], x[0][5]))
+    out = []
+    ident = list(range(256))
+    for nm, hdr, pix in lumps:
+        w, h, left, top, rows = m.d32xr_sprite_greys(hdr, pix, ident)
+        a = Image.new('F', (w, h)); l = Image.new('F', (w, h))
+        a.putdata([0.0 if c is None else 1.0 for r_ in rows for c in r_])
+        l.putdata([0.0 if c is None else lum[c] for r_ in rows for c in r_])
+        W, H = max(1, round(w * f)), max(1, round(h * f))
+        a, l = a.resize((W, H), Image.BOX), l.resize((W, H), Image.BOX)
+        A, L = list(a.getdata()), list(l.getdata())
+        out.append((nm, W, H, round(left * f), round(top * f),
+                    [[grey(L[y * W + x] / A[y * W + x]) if A[y * W + x] >= 0.5 else None
+                      for x in range(W)] for y in range(H)]))
+    return out
+
 def scale_weights(r, sprites32, pal32, players, rpal):
     """texel count per luminance: Resurrection's textures and flats, the
     sprites"""
@@ -134,12 +170,14 @@ def write_data(datadir, content_path, pal32, scale, sprites):
         write_sprite(os.path.join(datadir, 'sprites', nm.lower() + '.png'), w, h, left, top, rows)
         names.append(nm)
     # the S_START..S_END part of content.json: these sprites, then the
-    # entries made elsewhere (SNES Doom's bosses and their "same" frames)
+    # entries made elsewhere (SNES Doom's Spider Mastermind and its "same"
+    # frames); entries of a sprite this makes go
     ents, keep = json.load(open(content_path)), []
+    made = {nm[:4] for nm in names}
     if any(e.get('name') == 'S_START' for e in ents):
         a = [e.get('name') for e in ents].index('S_START')
         b = [e.get('name') for e in ents].index('S_END')
-        keep = [e for e in ents[a + 1:b] if e.get('name') not in names]
+        keep = [e for e in ents[a + 1:b] if e.get('name')[:4] not in made]
         ents = ents[:a] + ents[b + 1:]
     ents += [{'name': 'S_START', 'virtual': True}]
     ents += [{'filename': 'sprites/%s.png' % nm.lower(), 'name': nm} for nm in names]
@@ -180,9 +218,12 @@ def main():
         at = max(i for i, x in enumerate(sprites) if x[0][:4] == spr) + 1
         sprites[at:at] = v
         nviews += len(v)
+    # the Cyberdemon, at the end
+    cyber = res_cyber(r, rpal, scale)
+    sprites += cyber
     write_data(os.path.dirname(os.path.abspath(a.content)), a.content, pal32, scale, sprites)
-    print('%d sprites (%d frames and %d side and back views from Resurrection); 16 grey levels: %.1f%% of texel x light pairs one dither step off'
-          % (len(sprites), len(players) + len(fog), nviews, 100 * moved))
+    print('%d sprites (%d frames, %d side and back views and %d Cyberdemon sprites from Resurrection); 16 grey levels: %.1f%% of texel x light pairs one dither step off'
+          % (len(sprites), len(players) + len(fog), nviews, len(cyber), 100 * moved))
 
 if __name__ == '__main__':
     main()

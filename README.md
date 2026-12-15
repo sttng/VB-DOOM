@@ -47,10 +47,13 @@ The porting was done with heavy support from Claude.ai
    32X's MAP01-15, then Tower of Babel (MAP16), Episode 3 (MAP17-23, Hell
    Keep to Limbo) and Dis (MAP24), where the game ends; then the secret
    levels Military Base (MAP25, from Toxin Refinery), Fortress of Mystery
-   (MAP26, from Command Center) and Hell Gate (MAP27, from Mt Erebus). The 32X has no Cyberdemon and
-   Spider Mastermind: theirs are similar to the SNES Doom cartridge's: front views,
-   about 0.85 of the PC's size, 12 and 10 frames; a frame it lacks shows
-   one it has. Levels whose tune is missing play another (`vb/vbsound.c`).
+   (MAP26, from Command Center) and Hell Gate (MAP27, from Mt Erebus). The
+   32X has no Cyberdemon and Spider Mastermind. The Cyberdemon is
+   Resurrection's at 0.85 of its size, in four views like the other
+   monsters. The Spider Mastermind is similar to the SNES Doom
+   cartridge's: front views, about 0.85 of the PC's size, 10 frames; a
+   frame it lacks shows one it has. Levels whose tune is missing play
+   another (`vb/vbsound.c`).
 
 4. `make` builds `build/vbdoom.vb` (2 MB; `make ROMSIZE=0x400000` for 4 MB).
 
@@ -63,7 +66,9 @@ Rebuild the WAD after updating the source: the WAD format changes with it.
   fixed seed and a fixed walk through MAP01, so every build draws the same
   160 frames. Their time ends up in `vb_bench[0]` and on screen. Add
   `-DBENCH_LOW=1` for Low detail, `-DBENCH_AT=x,y,angle` to start elsewhere,
-  `-DVB_BENCH_PARTS` for a breakdown by rendering phase.
+  `-DVB_BENCH_PARTS` for a breakdown by rendering phase. The benchmark code
+  no longer fits the 2 MB ROM: add `ROMSIZE=0x400000` (the code's layout
+  is the same, so its speed is).
 - `make EXTRA="-DVB_TIMINGTEST"`: a ROM that measures load, store, branch
   and cache timings and prints them.
 - `make host`: `build/hostdoom`, a 32-bit PC harness that runs the engine
@@ -128,7 +133,10 @@ Join Game. Start cancels the wait.
   (texture and flat numbers, shared sidedefs, byte-sized fields). What a
   level copies into the zone when it starts (things, linedefs, sidedefs,
   subsectors, sectors, blockmap, reject) is stored LZSS-packed and unpacked
-  by the engine's `liblzss`.
+  by the engine's `liblzss`, as are pictures that are not drawn while
+  playing: the status bar (unpacked once, into VIP characters), its keys,
+  the start-up screen and the logo (into the zone while shown) and
+  Nightmare's picture and the menu cursor (into the zone while drawn).
 - **Images**: textures, flats and sprites hold 16 grey levels, two images
   per byte (one per nibble). The shade tables give each grey level's 2x2
   dither block per light level, with a half for each nibble.

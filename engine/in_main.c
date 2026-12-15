@@ -57,8 +57,7 @@ typedef struct
 	int 		timevalue;
 	int 		exittic;
 
-	jagobj_t	*i_secret, *i_percent, *i_level, *i_kills,
-					*i_items, *i_finish, *i_frags, *i_par, *i_time;
+	jagobj_t	*i_percent;
 
 	jagobj_t 	*interpic;
 
@@ -110,6 +109,11 @@ void print (int x, int y, const char *string)
 			DrawJagobjLump(uchar + 'z' - 'a' + 29, x, y + 4, &w, NULL);
 			x = (x + (w + 1)) & ~1;
 		}
+		else if (c == '\'')
+		{
+			DrawJagobjLump(uchar + 'z' - 'a' + 30, x, y, &w, NULL);
+			x = (x + (w + 1)) & ~1;
+		}
 		else
 		{
 			x = (x + 7) & ~1;
@@ -149,6 +153,12 @@ int print_width(const char *string)
 		x = (x + BIGSHORT(((jagobj_t *)W_POINTLUMPNUM(l))->width) + 1) & ~1;
 	}
 	return x;
+}
+
+/* a string ending at x = right (the intermission's words) */
+static void print_right(int right, int y, const char *string)
+{
+	print(right - print_width(string), y, string);
 }
 
 /* */
@@ -260,11 +270,9 @@ void IN_NetgameDrawer(void)
 			print (28, 50, "Player");
 			print (KVALX - 14, 50, "1");
 			print (KVALX + 80 - 14, 50, "2");
-			DrawJagobj(interm->i_kills, 57, KVALY);
-	 
-			DrawJagobj(interm->i_items, 51, IVALY);
-	 	
-			DrawJagobj(interm->i_secret, 13, SVALY);
+			print_right(115, KVALY, "Kills");
+			print_right(115, IVALY, "Items");
+			print_right(115, SVALY, "Secrets");
 		}
 	}			
 	
@@ -335,11 +343,11 @@ void IN_SingleDrawer(void)
 			print((320 - (length * 14)) >> 1, 34, "Finished");
 		}
 
-		DrawJagobj(interm->i_kills, 71, KVALY - 10);
+		print_right(129, KVALY - 10, "Kills");
 
-		DrawJagobj(interm->i_items, 65, IVALY - 10);
+		print_right(129, IVALY - 10, "Items");
 
-		DrawJagobj(interm->i_secret, 27, SVALY - 10);
+		print_right(129, SVALY - 10, "Secrets");
 
 		print(73, TVALY - 10, "Time");
 	}
@@ -363,8 +371,8 @@ void IN_SingleDrawer(void)
 void IN_Start (void)
 {	
 	int	i,l;
-	VINT lumps[7];
-	lumpinfo_t li[7];
+	VINT lumps[2];
+	lumpinfo_t li[2];
 
 	// wait max 1s for sound playback to stop (exit switches, yay!)
 	for (i = 0; i < 30; i++)
@@ -437,14 +445,9 @@ void IN_Start (void)
 
 	if (lumps[0] == -1)
 		lumps[0] = W_CheckNumForName("INTERPIC");
-	lumps[1] = W_CheckNumForName("I_SECRET");
-	lumps[2] = W_CheckNumForName("PERCENT");
-	lumps[3] = W_CheckNumForName("I_LEVEL");
-	lumps[4] = W_CheckNumForName("I_KILLS");
-	lumps[5] = W_CheckNumForName("I_ITEMS");
-	lumps[6] = W_CheckNumForName("I_FINISH");
+	lumps[1] = W_CheckNumForName("PERCENT");
 
-	W_CacheWADLumps(li, 7, lumps, true);
+	W_CacheWADLumps(li, 2, lumps, true);
 
 	l = -1;
 	if (netgame != gt_deathmatch)
@@ -463,12 +466,7 @@ void IN_Start (void)
 		interm->interpic = NULL;
 
 /* cache all needed graphics */
-	interm->i_secret = W_CacheLumpName("I_SECRET", PU_STATIC);
 	interm->i_percent = W_CacheLumpName("PERCENT", PU_STATIC);
-	interm->i_level = W_CacheLumpName("I_LEVEL", PU_STATIC);
-	interm->i_kills = W_CacheLumpName("I_KILLS", PU_STATIC);
-	interm->i_items = W_CacheLumpName("I_ITEMS", PU_STATIC);
-	interm->i_finish = W_CacheLumpName("I_FINISH", PU_STATIC);
 
 	W_LoadPWAD(PWAD_NONE);
 
@@ -486,18 +484,8 @@ void IN_Stop (void)
 {	
 	if (interm->interpic)
 		Z_Free(interm->interpic);
-	if (interm->i_secret)
-		Z_Free(interm->i_secret);
 	if (interm->i_percent)
 		Z_Free(interm->i_percent);
-	if (interm->i_level)
-		Z_Free(interm->i_level);
-	if (interm->i_kills)
-		Z_Free(interm->i_kills);
-	if (interm->i_items)
-		Z_Free(interm->i_items);
-	if (interm->i_finish)
-		Z_Free(interm->i_finish);
 
 	Z_Free(interm);
 	D_memset(interm, 0, sizeof(interm));
@@ -512,7 +500,7 @@ int IN_Ticker (void)
 	int 		i;
 	boolean ticking = false;
 
-	if (!interm->i_secret)
+	if (!interm->i_percent)
 		return 1;
 	if (ticon < 5)
 		return 0;		/* don't exit immediately */
@@ -625,7 +613,7 @@ void IN_Drawer (void)
 	else
 		DrawTiledBackground();
 
-	if (!interm->i_secret)
+	if (!interm->i_percent)
 		return;
 
 	if (netgame != gt_single)

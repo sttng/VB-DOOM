@@ -232,7 +232,6 @@ static void R_PrepPSprite(pspdef_t *psp)
    fixed_t      center, xscale;
    fixed_t      topoffset, texmid;
    fixed_t      tx, x1, x2, cx1, cx2;
-   fixed_t      leftoffset;
    const state_t* state;
    boolean      flip = handedness != 0;
 
@@ -255,25 +254,26 @@ static void R_PrepPSprite(pspdef_t *psp)
    xscale = weaponXScale;
    center = centerXFrac - 80 * weaponXScale;
 
-   tx = FixedMul(psp->sx, FRACUNIT) + FixedDiv(center, xscale);
+   tx = psp->sx + FixedDiv(center, xscale) - (BIGSHORT(patch->leftoffset) << FRACBITS);
    topoffset = (((fixed_t)BIGSHORT(patch->topoffset) - weaponYpos) << FRACBITS) - psp->sy;
 
    texmid = BASEYCENTER * FRACUNIT + topoffset;
-   leftoffset = BIGSHORT(patch->leftoffset);
-   if (flip)
-      tx += viewportWidth << FRACBITS;
 
    // calculate edges of the shape
-   if (flip)
-      tx -= ((fixed_t)BIGSHORT(patch->width)-leftoffset) << FRACBITS;
-   else
-      tx -= (leftoffset << FRACBITS);
-
    x1 = FixedMul(tx, xscale);
    x2 = x1 + BIGSHORT(patch->width) * xscale;
 
    x1 = (x1 >> FRACBITS);
    x2 = (x2 >> FRACBITS) - 1;
+
+   /* the other hand (handedness): the weapon, its place and its bob
+      mirrored about the view's centre */
+   if (flip)
+   {
+      fixed_t t = x1;
+      x1 = viewportWidth - 1 - x2;
+      x2 = viewportWidth - 1 - t;
+   }
 
    // off the right side?
    if (x1 > viewportWidth)

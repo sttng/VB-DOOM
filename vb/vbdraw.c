@@ -957,12 +957,18 @@ void DrawJagobj(jagobj_t *jo, int x, int y)
 void DrawJagobjLump(int lumpnum, int x, int y, int *ow, int *oh)
 {
 	jagobj_t *jo;
+	int packed;
 	if (lumpnum < 0)
 		return;
-	jo = (jagobj_t *)W_POINTLUMPNUM(lumpnum);
+	/* a packed picture is unpacked into the zone while it is drawn (not
+	   W_POINTLUMPNUM's temporary buffer: that is the back buffer) */
+	packed = W_IsCompressed(lumpnum);
+	jo = packed ? W_CacheLumpNum(lumpnum, PU_STATIC) : (jagobj_t *)W_POINTLUMPNUM(lumpnum);
 	if (ow) *ow = BIGSHORT(jo->width);
 	if (oh) *oh = BIGSHORT(jo->height);
 	DrawJagobj(jo, x, y);
+	if (packed)
+		Z_Free(jo);
 }
 
 /* a sprite at twice its size, as the 32X shows it (the finale's cast):
@@ -1037,12 +1043,9 @@ void DrawTiledBackground(void) { }
    drawn by the VIP while it clears the new back buffer at each flip */
 #define SBAR_CHR0   1024                 /* first char of CHR block 2 */
 #define SBAR_MAPROW 8                    /* rows 0-7 of BGMap 0 hold SPTR globals */
-static jagobj_t *sbar_jo;
-
-static void vb_init_sbar(void)
+/* once, at start-up (ST_Init): the bar's picture into the characters */
+ATTR_LATE_CODE void I_InitSbar(jagobj_t *jo)
 {
-	jagobj_t *jo;
-	int l = W_CheckNumForName("STBAR");
 	int w, h, nw, cx, cy;
 	const uint32_t *src;
 	volatile uint16_t *chr = (volatile uint16_t *)(VB_VRAM_PTR + VB_CHR2);
@@ -1050,8 +1053,6 @@ static void vb_init_sbar(void)
 	volatile uint16_t *map = (volatile uint16_t *)(VB_VRAM_PTR + VB_BGMAP) + SBAR_MAPROW * 64;
 
 	sbar_ready = -1;
-	if (l < 0) return;
-	jo = (jagobj_t *)W_POINTLUMPNUM(l);
 	if (BIGSHORT(jo->depth) != 2) return;
 	w = BIGSHORT(jo->width); h = BIGSHORT(jo->height); nw = BIGSHORT(jo->index);
 	if (w > 320 || h > 40) return;
@@ -1077,7 +1078,6 @@ static void vb_init_sbar(void)
 		}
 	}
 	sbar_h = h;
-	sbar_jo = jo;
 	sbar_ready = 1;
 	{ extern void ST_VBInvalidate(void); ST_VBInvalidate(); }
 }
@@ -1188,16 +1188,13 @@ static void vb_sbar_world(int on)
 /* the status bar can be drawn into its characters (see vb_sbar_chr) */
 int I_VBSbarChr(void) { return sbar_ready == 1; }
 
-static jagobj_t *jo_sbar;
 void I_DrawSbar(void)
 {
-	if (!sbar_ready)
-		vb_init_sbar();
 	sbar_world = 1;
 }
 
 /* ------------------------------------------------------------------------ */
-/* 8x8 font for messages */
+/* 8x8 font: characters 32-95 (lowercase is drawn as uppercase) */
 
 #include "font8.h"
 
@@ -1245,7 +1242,7 @@ static void I_Print8_(int x, int y, const char *string)
 		if (ckey) { ckey--; continue; }
 		if (c == '^') { ckey = 2; continue; }
 		if (c >= 'a' && c <= 'z') c -= 32;
-		if (c < 32 || c >= 128) { px += 8; continue; }
+		if (c < 32 || c >= 96) { px += 8; continue; }
 		s = font8 + ((c - 32) << 3);
 		/* a cell's column is one halfword (8 rows, 2 bits each); row 7 is kept */
 		for (i = 0; i < 8; i++) {
@@ -1542,7 +1539,7 @@ static inline __attribute__((always_inline)) unsigned print8_column(const char *
 		return 0;
 	ch = string[c >> 3];
 	if (ch >= 'a' && ch <= 'z') ch -= 32;
-	if (ch < 32 || ch >= 128)
+	if (ch < 32 || ch >= 96)
 		return 0;
 	s = font8 + ((ch - 32) << 3);
 	for (j = 0; j < 7; j++)
@@ -1586,6 +1583,108 @@ ATTR_LATE_CODE void I_Print8Outline(int x, int y, const char *string)
 		v = (v & ~m) | ((spread[cur & 15] | (spread[cur >> 4] << 8)) << sh);
 		dl[0] = v; dl[1] = v >> 8; dl[2] = v >> 16;
 		dr[0] = v; dr[1] = v >> 8; dr[2] = v >> 16;
+	}
+}
+
+/* the text font (MSGFONT, mk32xvbwad.py's msg_font): the fill of each
+   glyph, its black outline drawn around it. Lowercase is drawn as
+   uppercase; a character the font lacks as a space */
+#define MSG_SPACE 4                      /* columns a space adds */
+static const uint8_t *msgfont;
+static uint16_t msgofs[64];              /* a character's first column */
+
+static ATTR_LATE_CODE int msg_char(int c, const uint16_t **cols)
+{
+	int i, o;
+	if (!msgfont) {
+		int l = W_CheckNumForName("MSGFONT");
+		if (l < 0)
+			return 0;
+		msgfont = W_POINTLUMPNUM(l);
+		for (i = o = 0; i < msgfont[1] && i < 64; i++) {
+			msgofs[i] = o;
+			o += msgfont[2 + i];
+		}
+	}
+	if (c >= 'a' && c <= 'z')
+		c -= 32;
+	c -= msgfont[0];
+	if (c < 0 || c >= msgfont[1] || c >= 64 || !msgfont[2 + c])
+		return 0;
+	*cols = (const uint16_t *)(msgfont + 2 + msgfont[1]) + msgofs[c];
+	return msgfont[2 + c];
+}
+
+/* the columns a string takes, outline included */
+ATTR_LATE_CODE int I_PrintMsgLen(const char *string)
+{
+	const uint16_t *cols;
+	int c, w = 1;
+	while ((c = *string++)) {
+		int n = msg_char(c, &cols);
+		w += n ? n + 1 : MSG_SPACE;
+	}
+	return w;
+}
+
+/* a string with its top-left outline pixel at (x, y), 320-wide screen
+   pixels, both eyes. Its columns first (a blank one before the first
+   glyph and after each, MSG_SPACE for a space), then a screen column at a
+   time: the fill (2 bits a row, rows y+1 to y+7) and black wherever its own
+   or a neighbouring column's fill is next to it (rows y to y+8, within the
+   12 rows that start at y & ~3: 3 bytes of the column, a halfword and a
+   byte where they start at a multiple of 8) */
+#define MSG_MAXCOLS 320
+
+ATTR_LATE_CODE void I_PrintMsg(int x, int y, const char *string)
+{
+	const int row0 = y & ~3, sh = (y - row0) * 2;
+	uint16_t cols[MSG_MAXCOLS + 1];
+	const uint16_t *g;
+	unsigned mp = 0, mc, mn;
+	int n = 1, c, i, k, sx;
+
+	if (y < 0 || row0 + 12 > VB_SCREEN_H)
+		return;
+	cols[0] = 0;
+	while ((c = *string++) && n < MSG_MAXCOLS - MSG_SPACE - 8) {
+		k = msg_char(c, &g);
+		if (!k) {
+			for (i = 0; i < MSG_SPACE; i++)
+				cols[n++] = 0;
+			continue;
+		}
+		while (k--)
+			cols[n++] = *g++;
+		cols[n++] = 0;
+	}
+	cols[n] = 0;
+	vb_wait_back();
+	sx = x + VB_UI_XOFS;
+	mc = 0;
+	mn = (cols[0] | (cols[0] >> 1)) & 0x1555; mn |= mn << 1;
+	for (i = 0; i < n; i++, sx++) {
+		unsigned t, m, v, cur = cols[i];
+		uint8_t *dl, *dr;
+		mp = mc; mc = mn;
+		mn = (cols[i + 1] | (cols[i + 1] >> 1)) & 0x1555; mn |= mn << 1;
+		if (!(mp | mc | mn) || sx < 0 || sx >= VB_SCREEN_W)
+			continue;
+		t = (mp | mc | mn) << 2;
+		m = (t | (t << 2) | (t >> 2)) << sh;     /* fill and outline */
+		dl = vb_back_l + sx * 64 + (row0 >> 2);
+		dr = vb_back_r + sx * 64 + (row0 >> 2);
+		if (!((row0 >> 2) & 1)) {
+			v = *(uint16_t *)dl | (dl[2] << 16);
+			v = (v & ~m) | ((cur << 2) << sh);
+			*(uint16_t *)dl = v; dl[2] = v >> 16;
+			*(uint16_t *)dr = v; dr[2] = v >> 16;
+		} else {
+			v = dl[0] | (dl[1] << 8) | (dl[2] << 16);
+			v = (v & ~m) | ((cur << 2) << sh);
+			dl[0] = v; dl[1] = v >> 8; dl[2] = v >> 16;
+			dr[0] = v; dr[1] = v >> 8; dr[2] = v >> 16;
+		}
 	}
 }
 

@@ -75,11 +75,12 @@ def main():
     n = [0, 0]
     insprites = False
     for e in json.load(open(a.content)):
-        # the alignment screen's pieces are ours; the sprites are mksprites.py's
+        # the alignment screen's pieces and the font's apostrophe are ours;
+        # the sprites are mksprites.py's
         if e.get('virtual'):
             insprites = {'S_START': True, 'S_END': False}.get(e['name'], insprites)
             continue
-        if insprites or e.get('plain'):
+        if insprites or e.get('plain') or e.get('own'):
             continue
         k = res.num(e.get('source', e['name']))
         if k < 0:

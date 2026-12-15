@@ -488,7 +488,7 @@ void HUD_Drawer(void)
 	for (i = 0; i < HUD_NUM_MSGS; i++) {
 		int idx = (hud_next + i) % HUD_NUM_MSGS;
 		if (hud_msgs[idx].expire > 0 && hud_msgs[idx].msg)
-			I_Print8(1, y++, hud_msgs[idx].msg);
+			I_PrintMsg(8, 8 * y++, hud_msgs[idx].msg);
 	}
 }
 

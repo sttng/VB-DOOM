@@ -23,8 +23,9 @@ data/, converted to the layout the d32xr engine expects:
 
 From data/ (data/content.json lists the files in the engine's order):
 sprites (data/sprites in 16 grey levels, S_START/S_END + SPRPOOL +
-POFFSETS: the 32X's and Resurrection's player frames, made by
-mksprites.py, and SNES Doom's two bosses), the palette (data/palette.png)
+POFFSETS: the 32X's, and Resurrection's player frames, side and back
+views and Cyberdemon, made by mksprites.py, and SNES Doom's Spider
+Mastermind), the palette (data/palette.png)
 and grey levels (data/greys.json), the status bar, menu graphics and sound
 effects (data/graphics, data/sounds, made by mkres.py) and music
 (data/music, through it2vb.py). The title screen shows M_DOOM over the
@@ -574,6 +575,18 @@ MAPLUMPS = ['THINGS', 'LINEDEFS', 'SIDEDEFS', 'VERTEXES', 'SEGS',
 # LZSS-packed; the others are read from ROM while playing
 PACKED_MAPLUMPS = {'THINGS', 'LINEDEFS', 'SIDEDEFS', 'SSECTORS', 'SECTORS', 'REJECT', 'BLOCKMAP'}
 
+# pictures stored LZSS-packed where that is smaller: the status bar (copied
+# once into VRAM characters) and its minus sign, percent sign and keys
+# (copied into the zone); the start-up screen and the logo (copied into
+# the zone while shown); Nightmare's
+# picture and the menu cursor (unpacked into the zone while drawn,
+# DrawJagobjLump). Not the big numbers: the menus and the intermission read
+# their widths in place (W_POINTLUMPNUM, which unpacks into the back buffer)
+PACKED_GRAPHICS = {'STBAR', 'MINUS', 'PERCENT'} \
+    | {k + c for k in ('CKEY_', 'SKEY_') for c in 'BYR'} \
+    | {'VBALIGN', 'VBMARK', 'M_DOOM'} \
+    | {'SKILL4', 'M_SKULL1', 'M_SKULL2'}
+
 def share_tails(bm):
     """a blockmap (little-endian: x, y, columns, rows, an offset per block,
     line lists ending in -1) with a list that is the end of a longer one
@@ -674,6 +687,40 @@ def res_picture(path):
     w, h, rows = read_png(path, alpha=True)
     return vw.vbobj(w, h, [[None if c is None else (max(c) + 42) // 85 for c in r] for r in rows])
 
+def msg_font(path, chars):
+    """the text font (messages, help, warning): a PNG of the glyphs in the
+    four shades with their black outlines, left to right in the order of
+    chars, a transparent column between two; 9 rows: outline only on rows
+    0 and 8, the fill on rows 1-7 (a capital's on 2-6). The lump keeps the
+    fill only, the engine draws
+    the outline around it: the first character's code, the number of
+    characters, then a byte each: its width in columns (0: none), then a
+    16-bit little-endian word per column, 2 bits per row (rows 1-7 of the
+    PNG, the top row in the low bits), the shade or 0 where there is no fill"""
+    w, h, rows = read_png(path, alpha=True)
+    assert h == 9, '%s: 9 rows, not %d' % (path, h)
+    px = [[None if c is None else (max(c) + 42) // 85 for c in r] for r in rows]
+    glyphs, x = [], 0
+    while x < w:
+        if all(px[y][x] is None for y in range(h)):
+            x += 1
+            continue
+        x0 = x
+        while x < w and any(px[y][x] is not None for y in range(h)):
+            x += 1
+        fill = [x1 for x1 in range(x0, x) if any(px[y][x1] for y in range(h))]
+        assert not any(px[y][x1] for y in (0, 8) for x1 in range(x0, x)), '%s: fill on row 0 or 8' % path
+        glyphs.append([sum(px[y][x1] << (2 * (y - 1)) for y in range(1, 8) if px[y][x1])
+                       for x1 in range(fill[0], fill[-1] + 1)])
+    assert len(glyphs) == len(chars), '%s: %d glyphs for %d characters' % (path, len(glyphs), len(chars))
+    first, last = min(map(ord, chars)), max(map(ord, chars))
+    widths, data = bytearray(last - first + 1), bytearray()
+    for c, g in sorted(zip(chars, glyphs), key=lambda cg: ord(cg[0])):
+        widths[ord(c) - first] = len(g)
+        for v in g:
+            data += struct.pack('<H', v)
+    return bytes([first, last - first + 1]) + bytes(widths) + bytes(data)
+
 def data_sprite(path):
     """a sprite (PNG in the 16 grey levels, level x 17 or the nearest; a grAb
     chunk with its offsets; transparent pixels stay so) as the engine's
@@ -744,6 +791,8 @@ def main():
         path = os.path.join(datadir, e['filename'])
         if insprites:
             sprites.append((e['name'],) + data_sprite(path) + (None,))
+        elif e.get('font'):
+            res.append((e['name'], msg_font(path, e['font'])))
         elif e.get('plain'):
             # a picture without transparency at its own size (the alignment
             # screen's pieces), in the four shades
@@ -766,6 +815,10 @@ def main():
     resnames = [nm for nm, _ in res]
     ds0, ds1 = resnames.index('DS_START'), resnames.index('DS_END')
     for nm, d in res[:ds0]:
+        if nm in PACKED_GRAPHICS:
+            pk = vw.Packed(d)
+            if len(pk.data) < len(d):
+                d = pk
         out.add(nm, d)
 
     # images: textures (column-major w x h, composites made plain, skies
@@ -931,7 +984,8 @@ def main():
         if num in MAPSPECIAL: e += '    %s\n' % MAPSPECIAL[num]
         e += '}\n'
         mapinfo.append(e)
-    out.add('DMAPINFO', ''.join(mapinfo).encode())
+    # read once, at start-up (G_LoadMaplist): stored LZSS-packed
+    out.add('DMAPINFO', vw.Packed(''.join(mapinfo).encode()))
 
     # sound effects: id's originals
     out.add('DS_START')

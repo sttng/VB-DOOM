@@ -12,13 +12,13 @@
 
 All is converted to the Virtual Boy's formats already. The sprites and
 palette are based on the Doom 32X ROM's, the player's and the item respawn
-fog's frames and the monsters' and the player's side and back views on
-Doom 32X Resurrection's (d32xr's release, v3.5);
-`tools/mksprites.py doom32x.32x resurrection.32x` makes them, and
-`greys.json`, again. The Cyberdemon's and Spider Mastermind's (`cybr*`,
-`spid*`) are the SNES Doom cartridge's (USA, 1995), their colours matched
-to Doom's palette and reduced to the same grey levels; `mksprites.py`
-keeps them and their `content.json` entries. The interface pictures and
+fog's frames, the monsters' and the player's side and back views and the
+Cyberdemon (at 0.85 of its size) on Doom 32X Resurrection's (d32xr's
+release, v3.5); `tools/mksprites.py doom32x.32x resurrection.32x` makes
+them, and `greys.json`, again. The Spider Mastermind's (`spid*`) are the
+SNES Doom cartridge's (USA, 1995), their colours matched to Doom's palette
+and reduced to the same grey levels; `mksprites.py` keeps them and their
+`content.json` entries. The interface pictures and
 sounds are based on Resurrection's; `tools/mkres.py resurrection.32x`
 makes them again. The alignment screen's pieces are VUEngine-Plugins'
 AdjustmentScreenNintendo (MIT licence, `graphics/LICENSE-VUEngine.txt`):
@@ -66,6 +66,8 @@ One entry per lump, in WAD order:
 - `filename`: the file, relative to `content.json`
 - `name`: the lump name in the game's WAD
 - `plain`: a picture without transparency at its own size (the alignment screen's pieces)
+- `own`: a picture of ours, not from the Resurrection ROM (`mkres.py` leaves it alone): the font's apostrophe, the text font
+- `font`: the text font (`graphics/msgfont.png`, the messages, the help screen and the start-up warning): its characters, in the picture's order; `mk32xvbwad.py` keeps their fill, the engine draws the black outline
 - `source`: the lump in the Resurrection ROM, where its name differs (used only by `mkres.py`)
 - `same`: a sprite frame shown with another frame's picture (no file; its lumps point at that one's)
 - `virtual`: a marker lump with no file
@@ -81,13 +83,14 @@ groups the order must stay as it is:
 | `MINUS` | 1-10: `NUM_0`-`NUM_9`, 11: `PERCENT`, 12-14: `CKEY_B/Y/R`, 15-17: `SKEY_B/Y/R` |
 | `NUM_0` | 0-9: the digits |
 | `MICRO_0` | 0-9: digits, 10-16: `MICRO_10`-`16` = letters I, K, S, slash, B, R, C |
-| `CHAR_065` | 0-25: A-Z, 26-51: a-z, 52: `.`, 53: `!`, 54: `-` |
-| `SKILL0` | 0-4: the skill names |
+| `CHAR_065` | 0-25: A-Z, 26-51: a-z, 52: `.`, 53: `!`, 54: `-`, 55: `'` |
 | `FACE00` | 0-41: the faces, 42-47: `STSPLAT0`-`5` (death) |
 
-The font's last three lumps are named `CHAR_123`-`CHAR_125` but hold `.`,
-`!` and `-`, not `{ | }`. The ammo panel uses the micro letters B, S, C, R
-(14, 12, 16, 15) and the slash (13).
+The font's lumps `CHAR_123`-`CHAR_125` hold `.`, `!` and `-`, not `{ | }`;
+`CHAR_039` (`'`) comes last. The skill names and the intermission's words
+are words in this font, but Nightmare! is its own picture, `SKILL4`. The
+ammo panel uses the micro letters B, S, C, R (14, 12, 16, 15) and the
+slash (13).
 
 Sprites go between `S_START` and `S_END`, in any order (the engine finds
 them by name), a `same` entry after the one it names. A sprite's name ends

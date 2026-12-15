@@ -605,7 +605,7 @@ static ATTR_LATE_CODE void DRAW_Warning(void)
 	};
 	int i;
 	for (i = 0; i < 5; i++)
-		I_Print8((40 - I_Print8Len(lines[i])) / 2, 11 + i, lines[i]);
+		I_PrintMsg((320 - I_PrintMsgLen(lines[i])) / 2, 8 * (11 + i), lines[i]);
 	startup_fade();
 }
 
@@ -636,9 +636,13 @@ static ATTR_LATE_CODE void RunStartup(void)
 	m = W_CheckNumForName("VBMARK");
 	if (a >= 0 && m >= 0)
 	{
-		alignpic = W_POINTLUMPNUM(a);
-		markpic = W_POINTLUMPNUM(m);
+		/* stored packed: in the zone while shown */
+		alignpic = W_CacheLumpNum(a, PU_STATIC);
+		markpic = W_CacheLumpNum(m, PU_STATIC);
 		MiniLoop(START_Startup, STOP_Startup, TIC_Align, DRAW_Align, UpdateBuffer);
+		Z_Free(markpic);
+		Z_Free(alignpic);
+		alignpic = markpic = NULL;
 	}
 	canwipe = wipe;
 }
@@ -722,7 +726,7 @@ ATTR_LATE_CODE void START_Title(void)
 		W_LoadPWAD(PWAD_NONE);
 
 		if (titlelump >= 0)
-			titlepic = W_POINTLUMPNUM(titlelump);
+			titlepic = W_CacheLumpNum(titlelump, PU_STATIC);	/* stored packed */
 	}
 
 	S_StartSongByName(gameinfo.titleMus, 0, gameinfo.titleCdTrack);
@@ -739,7 +743,6 @@ ATTR_LATE_CODE void STOP_Title (void)
 	   the picture's rows below its own first frame */
 	if (titlepic)
 		UpdateBuffer();
-	titlepic = NULL;
 	for (i = 0; i < 2; i++)
 	{
 		if (credits[i])
@@ -748,6 +751,9 @@ ATTR_LATE_CODE void STOP_Title (void)
 	}
 
 	I_StopMenuFire();
+	if (titlepic)
+		Z_Free(titlepic);
+	titlepic = NULL;
 
 	if (!gameinfo.titleTime)
 		return;

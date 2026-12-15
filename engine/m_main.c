@@ -66,7 +66,18 @@ static const char* const playmodes[NUMMODES] = { "Single", "Coop", "Deathmatch" 
 jagobj_t* m_doom;
 
 static VINT m_skull1lump, m_skull2lump;
-static VINT m_skilllump;
+static VINT m_skilllump;	/* Nightmare!'s picture */
+
+/* the skill names: words in the menu font, Nightmare! a picture */
+static const char *const skillnames[] = { "I'm a wimp.", "Not too rough.", "Hurt me plenty.", "Ultra-Violence." };
+
+static void M_DrawSkill(int skill, int x, int y)
+{
+	if (skill < sk_nightmare)
+		print(x, y, skillnames[skill]);
+	else
+		DrawJagobjLump(m_skilllump, x, y, NULL, NULL);
+}
 static VINT numslump;
 
 static VINT	cursorframe;
@@ -118,7 +129,7 @@ void M_Start2 (boolean startup_)
 	m_skull1lump = W_CheckNumForName("M_SKULL1");
 	m_skull2lump = W_CheckNumForName("M_SKULL2");
 
-	m_skilllump = W_CheckNumForName("SKILL0");
+	m_skilllump = W_CheckNumForName("SKILL4");
 
 	numslump = W_CheckNumForName("NUM_0");
 
@@ -621,7 +632,7 @@ void M_Drawer (void)
 		y = y_offset + item->y;
 
 		/* draw difficulty information */
-		DrawJagobjLump(m_skilllump + playerskill, item->x + 10, y + ITEMSPACE + 2, NULL, NULL);
+		M_DrawSkill(playerskill, item->x + 10, y + ITEMSPACE + 2);
 	}
 	else if (scrpos == ms_load || scrpos == ms_save)
 	{
@@ -680,7 +691,7 @@ void M_Drawer (void)
 			{
 				/* draw difficulty information */
 				print(item->x + 10, y + ITEMSPACE*4 + 2, playmodes[saveslotmode]);
-				DrawJagobjLump(m_skilllump + saveslotskill, item->x + 10, y + ITEMSPACE*5 + 2, NULL, NULL);
+				M_DrawSkill(saveslotskill, item->x + 10, y + ITEMSPACE*5 + 2);
 			}
 		}
 		else

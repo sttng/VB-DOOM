@@ -18,7 +18,6 @@ static short	card_y[NUMCARDS] = {BLUKEYY,YELKEYY,REDKEYY,BLUKEYY,YELKEYY,REDKEYY
 static short	spclfaceSprite[NUMSPCLFACES] =
 		{0,sbf_facelft,sbf_facergt,sbf_ouch,sbf_gotgat,sbf_mowdown};
 
-jagobj_t	*sbar;
 VINT		sbar_height;
 
 static short		faces;
@@ -41,16 +40,15 @@ void ST_Init (void)
 
 	stbar = Z_Malloc(sizeof(*stbar)*MAXPLAYERS, PU_STATIC);
 
+	/* the bar (stored packed) goes into the VIP's characters once */
+	sbar_height = 0;
 	l = W_CheckNumForName("STBAR");
 	if (l != -1)
 	{
-		sbar = (jagobj_t*)W_POINTLUMPNUM(l);
+		jagobj_t *sbar = W_CacheLumpNum(l, PU_STATIC);
 		sbar_height = BIGSHORT(sbar->height);
-	}
-	else
-	{
-		sbar = NULL;
-		sbar_height = 0;
+		I_InitSbar(sbar);
+		Z_Free(sbar);
 	}
 
 	faces = W_CheckNumForName("FACE00");
@@ -498,7 +496,7 @@ static void ST_Ticker_(stbar_t* sb)
 		drawface = GODFACE;
 	else
 	if (sb->gibframe > 6)
-		sb->drawface = -1;
+		drawface = NUMFACES - 1;	/* the splat's last frame stays */
 	else 
 	if (!sb->health)
 		drawface = DEADFACE;
@@ -528,7 +526,9 @@ static void ST_Ticker_(stbar_t* sb)
 			sb->forcedraw = true;
 		}
 
-	if (sb->forcedraw) {
+	/* not while the splat plays: its frame was queued above, and the
+	   face drawn after it would hide it */
+	if (sb->forcedraw && !sb->gibdraw) {
 		cmd = &sb->stbarcmds[sb->numstbarcmds++];
 		cmd->id = stc_drawhead;
 		cmd->value = sb->drawface;
@@ -585,7 +585,7 @@ static void ST_Drawer_ (stbar_t* sb)
 	char ammochars[NUMAMMO] = { 14, 12, 16, 15 };
 	char ammoorder[NUMAMMO] = { 0, 1, 3, 2 };
 
-	if (!sbar || !sbobj[0])
+	if (!sbar_height || !sbobj[0])
 		return;
 
 	D_memset(have_cards, 0, sizeof(have_cards));

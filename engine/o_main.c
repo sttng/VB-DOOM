@@ -918,7 +918,7 @@ void O_Drawer (void)
 
 	if (screenpos == ms_help)
 	{
-		/* 8x8 text: columns of 8 pixels, lines of 8 */
+		/* the text font: lines of 8 pixels */
 		static const char *const help[][2] =
 		{
 			{ "Move, turn", "Left D-pad" },
@@ -940,12 +940,12 @@ void O_Drawer (void)
 		for (i = 0; i < (int)(sizeof(help)/sizeof(help[0])); i++, l++)
 		{
 			if (help[i][0])
-				I_Print8(3, l, help[i][0]);
+				I_PrintMsg(24, 8 * l, help[i][0]);
 			if (help[i][1])
-				I_Print8(15, l, help[i][1]);
+				I_PrintMsg(120, 8 * l, help[i][1]);
 		}
 		if (alwaysrun)
-			I_Print8(3, l + 1, "Always run: run button walks");
+			I_PrintMsg(24, 8 * (l + 1), "Always run: run button walks");
 	}
 }
 
