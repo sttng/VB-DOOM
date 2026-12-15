@@ -6,7 +6,7 @@ on the host, one tick at a time; the result is reduced to NVOICE wave voices
 plus a noise voice for drums and written out as a per-tick stream of register
 changes, so the player on the VB only copies bytes into the VSU.
 
-Stream (one per order position, identical ones shared):
+Stream:
   0x00-0x3F          wait n+1 ticks
   0x40+v  lrv        pan/level of voice v (LRV value before the music volume)
   0x80|v<<4|f ...    voice v (0..NVOICE-1 waves, NVOICE = noise) update,
@@ -15,19 +15,21 @@ Stream (one per order position, identical ones shared):
                        bit2: wave slot (waves) / EV1 (noise: tap<<4|1)
                        bit3: key on (restart the channel)
   0xFE lo hi         tick length in microseconds
-  0xFF               end of this order position
+  0xFF               end of the stream
 
-Lump: 'VBMZ' u8 nstreams u8 norders u8 loop_order u8 0,
-      u16 offset[nstreams] (from lump start), u8 order[norders], streams,
-      each LZSS-packed on its own (vbwad.lzss_pack, no end marker: 0xFF
-      ends it) with matches reaching back at most MUS_WINDOW bytes, so the
-      player unpacks it as it plays through a ring of that size.
+Lump: 'VBMS' u16 loop u16 0, then the song as one stream; where it loops
+      back to a later order position, two: the part before it, then from
+      offset loop (from lump start) the part it repeats. Each starts from
+      a known state (all voices set) and is LZSS-packed on its own
+      (vbwad.lzss_pack, no end marker: 0xFF ends it) with matches reaching
+      back at most MUS_WINDOW bytes, so the player unpacks it as it plays
+      through a ring of that size.
 Waves: one lump 'MUSWAVES' of 4 x 32 levels (0..63), shared by all songs.
 """
 import struct, math, collections
 from vbwad import lzss_pack
 
-MUS_WINDOW = 512     # vb/vbsound.c's MUS_RING
+MUS_WINDOW = 1024    # vb/vbsound.c's MUS_RING
 
 NVOICE = 3          # wave voices for music (VSU channels 1-3)
 NOISE = NVOICE      # voice index of the noise channel
@@ -365,82 +367,63 @@ def song_frames(m, wave_of_ins):
 
 # ------------------------------------------------------------------ encoding
 
+def encode_stream(frames):
+    """frames as one stream, from a known state: the full state at its start"""
+    out = bytearray()
+    state = [dict(freq=None, ev0=None, wave=None, lrv=None) for _ in range(NVOICE + 1)]
+    wait = 0
+    cur_tick = None
+    for tick_us, _, voices in frames:
+        ev = bytearray()
+        if tick_us != cur_tick:
+            ev += bytes([0xFE, tick_us & 255, tick_us >> 8])
+            cur_tick = tick_us
+        for v, st in enumerate(voices):
+            sh = state[v]
+            if v == NOISE and (st is None or not st['keyon']):
+                continue            # drums decay on their own envelope
+            if st is None:
+                if sh['ev0'] != 0:
+                    ev += bytes([0x80 | v << 4 | 2, 0])
+                    sh['ev0'] = 0
+                continue
+            flags = 0; data = bytearray()
+            if st['freq'] != sh['freq'] or st['keyon']:
+                flags |= 1; data += bytes([st['freq'] & 255, st['freq'] >> 8])
+            if st['ev0'] != sh['ev0'] or st['keyon']:
+                flags |= 2; data += bytes([st['ev0']])
+            if st['wave'] != sh['wave']:
+                flags |= 4; data += bytes([st['wave']])
+            if st['keyon']:
+                flags |= 8
+            if st['lrv'] != sh['lrv']:
+                ev += bytes([0x40 + v, st['lrv']])
+                sh['lrv'] = st['lrv']
+            if flags:
+                ev += bytes([0x80 | v << 4 | flags]) + data
+                sh.update(freq=st['freq'], ev0=st['ev0'], wave=st['wave'])
+        if ev:
+            while wait:
+                k = min(wait, 64); out.append(k - 1); wait -= k
+            out += ev
+        wait += 1
+    while wait:
+        k = min(wait, 64); out.append(k - 1); wait -= k
+    out.append(0xFF)
+    return bytes(out)
+
 def encode(frames, loop_order):
-    """streams per order position, deduplicated"""
-    segs = collections.OrderedDict()
-    cur_us = None
-    shadow = [dict(freq=None, ev0=None, wave=None, lrv=None) for _ in range(NVOICE + 1)]
+    """the song's lump: one stream, or where it loops back to a later order
+    position, the part before it and the part it repeats"""
     by_order = collections.defaultdict(list)
     for f in frames:
         by_order[f[1]].append(f)
-    order_list = []
-    for oi in sorted(by_order):
-        out = bytearray()
-        # every stream starts from a known state: full state at its start
-        state = [dict(freq=None, ev0=None, wave=None, lrv=None) for _ in range(NVOICE + 1)]
-        wait = 0
-        first = True
-        for tick_us, _, voices in by_order[oi]:
-            ev = bytearray()
-            if first:
-                ev += bytes([0xFE, tick_us & 255, tick_us >> 8])
-            elif tick_us != cur_tick:
-                ev += bytes([0xFE, tick_us & 255, tick_us >> 8])
-            cur_tick = tick_us
-            for v, st in enumerate(voices):
-                sh = state[v]
-                if v == NOISE and (st is None or not st['keyon']):
-                    continue            # drums decay on their own envelope
-                if st is None:
-                    if sh['ev0'] not in (None, 0) or first:
-                        ev += bytes([0x80 | v << 4 | 2, 0])
-                        sh['ev0'] = 0
-                    continue
-                flags = 0; data = bytearray()
-                if st['freq'] != sh['freq'] or st['keyon']:
-                    flags |= 1; data += bytes([st['freq'] & 255, st['freq'] >> 8])
-                if st['ev0'] != sh['ev0'] or st['keyon']:
-                    flags |= 2; data += bytes([st['ev0']])
-                if st['wave'] != sh['wave']:
-                    flags |= 4; data += bytes([st['wave']])
-                if st['keyon']:
-                    flags |= 8
-                if st['lrv'] != sh['lrv']:
-                    ev += bytes([0x40 + v, st['lrv']])
-                    sh['lrv'] = st['lrv']
-                if flags:
-                    ev += bytes([0x80 | v << 4 | flags]) + data
-                    sh.update(freq=st['freq'], ev0=st['ev0'], wave=st['wave'])
-            first = False
-            if ev:
-                while wait:
-                    k = min(wait, 64); out.append(k - 1); wait -= k
-                out += ev
-            wait += 1
-        while wait:
-            k = min(wait, 64); out.append(k - 1); wait -= k
-        out.append(0xFF)
-        key = bytes(out)
-        if key not in segs:
-            segs[key] = len(segs)
-        order_list.append(segs[key])
-    # loop target: position in order_list of loop_order
-    orders_sorted = sorted(by_order)
-    lp = orders_sorted.index(loop_order) if loop_order in orders_sorted else 0
-    hdr = bytearray(b'VBMZ') + bytes([len(segs), len(order_list), lp, 0])
-    offs = []
-    body = bytearray()
-    base = len(hdr) + 2 * len(segs) + len(order_list)
-    base += base & 1
-    for k in segs:
-        offs.append(base + len(body)); body += lzss_pack(k, MUS_WINDOW, end=False)
-    for o in offs:
-        hdr += struct.pack('<H', o) if o < 65536 else b''
-    if any(o >= 65536 for o in offs):
-        raise ValueError('song too large')
-    hdr += bytes(order_list)
-    if len(hdr) & 1: hdr += b'\0'
-    return bytes(hdr + body)
+    orders = sorted(by_order)
+    lp = loop_order if loop_order in by_order else orders[0]
+    intro = [f for o in orders if o < lp for f in by_order[o]]
+    body = [f for o in orders if o >= lp for f in by_order[o]]
+    packed = [lzss_pack(encode_stream(x), MUS_WINDOW, end=False) if x else b'' for x in (intro, body)]
+    return b'VBMS' + struct.pack('<HH', 8 + len(packed[0]), 0) + packed[0] + packed[1]
 
 # ------------------------------------------------------------- waves (global)
 
@@ -475,6 +458,8 @@ def wave_for(name):
     return 4
 
 def make_waves(songs):
+    """the waves, and for each song's melodic instruments (or samples) the
+    one its name calls for: (song's lump, number) -> 0..3"""
     assign = {}
     for m in songs:
         for key, sm, name in iter_melodic(m):
@@ -489,9 +474,9 @@ def iter_melodic(m):
             cnt = collections.Counter(s for _, s in I['kb'] if s)
             if not cnt: continue
             smpn = cnt.most_common(1)[0][0]
-            yield (m['name'], i + 1), m['smps'][smpn - 1], I['name']
+            yield (m['lump'], i + 1), m['smps'][smpn - 1], I['name']
     else:
         for i, sm in enumerate(m['smps']):
             if drum_kind(sm['name']): continue
-            yield (m['name'], i + 1), sm, sm['name']
+            yield (m['lump'], i + 1), sm, sm['name']
 

@@ -918,10 +918,11 @@ def main():
     out.add('DS_END')
 
     # music: Impulse Tracker modules replayed on host, stored as VSU register
-    # streams (tools/it2vb.py); waves shared by all songs
+    # streams (tools/it2vb.py), a song that is the same as another as that
+    # one; waves shared by all songs
     if a.music and os.path.isdir(a.music):
         import it2vb
-        names = ['D_E1M%d' % i for i in range(1, 10)] + ['D_E2M%d' % i for i in (1, 2, 3, 4, 6, 7, 9)] + \
+        names = ['D_E1M%d' % i for i in range(1, 10)] + ['D_E2M%d' % i for i in (1, 2, 3, 4, 6, 7, 8, 9)] + \
                 ['D_E3M2', 'D_E3M3', 'D_E3M8', 'D_INTER', 'D_INTRO', 'D_VICTOR']
         songs = []
         for nm in names:
@@ -931,14 +932,18 @@ def main():
         if songs:
             waves, assign = it2vb.make_waves(songs)
             out.add('MUSWAVES', bytes(sum(waves, [])))
-            mbytes = 0
+            mbytes, seen = 0, {}
             for m in songs:
                 insmode = bool(m['flags'] & 4)
                 def wave_of_ins(s, m=m, insmode=insmode):
-                    return 1 + assign.get((m['name'], s['ins'] if insmode else s['smp']), 0)
+                    return 1 + assign.get((m['lump'], s['ins'] if insmode else s['smp']), 0)
                 frames, lp = it2vb.song_frames(m, wave_of_ins)
                 data = it2vb.encode(frames, lp)
-                out.add(m['lump'], data); mbytes += len(data)
+                if data in seen:            # the same as an earlier song (D_INTER is E2M3)
+                    out.add(m['lump'], vw.Ref(seen[data], 0, len(data)))
+                else:
+                    seen[data] = m['lump']
+                    out.add(m['lump'], data); mbytes += len(data)
             print('music: %d songs, %d bytes' % (len(songs), mbytes))
     print('sound effects: %d, %d bytes' % (ds1 - ds0 - 1, sbytes))
 

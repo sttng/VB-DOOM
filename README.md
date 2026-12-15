@@ -162,8 +162,8 @@ Join Game. Start cancels the wait.
   otherwise.
 - **Music**: `it2vb.py` plays the `.it` tunes on the PC, reduced to three
   wave voices and noise drums, and stores per-tick register writes that the
-  same interrupt replays. Each order position's stream is LZSS-packed and
-  unpacked a byte at a time as it plays, through a 512-byte ring. While
+  same interrupt replays. A song is one LZSS-packed stream, unpacked a byte
+  at a time as it plays, through a 1 KB ring. While
   music plays, effects use channels 4-5.
 - **Link play**: the 32X protocol over the link port. Each tic both machines
   exchange buttons, a consistency check and player 1's tic length; a lost

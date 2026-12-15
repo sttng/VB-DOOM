@@ -14,8 +14,9 @@
  * Music (D_* lumps from tools/it2vb.py) takes channels 1-3 and the noise
  * channel while it plays; sound effects then share channels 4-5. The music
  * lumps are streams of register changes per tracker tick, replayed from the
- * same timer interrupt. Each stream is LZSS-packed and unpacked a byte at a
- * time as it plays, through a ring of the last MUS_RING bytes.
+ * same timer interrupt. A song is one stream (two where it loops back to a
+ * later order position), LZSS-packed and unpacked a byte at a time as it
+ * plays, through a ring of the last MUS_RING bytes.
  *
  * Sample lumps (DS*) are made by tools/mk32xvbwad.py: two samples per byte,
  * the first in the low nibble, each a level 0..15 with 8 as silence.
@@ -75,7 +76,7 @@ static int sfx_first;               /* first channel for sound effects (MUS_NV w
 
 /* music */
 static const uint8_t *mus_lump;     /* playing song, NULL: none */
-#define MUS_RING 512                /* tools/it2vb.py's MUS_WINDOW */
+#define MUS_RING 1024               /* tools/it2vb.py's MUS_WINDOW */
 static uint8_t mus_ring[MUS_RING];  /* the stream's last bytes, for its matches */
 static const uint8_t *mus_in;       /* next packed byte */
 static unsigned mus_out;            /* bytes unpacked from this stream */
@@ -83,7 +84,8 @@ static unsigned mus_src, mus_run;   /* a match: ring position, bytes still to co
 static unsigned mus_flags;          /* flag bits left, above them a 1 */
 volatile uint8_t vb_mus_on;          /* read by the timer interrupt */
 #define mus_on vb_mus_on
-static int mus_order, mus_norders, mus_loop, mus_looping, mus_wait;
+static const uint8_t *mus_loop;     /* the stream it repeats */
+static int mus_looping, mus_wait;
 unsigned vb_mus_acc[2] = { 0, 31250 }; /* microseconds towards the next tick, per tick: the interrupt reads both */
 #define mus_acc vb_mus_acc[0]
 #define mus_tick_us vb_mus_acc[1]
@@ -635,12 +637,9 @@ static void mus_volume(void)
 		mus_set_lrv(i);
 }
 
-static void mus_seek(int order)
+static void mus_seek(const uint8_t *stream)
 {
-	const uint8_t *h = mus_lump;
-	int seg = h[8 + 2 * h[4] + order];
-	mus_order = order;
-	mus_in = h + (h[8 + 2 * seg] | h[9 + 2 * seg] << 8);
+	mus_in = stream;
 	mus_out = mus_run = mus_flags = 0;
 	mus_wait = 0;
 }
@@ -704,9 +703,9 @@ static void mus_tick(void)
 			continue;
 		}
 		if (c == 0xFF) {
-			if (mus_order + 1 < mus_norders)
-				mus_seek(mus_order + 1);
-			else if (mus_looping)
+			/* the end of the part before the loop (which ends at
+			   mus_loop), or of the song */
+			if (mus_in <= mus_loop || mus_looping)
 				mus_seek(mus_loop);
 			else {
 				mus_silence();
@@ -805,7 +804,7 @@ static void start_song(int lump, int looping)
 	if (!sound_ok || lump < 0)
 		return;
 	h = W_POINTLUMPNUM(lump);
-	if (h[0] != 'V' || h[1] != 'B' || h[2] != 'M' || h[3] != 'Z')
+	if (h[0] != 'V' || h[1] != 'B' || h[2] != 'M' || h[3] != 'S')
 		return;
 	if (h == mus_lump && mus_on)
 		return;                         /* already playing: carry on */
@@ -817,13 +816,12 @@ static void start_song(int lump, int looping)
 	mus_take_channels(1);
 	VB_DI();
 	mus_lump = h;
-	mus_norders = h[5];
-	mus_loop = h[6];
+	mus_loop = h + (h[4] | h[5] << 8);
 	mus_looping = looping;
 	for (i = 0; i <= MUS_NV; i++)
 		mus_lrv[i] = 0xFF;
 	mus_volume();
-	mus_seek(0);
+	mus_seek(h + 8);
 	mus_acc = mus_tick_us;              /* first tick at the next interrupt */
 	mus_on = 1;
 	VB_EI();
@@ -844,13 +842,12 @@ void S_StartSongByName(const char *name, int looping, int cdtrack)
 int S_SongForMapnum(int mapnum)
 {
 	/* tools/mk32xvbwad.py's MAPNAMES numbers, the tunes Resurrection gives
-	   them (E2M5: E1M7's, as in Doom); Tower of Babel's (E2M8) is left
-	   out for space: it plays Phobos Anomaly's */
+	   them (E2M5: E1M7's, as in Doom) */
 	static const char *const songs[] = {
 		"D_E1M1", "D_E1M1", "D_E1M2", "D_E1M3", "D_E1M4", "D_E1M5", "D_E1M6", "D_E1M7",
 		"D_E1M8", "D_E2M1", "D_E2M2", "D_E2M3", "D_E2M4", "D_E1M7", "D_E2M6", "D_E2M7",
 		"D_E2M9", "D_E3M2", "D_E3M3", "D_E1M8", "D_E1M7", "D_E1M6", "D_E2M7", "D_E2M9",
-		"D_E1M9", "D_E1M9", "D_E1M8", "D_E3M8" };
+		"D_E1M9", "D_E1M9", "D_E2M8", "D_E3M8" };
 	int l = -1;
 	if (mapnum > 0 && mapnum < (int)(sizeof(songs) / sizeof(songs[0])))
 		l = W_CheckNumForName(songs[mapnum]);

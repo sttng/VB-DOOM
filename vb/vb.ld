@@ -23,8 +23,9 @@ ROMSIZE = DEFINED(ROMSIZE) ? ROMSIZE : 0x200000;
    and a change in one group doesn't move the others. The title's, the
    frame loop's and the melt's code, and the menus and intermission
    (in_main.c, m_main.c, o_main.c), come after it (.latetext). The
-   melt's three loops stay in this order: melt_strips, which calls the other
-   two, is in the middle, less than 1 KB from the far end of either. */
+   melt's three loops start at L_MELT and stay in this order: melt_strips,
+   which calls the other two, is in the middle, less than 1 KB from the far
+   end of either. */
 L_IRQ_DEF = 224;
 L_DS_DEF = 560;
 L_WP_DEF = 128;
@@ -44,6 +45,7 @@ L_WRL_DEF = 560;
 L_TXT_DEF = 1000;
 L_TXT2_DEF = 936;
 L_TXT3_DEF = 844;
+L_MELT_DEF = 372;
 
 MEMORY
 {
@@ -89,6 +91,7 @@ SECTIONS
 		*/engine/*.o(EXCLUDE_FILE(*in_main.o *m_main.o *o_main.o) .text EXCLUDE_FILE(*in_main.o *m_main.o *o_main.o) .text.*)
 		__pad_txt3 = (1024 + (DEFINED(L_TXT3) ? L_TXT3 : L_TXT3_DEF) - (ABSOLUTE(.) & 1023)) & 1023; . += __pad_txt3;
 		*(EXCLUDE_FILE(*in_main.o *m_main.o *o_main.o) .text EXCLUDE_FILE(*in_main.o *m_main.o *o_main.o) .text.*)
+		__pad_melt = (1024 + (DEFINED(L_MELT) ? L_MELT : L_MELT_DEF) - (ABSOLUTE(.) & 1023)) & 1023; . += __pad_melt;
 		*(.latetext.melt1) *(.latetext.melt2) *(.latetext.melt3)
 		*in_main.o(.text .text.*) *m_main.o(.text .text.*) *o_main.o(.text .text.*)
 		*(.latetext .latetext.*)
