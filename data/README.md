@@ -12,7 +12,8 @@
 
 All is converted to the Virtual Boy's formats already. The sprites and
 palette are based on the Doom 32X ROM's, the player's and the item respawn
-fog's frames on Doom 32X Resurrection's (d32xr's release, v3.5);
+fog's frames and the monsters' and the player's side and back views on
+Doom 32X Resurrection's (d32xr's release, v3.5);
 `tools/mksprites.py doom32x.32x resurrection.32x` makes them, and
 `greys.json`, again. The Cyberdemon's and Spider Mastermind's (`cybr*`,
 `spid*`) are the SNES Doom cartridge's (USA, 1995), their colours matched
@@ -89,6 +90,10 @@ The font's last three lumps are named `CHAR_123`-`CHAR_125` but hold `.`,
 (14, 12, 16, 15) and the slash (13).
 
 Sprites go between `S_START` and `S_END`, in any order (the engine finds
-them by name), a `same` entry after the one it names. All other lumps (`STBAR`, `I_*`, `M_DOOM`, `M_SKULL1/2`,
+them by name), a `same` entry after the one it names. A sprite's name ends
+in its frame and view, as in Doom: `TROOA0` is frame A for every view,
+`TROOA5` its back view, `TROOA3A7` its side view (3), mirrored for the
+other side (7). The game shows four views (1 front, 3 and 7 sides, 5
+back); a view without a lump shows the frame's `0` lump, here the front. All other lumps (`STBAR`, `I_*`, `M_DOOM`, `M_SKULL1/2`,
 `O_*`, `VBALIGN`, `VBMARK`) can go anywhere. Sounds go anywhere
 between `DS_START` and `DS_END`.
