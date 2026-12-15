@@ -844,14 +844,13 @@ void S_StartSongByName(const char *name, int looping, int cdtrack)
 int S_SongForMapnum(int mapnum)
 {
 	/* tools/mk32xvbwad.py's MAPNAMES numbers, the tunes Resurrection gives
-	   them (E2M5: E1M7's, as in Doom); data/music lacks those of Slough of
-	   Despair and Pandemonium (E3M2, E3M3: other tunes) and of Tower of
-	   Babel and Dis (E2M8, E3M8: Phobos Anomaly's) */
+	   them (E2M5: E1M7's, as in Doom); Tower of Babel's (E2M8) is left
+	   out for space: it plays Phobos Anomaly's */
 	static const char *const songs[] = {
 		"D_E1M1", "D_E1M1", "D_E1M2", "D_E1M3", "D_E1M4", "D_E1M5", "D_E1M6", "D_E1M7",
 		"D_E1M8", "D_E2M1", "D_E2M2", "D_E2M3", "D_E2M4", "D_E1M7", "D_E2M6", "D_E2M7",
-		"D_E2M9", "D_E2M2", "D_E2M4", "D_E1M8", "D_E1M7", "D_E1M6", "D_E2M7", "D_E2M9",
-		"D_E1M9", "D_E1M9", "D_E1M8", "D_E1M8" };
+		"D_E2M9", "D_E3M2", "D_E3M3", "D_E1M8", "D_E1M7", "D_E1M6", "D_E2M7", "D_E2M9",
+		"D_E1M9", "D_E1M9", "D_E1M8", "D_E3M8" };
 	int l = -1;
 	if (mapnum > 0 && mapnum < (int)(sizeof(songs) / sizeof(songs[0])))
 		l = W_CheckNumForName(songs[mapnum]);

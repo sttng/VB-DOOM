@@ -25,7 +25,6 @@ The porting was done with heavy support from Claude.ai
    | Sprites, palette, grey levels | `data/sprites`, `data/palette.png`, `data/greys.json` |
    | Status bar, faces, menu font and graphics | `data/graphics` |
    | Sound effects | `data/sounds` |
-   | Title picture | `data/graphics/m_title.png` (`--title` for others) |
    | Music | `data/music` (`--music`) |
 
    The files in `data/` are converted already; `data/README.md` describes
@@ -108,8 +107,7 @@ Join Game. Start cancels the wait.
   `pngfile.py`), the converters that made `data/` (`mksprites.py` from
   both ROMs, `mkres.py` with `imaadpcm.py` from Resurrection's) and the
   music converter (`it2vb.py`).
-- `data/` the sprites (`sprites`), interface pictures and title
-  (`graphics`), sound effects (`sounds`), their order (`content.json`),
+- `data/` the sprites (`sprites`), interface pictures (`graphics`), sound effects (`sounds`), their order (`content.json`),
   palette, grey levels and music (`music`); see `data/README.md`.
 - `host/` the PC test harness.
 
@@ -176,6 +174,10 @@ Join Game. Start cancels the wait.
   back pair, with the VIP's drawing off. Reading VIP memory is slow, so the
   old screen is first copied to WRAM where the idle view buffers have room;
   a step takes up to 17 ms of the 20 ms display frame.
+- **Title screen**: the menu's DOOM logo at twice its size, and in front
+  of it in 3D the 32X version's fire (PSX Doom's, `engine/m_fire.c`), in
+  2x2-pixel cells, until it goes out after 7.8 s (DMAPINFO's
+  `stopFireTime`).
 - **Diagnostics**: a CPU exception, or 15 s without a new frame, shows the
   PC and a call trace on screen.
 

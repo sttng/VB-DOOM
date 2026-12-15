@@ -24,9 +24,9 @@ sprites (data/sprites in 16 grey levels, S_START/S_END + SPRPOOL +
 POFFSETS: the 32X's and Resurrection's player frames, made by
 mksprites.py, and SNES Doom's two bosses), the palette (data/palette.png)
 and grey levels (data/greys.json), the status bar, menu graphics and sound
-effects (data/graphics, data/sounds, made by mkres.py), the title
-(data/graphics/m_title.png, LZSS-packed; content.json's "right" would add
-a right-eye picture for 3D) and music (data/music, through it2vb.py).
+effects (data/graphics, data/sounds, made by mkres.py) and music
+(data/music, through it2vb.py). The title screen shows M_DOOM over the
+fire (engine/m_fire.c), as DMAPINFO's titlePage.
 
 usage: mk32xvbwad.py resurrection.32x out.wad
 """
@@ -460,19 +460,22 @@ def vb_sides(d, texnames):
 
 MISSING = collections.Counter()     # for the build's report
 
-def fill_missing(lines, sides, sectors, texnames):
+def fill_missing(lines, sides, sectors, texnames, switches):
     """Upper and lower textures that are "-" or unknown get a neighbour's:
     the other side's texture for that part, else this side's other
     textures, else the other side's others. The engine draws nothing for
     texture 0, and the maps have a few such parts that show (and parts that
     show once a door or lift moves); the 32X drew its first texture there.
     Upper and lower textures are drawn only where the heights differ, so
-    the hidden ones change nothing. Counted for the report: unknown names,
-    and "-" parts that show when the level starts."""
+    the hidden ones change nothing. Never a switch's texture (switches:
+    names): a used switch changes the first of its upper, middle and lower
+    textures that is one, which would then be the copy. Counted for the
+    report: unknown names, and "-" parts that show when the level starts."""
     known = {t.rstrip(b'\0') for t in texnames[1:]}
     sd = [bytearray(sides[p:p+30]) for p in range(0, len(sides), 30)]
     name = lambda s, part: bytes(s[4 + 8*part:12 + 8*part]).split(b'\0')[0].upper()
     good = lambda t: t[:1] != b'-' and t in known
+    source = lambda t: good(t) and t not in switches
     sec = [struct.unpack('<hh8s8s', sectors[p:p+20]) for p in range(0, len(sectors), 26)]
     sky = lambda k: sec[k][3].split(b'\0')[0].upper().startswith(b'F_SKY')
     for p in range(0, len(lines), 14):
@@ -487,7 +490,7 @@ def fill_missing(lines, sides, sectors, texnames):
                     continue
                 order = [(sd[b], part)] + [(sd[a], q) for q in (0, 1, 2) if q != part] + \
                         [(sd[b], q) for q in (0, 1, 2) if q != part]
-                new = next((name(s, q) for s, q in order if good(name(s, q))), None)
+                new = next((name(s, q) for s, q in order if source(name(s, q))), None)
                 if new is None:
                     continue
                 if t[:1] != b'-':
@@ -498,12 +501,12 @@ def fill_missing(lines, sides, sectors, texnames):
                 sd[a][4 + 8*part:12 + 8*part] = new.ljust(8, b'\0')
     return b''.join(bytes(x) for x in sd)
 
-def vb_lines_sides(lines, sides, texnames, sectors):
+def vb_lines_sides(lines, sides, texnames, sectors, switches):
     """LINEDEFS (14 bytes) -> 12: v1, v2, sidenum[2], then flags (the engine
     keeps the low byte), special and tag as bytes. Sidedefs that are the same
     after vb_sides are shared, except those of special lines (switches and
     scrollers change theirs while playing); unused ones are dropped."""
-    sd = vb_sides(fill_missing(lines, sides, sectors, texnames), texnames)
+    sd = vb_sides(fill_missing(lines, sides, sectors, texnames, switches), texnames)
     rec = [sd[p:p+10] for p in range(0, len(sd), 10)]
     lo = bytearray()
     new_sides, shared, remap = [], {}, {}
@@ -685,32 +688,6 @@ def res_sound(path):
     rate, smp = read_wav(path)
     return vw.vb_sfx(vw.vb_sfx_levels(smp, rate))
 
-def title_lump(path, path_r=None):
-    """the title picture: the screen's 384 x 224 pixels in its four shades,
-    with path_r a second picture for the right eye (3D). A wider or taller
-    picture loses its sides or top and bottom equally, a smaller one gets a
-    black border; a pixel's shade is its brightest channel, to the nearest
-    of black, 1/3, 2/3 and full"""
-    SW, SH = 384, 224
-    def shades(path):
-        w, h, px = read_png(path)
-        if (w, h) != (SW, SH):
-            print('title picture: %d x %d, %s to the screen\'s %d x %d' % (w, h,
-                  'cut' if w >= SW and h >= SH else 'fitted', SW, SH))
-        x0, y0 = (w - SW) // 2, (h - SH) // 2
-        return [[((max(px[y + y0][x + x0]) + 42) // 85 if 0 <= x + x0 < w and 0 <= y + y0 < h else 0)
-                 for x in range(SW)] for y in range(SH)]
-    return vw.vbpic(SW, SH, shades(path), shades(path_r) if path_r else None)
-
-def packed_title(pic):
-    """the title lump as stored: its columns' bytes transposed (byte 0 of
-    every column, then byte 1, ...: neighbouring columns are alike, so it
-    packs better) and LZSS-packed. vb/vbdraw.c's I_LoadTitle undoes both"""
-    cb = 4 * struct.unpack('>H', pic[6:8])[0]      # bytes per column: nw words
-    body = pic[16:]
-    ncol = len(body) // cb
-    return vw.Packed(pic[:16] + bytes(body[x * cb + j] for j in range(cb) for x in range(ncol)))
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('res', help='Doom 32X Resurrection ROM (or its WAD): maps, textures, flats, skies')
@@ -719,8 +696,6 @@ def main():
                     help='list of the sprites, interface pictures and sound effects, paths relative to it; palette.png and greys.json beside it (default: data/content.json)')
     ap.add_argument('--music', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'music'),
                     help='folder with the D_*.it modules (default: data/music); "" for no music')
-    ap.add_argument('--title', nargs='+', metavar='PNG',
-                    help='another title picture, a PNG in four shades; two for the left and right eye (default: content.json\'s M_TITLE)')
     ap.add_argument('--zokumbsp', default='zokumbsp',
                     help='ZokumBSP executable for smaller maps (default: from PATH); "" for none')
     a = ap.parse_args()
@@ -745,10 +720,6 @@ def main():
         path = os.path.join(datadir, e['filename'])
         if insprites:
             sprites.append((e['name'],) + data_sprite(path) + (None,))
-        elif e.get('screen'):
-            # a full-screen picture (the title)
-            right = e.get('right') and os.path.join(datadir, e['right'])
-            res.append((e['name'], packed_title(title_lump(*(a.title if a.title and e['name'] == 'M_TITLE' else [path, right])))))
         elif e.get('plain'):
             # a picture without transparency at its own size (the alignment
             # screen's pieces), in the four shades
@@ -766,7 +737,7 @@ def main():
     out.add('VBCMAP16', b'')   # filled in once the images are read
     cmidx = len(out.lumps) - 1
     out.add('VBCMAP8', b'')
-    # the interface pictures and the title, in content.json's order (the
+    # the interface pictures, in content.json's order (the
     # engine counts some from the first of a group)
     resnames = [nm for nm, _ in res]
     ds0, ds1 = resnames.index('DS_START'), resnames.index('DS_END')
@@ -809,6 +780,8 @@ def main():
         lumps['BLOCKMAP'] = share_tails(lumps['BLOCKMAP'])
     flatnames = [nm.encode().upper() for nm, _ in flats]
     maps, used_tex, used_flat = [], set(), set()
+    sounds_used, sprnames, switches, anims = engine_names()
+    switch_tex = {nm.upper().encode() for pair in switches for nm in pair}
     for mn, lumps in pcmaps:
         maps.append(int(mn[3:]))
         # ROM-ready formats
@@ -817,14 +790,15 @@ def main():
             lumps['SEGS'] = vb_segs(lumps['SEGS'])
             lumps['NODES'] = vb_nodes(lumps['NODES'], verts)
         lumps['REJECT'] = vb_reject(lumps['REJECT'], len(lumps['SECTORS']) // 26)
-        lumps['LINEDEFS'], lumps['SIDEDEFS'] = vb_lines_sides(lumps['LINEDEFS'], lumps['SIDEDEFS'], texnames, lumps['SECTORS'])
+        lumps['LINEDEFS'], lumps['SIDEDEFS'] = vb_lines_sides(lumps['LINEDEFS'], lumps['SIDEDEFS'], texnames,
+                                                              lumps['SECTORS'], switch_tex)
         lumps['SECTORS'] = vb_sectors(lumps['SECTORS'], flatnames)
         for q in range(0, len(lumps['SIDEDEFS']), 10):
             used_tex.update(lumps['SIDEDEFS'][q+6:q+9])
         for q in range(0, len(lumps['SECTORS']), 10):
             used_flat.update(lumps['SECTORS'][q+6:q+8])
     sky_of = lambda num: 'SKY1' if num <= 8 or num == 24 else 'SKY2' if num <= 15 or num == 23 else 'SKY3'
-    sounds_used, sprnames, switches, anims = engine_names()
+
     sprites = [x for x in sprites if x[0][:4] in sprnames]
     used_tn, used_fn = used_images(texnames, flatnames, used_tex, used_flat, switches, anims)
     used_tn |= {sky_of(num) for num in maps}
@@ -906,7 +880,10 @@ def main():
     nspr = len(sprites)
 
 
-    mapinfo = ['gameinfo\n{\n    borderFlat = "FLOOR7_2"\n    titleTime = 1000\n    titlePage = "M_TITLE"\n'
+    # the title screen: 760 of its frames (25 a second: 30 s), the fire
+    # for 470 60 Hz tics (7.8 s, as Resurrection's)
+    mapinfo = ['gameinfo\n{\n    borderFlat = "FLOOR7_2"\n    titleTime = 760\n    titlePage = "M_DOOM"\n'
+               '    stopFireTime = 470\n'
                '    endText = "%s"\n    endShowCast = 1\n}\n' % ENDTEXT]
     for mn, lumps in pcmaps:
         out.add(mn)
@@ -945,7 +922,7 @@ def main():
     if a.music and os.path.isdir(a.music):
         import it2vb
         names = ['D_E1M%d' % i for i in range(1, 10)] + ['D_E2M%d' % i for i in (1, 2, 3, 4, 6, 7, 9)] + \
-                ['D_INTER', 'D_INTRO', 'D_VICTOR']
+                ['D_E3M2', 'D_E3M3', 'D_E3M8', 'D_INTER', 'D_INTRO', 'D_VICTOR']
         songs = []
         for nm in names:
             path = os.path.join(a.music, nm + '.it')

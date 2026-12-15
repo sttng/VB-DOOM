@@ -57,7 +57,8 @@ static int view_x0, view_y0;
 static int vb_colw = 2;   /* screen columns per rendered column (4 in low detail) */
 /* the 3D view: screen column c of the view at vb_img + c * IMG_STRIDE */
 #define IMG_STRIDE 48
-static uint32_t vb_img_[VB_SCREEN_W * IMG_STRIDE / 4];
+uint32_t vb_img_[VB_SCREEN_W * IMG_STRIDE / 4];
+_Static_assert(sizeof(vb_img_) == VB_IMG_SIZE, "VB_IMG_SIZE");
 #define vb_img ((uint8_t *)vb_img_)
 /* the disparity of rendered rows 2 mod 8 (all the warp reads), per pair of
    screen columns: vb_disp[pair * 12 + row / 8]. In WRAM: the warp reads all
@@ -857,9 +858,6 @@ static void vb_draw_vbobj(jagobj_t *jo, int x, int y, int src_x, int src_y, int 
 	}
 }
 
-/* a picture without a mask (depth 4, the title): per column, uint32 of 16
-   rows; drawn from the top of the screen, whole columns at a time. With
-   flags 16 the right eye's picture follows the left eye's (3D) */
 /* a picture without a mask (depth 4) at x (320-wide coordinates) and y (a
    multiple of 16), into the left (eyes & 1) and right (eyes & 2) eye: the
    start-up screens */
@@ -884,17 +882,17 @@ ATTR_LATE_CODE void I_DrawPicEyes(jagobj_t *jo, int x, int y, int eyes)
 	}
 }
 
+/* the same through DrawJagobj: from the top of the screen, both eyes */
 static ATTR_LATE_CODE void vb_draw_vbpic(jagobj_t *jo, int x)
 {
 	const int width = BIGSHORT(jo->width), nw = BIGSHORT(jo->index);
 	const int n = nw < VB_SCREEN_H / 16 ? nw : VB_SCREEN_H / 16;
 	const uint32_t *src = (const uint32_t *)jo->data;
-	const uint32_t *srcr = (BIGSHORT(jo->flags) & 16) ? src + width * nw : src;
 	int i, k;
 
 	vb_wait_back();
 	x += VB_UI_XOFS;
-	for (i = 0; i < width; i++, x++, src += nw, srcr += nw) {
+	for (i = 0; i < width; i++, x++, src += nw) {
 		uint32_t *dl, *dr;
 		if (x < 0 || x >= VB_SCREEN_W)
 			continue;
@@ -902,11 +900,11 @@ static ATTR_LATE_CODE void vb_draw_vbpic(jagobj_t *jo, int x)
 		dr = (uint32_t *)(vb_back_r + x * 64);
 		for (k = 0; k + 1 < n; k += 2) {
 			dl[k] = src[k]; dl[k + 1] = src[k + 1];
-			dr[k] = srcr[k]; dr[k + 1] = srcr[k + 1];
+			dr[k] = src[k]; dr[k + 1] = src[k + 1];
 		}
 		if (k < n) {
 			dl[k] = src[k];
-			dr[k] = srcr[k];
+			dr[k] = src[k];
 		}
 	}
 }
@@ -965,25 +963,6 @@ void DrawJagobjLump(int lumpnum, int x, int y, int *ow, int *oh)
 	if (ow) *ow = BIGSHORT(jo->width);
 	if (oh) *oh = BIGSHORT(jo->height);
 	DrawJagobj(jo, x, y);
-}
-
-/* the title from its lump, LZSS-packed with the bytes of its columns
-   transposed (tools/mk32xvbwad.py's packed_title): unpacked into the back
-   buffer (W_GetLumpData), then put back in column order in the zone, where
-   the title screen draws it from */
-ATTR_LATE_CODE jagobj_t *I_LoadTitle(int lump)
-{
-	int len = W_LumpLength(lump);
-	const uint8_t *src = W_GetLumpData(lump);
-	uint8_t *dst = Z_Malloc(len, PU_STATIC);
-	int cb = 4 * (src[6] << 8 | src[7]);       /* bytes per column */
-	int ncol = (len - 16) / cb, x, j;
-
-	D_memcpy(dst, src, 16);
-	for (j = 0; j < cb; j++)
-		for (x = 0; x < ncol; x++)
-			dst[16 + x * cb + j] = src[16 + j * ncol + x];
-	return (jagobj_t *)dst;
 }
 
 /* a sprite at twice its size, as the 32X shows it (the finale's cast):

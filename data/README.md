@@ -3,7 +3,7 @@
 | Folder / file | Contents |
 |---|---|
 | `sprites/` | Sprites, PNG |
-| `graphics/` | Interface pictures, the title (`m_title.png`) and the alignment screen's pieces (`vbalign.png`, `vbmark.png`), PNG |
+| `graphics/` | Interface pictures (the title screen shows `m_doom.png`) and the alignment screen's pieces (`vbalign.png`, `vbmark.png`), PNG |
 | `sounds/` | Sound effects, WAVE |
 | `content.json` | The lumps `tools/mk32xvbwad.py` takes from `sprites/`, `graphics/` and `sounds/`, in WAD order |
 | `palette.png` | The palette (flashes, automap) |
@@ -32,11 +32,6 @@ overwrite it with the converted original.
   colour; the brightest channel counts, other values go to the nearest).
   Transparent pixels (alpha below half) are not drawn. Converted files
   come already dithered, with a red palette.
-- **Title**: the same shades, 384 x 224, the same picture for both eyes
-  (an entry's `right` would name a right eye's picture, for 3D). A larger
-  picture is cropped equally on both sides, a smaller one gets a black
-  border. The WAD stores it LZSS-packed; the title screen unpacks it into
-  the zone.
 - **Alignment screen**: the same shades, no transparency, at their own
   size. The engine draws them at VUEngine's positions: `vbalign.png`
   (144 x 96) 64 rows down and centred, `vbmark.png` (16 x 16) in two
@@ -69,8 +64,6 @@ One entry per lump, in WAD order:
 
 - `filename`: the file, relative to `content.json`
 - `name`: the lump name in the game's WAD
-- `screen`: a full-screen picture (the title)
-- `right`: the right eye's picture (the title only)
 - `plain`: a picture without transparency at its own size (the alignment screen's pieces)
 - `source`: the lump in the Resurrection ROM, where its name differs (used only by `mkres.py`)
 - `same`: a sprite frame shown with another frame's picture (no file; its lumps point at that one's)
@@ -97,5 +90,5 @@ The font's last three lumps are named `CHAR_123`-`CHAR_125` but hold `.`,
 
 Sprites go between `S_START` and `S_END`, in any order (the engine finds
 them by name), a `same` entry after the one it names. All other lumps (`STBAR`, `I_*`, `M_DOOM`, `M_SKULL1/2`,
-`O_*`, `M_TITLE`, `VBALIGN`, `VBMARK`) can go anywhere. Sounds go anywhere
+`O_*`, `VBALIGN`, `VBMARK`) can go anywhere. Sounds go anywhere
 between `DS_START` and `DS_END`.

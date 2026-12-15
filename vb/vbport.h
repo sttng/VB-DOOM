@@ -44,6 +44,11 @@ extern uint8_t *vb_back_l, *vb_back_r;
 #define VB_SCREEN_H   224
 #define VB_UI_XOFS    32      /* 320-wide 32X screen coordinates -> centered on 384 */
 
+/* the 3D view's image in WRAM (vbdraw.c); idle on the title screen, which
+   keeps its fire there (engine/m_fire.c) */
+extern uint32_t vb_img_[];
+#define VB_IMG_SIZE   (VB_SCREEN_W * 48)
+
 extern uint8_t *vb_wadbase;
 extern volatile unsigned mars_vblank_count;
 

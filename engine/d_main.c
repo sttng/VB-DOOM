@@ -721,9 +721,8 @@ ATTR_LATE_CODE void START_Title(void)
 
 		W_LoadPWAD(PWAD_NONE);
 
-		/* stored packed: unpacked into the zone until STOP_Title */
 		if (titlelump >= 0)
-			titlepic = I_LoadTitle(titlelump);
+			titlepic = W_POINTLUMPNUM(titlelump);
 	}
 
 	S_StartSongByName(gameinfo.titleMus, 0, gameinfo.titleCdTrack);
@@ -739,10 +738,7 @@ ATTR_LATE_CODE void STOP_Title (void)
 	   next screen then starts on a cleared buffer, where it would have
 	   the picture's rows below its own first frame */
 	if (titlepic)
-	{
 		UpdateBuffer();
-		Z_Free(titlepic);
-	}
 	titlepic = NULL;
 	for (i = 0; i < 2; i++)
 	{
@@ -751,10 +747,10 @@ ATTR_LATE_CODE void STOP_Title (void)
 		credits[i] = NULL;
 	}
 
+	I_StopMenuFire();
+
 	if (!gameinfo.titleTime)
 		return;
-
-	I_StopMenuFire();
 
 	S_StopSong();
 }
@@ -839,10 +835,8 @@ ATTR_LATE_CODE void DRAW_Title (void)
 
 	if (gameinfo.titleTime && tic < gameinfo.titleTime)
 	{
-		/* no fire animation here: the title picture (every flip clears
-		   the buffer, so each frame draws it) and a blinking prompt */
-		if (titlepic)
-			DrawJagobj(titlepic, (320 - BIGSHORT(titlepic->width)) / 2, 0);
+		/* the title picture and the fire (m_fire.c), a blinking prompt */
+		I_DrawMenuFire();
 		if ((tic / 24) & 1)
 			I_Print8Outline((320 - 11 * 8) / 2, TITLE_PROMPT_Y, "PRESS START");
 		return;
