@@ -397,10 +397,6 @@ DECLARE_DRAWCODERANGE(I_DrawSpanA);
 DECLARE_DRAWCODERANGE(I_Draw4bColumnA);
 DECLARE_DRAWCODERANGE(I_Draw4bColumnNPo2A);
 
-#define FUZZTABLE		64
-#define FUZZMASK		(FUZZTABLE-1)
-extern short fuzzoffset[FUZZTABLE];
-
 /* to get a global angle from cartesian coordinates, the coordinates are */
 /* flipped until they are in the first octant of the coordinate system, then */
 /* the y (<=x) is scaled and divided by x to get a tangent (slope) value */

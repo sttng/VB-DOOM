@@ -15,7 +15,8 @@ data/, converted to the layout the d32xr engine expects:
     textures filled from a neighbour, sectors with flat numbers, linedefs
     with byte-sized fields and no door special where there is no door; the
     lumps the engine copies into RAM when a level starts (things, linedefs,
-    sidedefs, subsectors, sectors, reject, blockmap) LZSS-packed
+    sidedefs, subsectors, sectors, reject, blockmap) LZSS-packed, as are
+    the texture definitions (TEXTURE1) and the map list (DMAPINFO)
   * the 17 maps of the 32X version and Resurrection's Tower of Babel,
     Episode 3 and Dis, numbered as Resurrection does: MAP01-24 in play
     order (Tower of Babel 16, Dis 24), then the secret levels Military
@@ -914,7 +915,9 @@ def main():
         # R_SkipJagObjHeader must not take the texels for a header
         hw, hh, hd = struct.unpack('>hhh', tpool[off:off+6])
         assert not (hd in (2, 3) and ((hw, hh) == (w, h) or (hh == 128 and hw in (256, 512, 1024)))), nm
-    out.add('TEXTURE1', bytes(tex1))
+    # read once, at start-up (R_InitTextures, unpacked into the back buffer
+    # by W_GetLumpData): stored LZSS-packed
+    out.add('TEXTURE1', vw.Packed(bytes(tex1)))
     out.add('TEXPOOL', tpool)
     out.add('T_START')
     for nm in dims_names:

@@ -43,8 +43,8 @@ L_DCL_DEF = 64;
 L_WR_DEF = 560;
 L_WRL_DEF = 560;
 L_TXT_DEF = 1000;
-L_TXT2_DEF = 968;
-L_TXT3_DEF = 840;
+L_TXT2_DEF = 1020;
+L_TXT3_DEF = 980;
 L_MELT_DEF = 372;
 
 MEMORY
@@ -112,7 +112,6 @@ SECTIONS
 		__pad_sl = (1024 + (DEFINED(L_SL) ? L_SL : L_SL_DEF) - (ABSOLUTE(.) & 1023)) & 1023; . += __pad_sl;
 		*(.wramtext.I_DrawSpanLow)
 		*(.wramtext.vb_span_pair)
-		*(.data.fuzzoffset)
 		__pad_sw = (1024 + (DEFINED(L_SW) ? L_SW : L_SW_DEF) - (ABSOLUTE(.) & 1023)) & 1023; . += __pad_sw;
 		*(.wramtext.vb_stereo_warp)
 		*(.wramtext.warp_cover_back)

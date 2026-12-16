@@ -1278,7 +1278,6 @@ void I_LoadFonts(void);
 #define DOOMTLS_SETBANKPAGEPTR 	4
 #define DOOMTLS_COLUMNCACHE		8
 #define DOOMTLS_COLORMAP		12
-#define DOOMTLS_FUZZPOS			16
 #define DOOMTLS_FRAMEBUFFER		20
 // !!! if this is changed, it must be changed in mars_tls_t too!
 

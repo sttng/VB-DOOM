@@ -90,6 +90,7 @@ void R_InitTextures (void)
 
 /* */
 /* load the map texture definitions from textures.lmp */
+/* (LZSS-packed: W_GetLumpData unpacks it into the back buffer) */
 /* */
 	maptex = W_GetLumpData(W_GetNumForName("TEXTURE1"));
 	numtextures = LITTLELONG(*maptex);
@@ -538,7 +539,6 @@ void R_InitMathTables(void)
 	int i;
 	fixed_t focalLength;
 	fixed_t stretchWidth;
-	int fuzzunit;
 	VINT *tempviewangletox;
 
 	I_FreeWorkBuffer();
@@ -605,12 +605,6 @@ void R_InitMathTables(void)
 		fixed_t cosang = finecosine(xtoviewangle[i] >> (ANGLETOFINESHIFT-FRACBITS));
 		cosang = D_abs(cosang);
 		distscale[i] = FixedDiv(FRACUNIT, cosang)>>1;
-	}
-
-	fuzzunit = 320;
-	for (i = 0; i < FUZZTABLE; i++)
-	{
-		fuzzoffset[i] = fuzzoffset[i] < 0 ? -fuzzunit : fuzzunit;
 	}
 
 	// enable caching for LUTs

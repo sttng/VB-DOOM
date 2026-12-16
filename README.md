@@ -133,7 +133,8 @@ Join Game. Start cancels the wait.
   (texture and flat numbers, shared sidedefs, byte-sized fields). What a
   level copies into the zone when it starts (things, linedefs, sidedefs,
   subsectors, sectors, blockmap, reject) is stored LZSS-packed and unpacked
-  by the engine's `liblzss`, as are pictures that are not drawn while
+  by the engine's `liblzss`, as are the texture definitions and the map
+  list (read once, at start-up) and pictures that are not drawn while
   playing: the status bar (unpacked once, into VIP characters), its keys,
   the start-up screen and the logo (into the zone while shown) and
   Nightmare's picture and the menu cursor (into the zone while drawn).

@@ -473,29 +473,26 @@ void I_Draw4bColumnNPo2Low(int dc_x, int dc_yl, int dc_yh, int light, fixed_t fr
 	p_dcnl(dc_x, dc_yl, dc_yh, light, frac, fracstep, dc_source, dc_texheight);
 }
 
-/* spectre fuzz: darken what is already on screen, offset by a row up/down */
-static VINT fuzzpos;
+/* spectre: a checkerboard of rendered pixels (2x2 screen pixels), every
+   other one black. A byte of vb_img holds 2 rows (low nibble the even one),
+   so a column keeps one nibble of each byte. The colour only: the disparity
+   behind it stays */
 void I_DrawFuzzColumn(int dc_x, int dc_yl, int dc_yh, int light, fixed_t frac,
 	fixed_t fracstep, inpixel_t *dc_source, int dc_texheight)
 {
-	uint8_t *l, *r;
-	int y;
-	if (dc_yl < 1) dc_yl = 1;
-	if (dc_yh > viewportHeight - 2) dc_yh = viewportHeight - 2;
+	const unsigned keep = (dc_x & 1) ? 0x0f : 0xf0;
+	const unsigned m0 = keep | ((dc_yl & 1) ? 0x0f : 0);	/* the first byte: the row above stays */
+	const unsigned m1 = keep | ((dc_yh & 1) ? 0 : 0xf0);	/* the last byte: the row below stays */
+	const int b0 = dc_yl >> 1, b1 = dc_yh >> 1;
+	uint8_t *c;
+	int k, b;
 	if (dc_yl > dc_yh) return;
-	l = vb_img + dc_x * vb_colw * IMG_STRIDE;
-	(void)r;
-	for (y = dc_yl; y <= dc_yh; y++) {
-		int sy = y + (fuzzoffset[fuzzpos] > 0 ? 1 : -1);
-		int sh = (y & 1) * 4, ssh = (sy & 1) * 4;
-		int k;
-		if (++fuzzpos == FUZZTABLE) fuzzpos = 0;
-		for (k = 0; k < vb_colw; k++) {
-			uint8_t *c = l + k * IMG_STRIDE;
-			unsigned v = vb_dark[(c[sy >> 1] >> ssh) & 15] & 15;
-			unsigned nb = (c[y >> 1] & ~(15 << sh)) | (v << sh);
-			c[y >> 1] = nb;   /* colour only: keep the disparity behind it */
-		}
+	c = vb_img + dc_x * vb_colw * IMG_STRIDE;
+	for (k = 0; k < vb_colw; k++, c += IMG_STRIDE) {
+		if (b0 == b1) { c[b0] &= m0 | m1; continue; }
+		c[b0] &= m0;
+		for (b = b0 + 1; b < b1; b++) c[b] &= keep;
+		c[b1] &= m1;
 	}
 }
 
@@ -2068,8 +2065,7 @@ __asm__(
 static void wpn_fuzz(int dc_x, int dc_yl, int dc_yh, int light, fixed_t frac,
 	fixed_t fracstep, inpixel_t *dc_source, int dc_texheight)
 {
-	/* the fuzz keeps a row away from the view's edges */
-	wpn_note(dc_x, dc_yl < 1 ? 1 : dc_yl, dc_yh > viewportHeight - 2 ? viewportHeight - 2 : dc_yh);
+	wpn_note(dc_x, dc_yl, dc_yh);
 	wpn_fuzz0(dc_x, dc_yl, dc_yh, light, frac, fracstep, dc_source, dc_texheight);
 }
 
