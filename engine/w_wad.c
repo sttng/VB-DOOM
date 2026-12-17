@@ -1,7 +1,7 @@
 /* W_wad.c */
 
 #include "doomdef.h"
-#include "lzss.h"
+#include "zx0.h"
 #include <stdio.h>
 
 /* include "r_local.h" */
@@ -36,11 +36,19 @@ void strupr (char *s)
 }
 
 
+/* unpacks a ZX0-packed lump (zx0.h) */
 void decode(unsigned char* input, unsigned char* output)
 {
-	lzss_state_t lzss;
-	lzss_setup(&lzss, input, output, LZSS_BUF_SIZE);
-	lzss_read_all(&lzss);
+	zx0_t z = ZX0_INIT(input);
+	unsigned n;
+	while ((n = zx0_next(&z)) != 0) {
+		const unsigned char *src = output - z.offset;
+		if (z.state == ZX0_LITERALS) {
+			src = z.in;
+			z.in += n;
+		}
+		do *output++ = *src++; while (--n);
+	}
 }
 
 /*

@@ -19,8 +19,6 @@
 
 #define CINEMATIC_INTRO "VIDEO/IDLOGO.ROQ"
 
-#define LZSS_BUF_SIZE	0x1000
-
 /* if rangecheck is undefined, most parameter validation debugging code */
 /* will not be compiled */
 #define	RANGECHECK
@@ -623,7 +621,8 @@ static inline int Mul64LessEq(int32_t a, int32_t b, int32_t c, int32_t d)
 fixed_t	FixedDiv (fixed_t a, fixed_t b);
 fixed_t IDiv (fixed_t a, fixed_t b);
 #else
-#define FixedMul(a,b) (((int64_t)(a) * (b))>>16)
+/* 32 bits, as the V810's */
+#define FixedMul(a,b) ((fixed_t)(((int64_t)(a) * (b))>>16))
 #define MulHigh(a,b) ((int32_t)(((int64_t)(a) * (b))>>32))
 #define Mul64LessEq(a,b,c,d) ((int64_t)(a) * (b) <= (int64_t)(c) * (d))
 fixed_t	FixedDiv (fixed_t a, fixed_t b);
@@ -803,6 +802,7 @@ void I_NetSetup (void);
 unsigned I_NetTransfer (unsigned buttons);
 void I_NetStop(void);
 void I_NetReady(void);
+void I_Rumble(int player, int damage);
 
 boolean	I_RefreshCompleted (void);
 boolean	I_RefreshLatched (void);
@@ -1144,6 +1144,7 @@ enum
 
 extern	VINT	alwaysrun;
 extern	VINT 	handedness;
+extern	VINT	rumble;		/* a Rumble Pack on the link port: 0 off, 1 on */
 
 extern	VINT	sfxvolume, musicvolume;		/* range from 0 to 255 */
 extern	VINT 	sfxdriver;

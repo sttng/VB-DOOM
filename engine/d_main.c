@@ -9,6 +9,7 @@ void P_Telefrag (mobj_t *thing, fixed_t x, fixed_t y);
 
 VINT		alwaysrun = 0;
 VINT 		handedness = 0;
+VINT		rumble = 0;
 
 int			gamevbls;		/* may not really be vbls in multiplayer */
 VINT	vblsinframe;		/* range from ticrate to ticrate*2 */
@@ -597,15 +598,18 @@ static ATTR_LATE_CODE void startup_fade(void)
 static ATTR_LATE_CODE int TIC_Warning(void) { return TIC_Startup(WARN_WAIT, false); }
 static ATTR_LATE_CODE int TIC_Align(void) { return TIC_Startup(ALIGN_WAIT, true); }
 
+void print(int x, int y, const char *string);
+int print_width(const char *string);
+
 static ATTR_LATE_CODE void DRAW_Warning(void)
 {
 	/* every flip clears the buffer, so each frame draws it */
 	static const char *const lines[] = {
-		"IMPORTANT", "", "READ INSTRUCTION AND", "PRECAUTION BOOKLETS", "BEFORE OPERATING"
+		"Important", "", "read instruction and", "precaution booklets", "before operating"
 	};
 	int i;
-	for (i = 0; i < 5; i++)
-		I_PrintMsg((320 - I_PrintMsgLen(lines[i])) / 2, 8 * (11 + i), lines[i]);
+	for (i = 0; i < 5; i++)		/* the menu font's small capitals (in_main.c), centred */
+		print((320 - print_width(lines[i])) / 2, 70 + 16 * i, lines[i]);
 	startup_fade();
 }
 

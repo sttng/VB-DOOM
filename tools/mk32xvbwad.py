@@ -15,7 +15,7 @@ data/, converted to the layout the d32xr engine expects:
     textures filled from a neighbour, sectors with flat numbers, linedefs
     with byte-sized fields and no door special where there is no door; the
     lumps the engine copies into RAM when a level starts (things, linedefs,
-    sidedefs, subsectors, sectors, reject, blockmap) LZSS-packed, as are
+    sidedefs, subsectors, sectors, reject, blockmap) ZX0-packed, as are
     the texture definitions (TEXTURE1) and the map list (DMAPINFO)
   * the 17 maps of the 32X version and Resurrection's Tower of Babel,
     Episode 3 and Dis, numbered as Resurrection does: MAP01-24 in play
@@ -573,10 +573,10 @@ def vb_sectors(d, flatnames):
 MAPLUMPS = ['THINGS', 'LINEDEFS', 'SIDEDEFS', 'VERTEXES', 'SEGS',
             'SSECTORS', 'NODES', 'SECTORS', 'REJECT', 'BLOCKMAP']
 # copied into RAM (or read once) when a level starts, so they can be stored
-# LZSS-packed; the others are read from ROM while playing
+# ZX0-packed; the others are read from ROM while playing
 PACKED_MAPLUMPS = {'THINGS', 'LINEDEFS', 'SIDEDEFS', 'SSECTORS', 'SECTORS', 'REJECT', 'BLOCKMAP'}
 
-# pictures stored LZSS-packed where that is smaller: the status bar (copied
+# pictures stored ZX0-packed where that is smaller: the status bar (copied
 # once into VRAM characters) and its minus sign, percent sign and keys
 # (copied into the zone); the start-up screen and the logo (copied into
 # the zone while shown); Nightmare's
@@ -770,7 +770,12 @@ def main():
                     help='folder with the D_*.it modules (default: data/music); "" for no music')
     ap.add_argument('--zokumbsp', default='zokumbsp',
                     help='ZokumBSP executable for smaller maps (default: from PATH); "" for none')
+    ap.add_argument('--salvador', default='salvador',
+                    help='salvador executable, the ZX0 packer (default: from PATH)')
     a = ap.parse_args()
+    vw.SALVADOR = shutil.which(a.salvador)
+    if not vw.SALVADOR:
+        sys.exit('salvador (the ZX0 packer, github.com/emmanuel-marty/salvador) not found: put it in PATH or pass --salvador')
     r = JagWad(extract_iwad(a.res))
     # data/: the interface pictures (PNG), sound effects (WAVE), sprites
     # (PNG, in S_START..S_END), palette and grey levels
@@ -916,7 +921,7 @@ def main():
         hw, hh, hd = struct.unpack('>hhh', tpool[off:off+6])
         assert not (hd in (2, 3) and ((hw, hh) == (w, h) or (hh == 128 and hw in (256, 512, 1024)))), nm
     # read once, at start-up (R_InitTextures, unpacked into the back buffer
-    # by W_GetLumpData): stored LZSS-packed
+    # by W_GetLumpData): stored ZX0-packed
     out.add('TEXTURE1', vw.Packed(bytes(tex1)))
     out.add('TEXPOOL', tpool)
     out.add('T_START')
@@ -987,7 +992,7 @@ def main():
         if num in MAPSPECIAL: e += '    %s\n' % MAPSPECIAL[num]
         e += '}\n'
         mapinfo.append(e)
-    # read once, at start-up (G_LoadMaplist): stored LZSS-packed
+    # read once, at start-up (G_LoadMaplist): stored ZX0-packed
     out.add('DMAPINFO', vw.Packed(''.join(mapinfo).encode()))
 
     # sound effects: id's originals

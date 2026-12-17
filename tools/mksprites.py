@@ -21,11 +21,15 @@ and the fog where an item respawns (deathmatch) each have one frame, an
 the 32X's monsters have them: the front view only.
 
 The 32X shows a monster from the front wherever it looks. Resurrection has
-the other views; its side and back views (rotations 3, 7 and 5) of the
-monsters and the player are added, named as Doom names them (TROOA3A7: frame
-A seen from the side, mirrored for the other side; TROOA5). The diagonal
-views are left out. A frame's front view stays the 0 lump. The added views
-are converted with the grey levels as they are (they do not weigh in).
+the other views; they are added, named as Doom names them (TROOA3A7: frame
+A seen from the side, mirrored for the other side; TROOA5): the views from
+all eight directions (rotations 2-8) of the monsters in DIAGONALS, the side
+and back views (rotations 3, 7 and 5) of the others and the player (VIEWS;
+the diagonal views would not fit the 2 MB ROM). Where Resurrection has both
+views of a pair (2 and 8, 3 and 7, 4 and 6) as lumps of their own, the
+first is kept, mirrored for the other. A frame's front view stays the 0
+lump. The added views are converted with the grey levels as they are (they
+do not weigh in).
 
 The Cyberdemon, which the 32X lacks, is Resurrection's at 0.85 of its size
 (CYBER_SCALE, as SNES Doom's bosses are): frames A-G in the four views
@@ -74,11 +78,16 @@ def res_frames(r, sprite, frames):
     return out
 
 VIEWS = ('POSS', 'SPOS', 'TROO', 'SARG', 'HEAD', 'BOSS', 'SKUL', 'PLAY')
+DIAGONALS = ('POSS', 'SPOS', 'TROO', 'SARG', 'HEAD', 'SKUL')
 
-def res_views(r, sprite):
-    """Resurrection's side and back views of a sprite: [(name, header,
-    pixels)], the lumps of rotations 3, 7 and 5. A frame whose two sides
-    are different lumps keeps side 3, named as mirrored for 7 (SARGE3E7)"""
+# the mirrored pairs of views: 2 and 8, 3 and 7, 4 and 6
+MIRROR = {'2': '8', '8': '2', '3': '7', '7': '3', '4': '6', '6': '4'}
+
+def res_views(r, sprite, rots='357'):
+    """Resurrection's views of a sprite other than the front: [(name,
+    header, pixels)], the lumps of the rotations in rots (the side and back
+    views, or all of 2-8). A frame whose two views of a pair are different
+    lumps keeps the first, named as mirrored for the other (SARGE3E7)"""
     s0, s1 = r.num('S_START'), r.num('S_END')
     lumps = [(r.lumps[k][0], k) for k in range(s0 + 1, s1 - 1)
              if r.lumps[k][0][:4] == sprite and r.lumps[k + 1][0] == '.']
@@ -86,13 +95,13 @@ def res_views(r, sprite):
     out = []
     for nm, k in lumps:
         v = views(nm)
-        if not any(rot in '357' for _, rot in v):
+        if not any(rot in rots for _, rot in v):
             continue
-        assert all(rot in '357' for _, rot in v), nm
-        if len(v) == 1 and v[0][1] in '37':
+        assert all(rot in rots for _, rot in v), nm
+        if len(v) == 1 and v[0][1] in MIRROR:
             frame, rot = v[0]
-            other = '7' if rot == '3' else '3'
-            if rot == '7' and any((frame, '3') in views(n) for n, _ in lumps):
+            other = MIRROR[rot]
+            if rot > other and any((frame, other) in views(n) for n, _ in lumps):
                 continue
             assert not any((frame, other) in views(n) for n, _ in lumps if len(views(n)) > 1), nm
             nm = sprite + frame + rot + frame + other
@@ -211,10 +220,11 @@ def main():
     sprites[at:at] = [(nm,) + m.d32xr_sprite_greys(hdr, pix, gres) for nm, hdr, pix in players]
     f += len(players) if f >= at else 0
     sprites[f:f] = [(nm,) + m.d32xr_sprite_greys(hdr, pix, gres) for nm, hdr, pix in fog]
-    # the side and back views, each sprite's after its front views
+    # the other views, each sprite's after its front views
     nviews = 0
     for spr in VIEWS:
-        v = [(nm,) + m.d32xr_sprite_greys(hdr, pix, gres) for nm, hdr, pix in res_views(r, spr)]
+        rots = '2345678' if spr in DIAGONALS else '357'
+        v = [(nm,) + m.d32xr_sprite_greys(hdr, pix, gres) for nm, hdr, pix in res_views(r, spr, rots)]
         at = max(i for i, x in enumerate(sprites) if x[0][:4] == spr) + 1
         sprites[at:at] = v
         nviews += len(v)
@@ -222,7 +232,7 @@ def main():
     cyber = res_cyber(r, rpal, scale)
     sprites += cyber
     write_data(os.path.dirname(os.path.abspath(a.content)), a.content, pal32, scale, sprites)
-    print('%d sprites (%d frames, %d side and back views and %d Cyberdemon sprites from Resurrection); 16 grey levels: %.1f%% of texel x light pairs one dither step off'
+    print('%d sprites (%d frames, %d other views and %d Cyberdemon sprites from Resurrection); 16 grey levels: %.1f%% of texel x light pairs one dither step off'
           % (len(sprites), len(players) + len(fog), nviews, len(cyber), 100 * moved))
 
 if __name__ == '__main__':

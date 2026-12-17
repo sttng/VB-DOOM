@@ -20,14 +20,14 @@ Stream:
 Lump: 'VBMS' u16 loop u16 0, then the song as one stream; where it loops
       back to a later order position, two: the part before it, then from
       offset loop (from lump start) the part it repeats. Each starts from
-      a known state (all voices set) and is LZSS-packed on its own
-      (vbwad.lzss_pack, no end marker: 0xFF ends it) with matches reaching
-      back at most MUS_WINDOW bytes, so the player unpacks it as it plays
-      through a ring of that size.
+      a known state (all voices set) and is ZX0-packed on its own
+      (vbwad.zx0_pack; 0xFF in the stream ends it before ZX0's end) with
+      matches reaching back at most MUS_WINDOW bytes, so the player unpacks
+      it as it plays through a ring of that size.
 Waves: one lump 'MUSWAVES' of 4 x 32 levels (0..63), shared by all songs.
 """
 import struct, math, collections
-from vbwad import lzss_pack
+from vbwad import zx0_pack
 
 MUS_WINDOW = 1024    # vb/vbsound.c's MUS_RING
 
@@ -422,7 +422,7 @@ def encode(frames, loop_order):
     lp = loop_order if loop_order in by_order else orders[0]
     intro = [f for o in orders if o < lp for f in by_order[o]]
     body = [f for o in orders if o >= lp for f in by_order[o]]
-    packed = [lzss_pack(encode_stream(x), MUS_WINDOW, end=False) if x else b'' for x in (intro, body)]
+    packed = [zx0_pack(encode_stream(x), MUS_WINDOW) if x else b'' for x in (intro, body)]
     return b'VBMS' + struct.pack('<HH', 8 + len(packed[0]), 0) + packed[0] + packed[1]
 
 # ------------------------------------------------------------- waves (global)

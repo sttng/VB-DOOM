@@ -218,8 +218,9 @@ typedef struct
 
 typedef struct
 {
-	VINT		lump;	/* lump to use for view angles 0-7 */
-						/* if lump[1] == -1, use 0 for any position */
+	VINT		lump;	/* with SL_SINGLESIDED: the lump for every view; */
+						/* else the first of the frame's 16 in spritelumps */
+						/* (r_data.c's SPR_SECTORS) */
 } spriteframe_t;
 
 typedef struct

@@ -43,6 +43,7 @@ typedef enum
 
 	mi_alwaysrun,
 	mi_hand,
+	mi_rumble,
 
 	mi_quityes,
 	mi_quitno,
@@ -265,6 +266,10 @@ void O_Init (void)
 	menuitem[mi_hand].x = ITEMX;
 	menuitem[mi_hand].y = STARTY+ITEMSPACE;
 
+	menuitem[mi_rumble].name = "Rumble";
+	menuitem[mi_rumble].x = ITEMX;
+	menuitem[mi_rumble].y = STARTY+ITEMSPACE*2;
+
 	menuitem[mi_quityes].name = "Yes";
 	menuitem[mi_quityes].x = ITEMX;
 	menuitem[mi_quityes].y = STARTY;
@@ -297,7 +302,7 @@ void O_Init (void)
 
 	menuscreen[ms_controls].name = "Controls";
 	menuscreen[ms_controls].firstitem = mi_alwaysrun;
-	menuscreen[ms_controls].numitems = mi_hand - mi_alwaysrun + 1;
+	menuscreen[ms_controls].numitems = mi_rumble - mi_alwaysrun + 1;
 
 	menuscreen[ms_help].name = "Help";
 	menuscreen[ms_help].firstitem = 0;
@@ -582,6 +587,7 @@ goback:
 			{
 				int oldalwaysrun = alwaysrun;
 				int oldhandedness = handedness;
+				int oldrumble = rumble;
 
 				if (buttons & BT_RIGHT)
 				{
@@ -593,6 +599,10 @@ goback:
 					case mi_hand:
 						if (++handedness > 1)
 							handedness = 1;
+						break;
+					case mi_rumble:
+						/* not in link play: the pack takes the link port */
+						rumble = netgame == gt_single;
 						break;
 					}
 				}
@@ -607,11 +617,15 @@ goback:
 						if (--handedness < 0)
 							handedness = 0;
 						break;
+					case mi_rumble:
+						rumble = 0;
+						break;
 					}
 				}
 
 				if (oldalwaysrun != alwaysrun ||
-					oldhandedness != handedness)
+					oldhandedness != handedness ||
+					oldrumble != rumble)
 					sound = sfx_stnmov;
 			}
 
@@ -841,6 +855,7 @@ void O_Drawer (void)
 	{
 		print_value(&menuitem[mi_alwaysrun], alwaysrun ? "ON" : "OFF");
 		print_value(&menuitem[mi_hand], handedness ? "RIGHT" : "LEFT");
+		print_value(&menuitem[mi_rumble], rumble ? "ON" : "OFF");
 	}
 
 	if (screenpos == ms_audio)

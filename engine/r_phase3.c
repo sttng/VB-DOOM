@@ -98,8 +98,8 @@ static void R_PrepMobj(mobj_t *thing)
    {
       // select proper rotation depending on player's view point
       ang  = R_PointToAngle(vd->viewx, vd->viewy, thing->x, thing->y);
-      // four views, a quarter turn each: front, side, back, side
-      rot  = (ang - thing->angle + (unsigned int)ANG45*5) >> 30;
+      // the sixteenth of a turn it is seen from, from its front
+      rot  = (ang - thing->angle + (unsigned int)ANG180) >> 28;
       lump = sprlump[rot];
    }
    else

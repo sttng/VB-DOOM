@@ -210,11 +210,14 @@ static const char	endtextstring[] =
 void F_PrintString1(const char *string)
 {
 	int		index;
-	int		val;
+	int		val, dy;
 
 	index = 0;
 	while(string[index])
 	{
+		/* the small capitals from the line's top; ! and ?, a capital's
+		   height, 4 rows higher, ending on the same row (as print()) */
+		dy = 0;
 		switch(string[index])
 		{
 			case ' ':
@@ -226,12 +229,14 @@ void F_PrintString1(const char *string)
 				break;
 			case '!':
 				val = 27;
+				dy = -4;
 				break;
 			case '-':
 				val = 28;
 				break;
 			case '?':
 				val = 29;
+				dy = -4;
 				break;
 			case '*':
 				val = NUMENDOBJ;
@@ -244,12 +249,12 @@ void F_PrintString1(const char *string)
 		}
 		if (val < NUMENDOBJ)
 		{
-			DrawJagobj(fin->endobj[val],fin->text_x,fin->text_y);
+			DrawJagobj(fin->endobj[val],fin->text_x,fin->text_y + dy);
 			fin->text_x += BIGSHORT(fin->endobj[val]->width);
 			if (fin->text_x > 316 && string[index+1] != '*')
 			{
 				fin->text_x = STARTX;
-				fin->text_y += BIGSHORT(fin->endobj[val]->height) + 4;
+				fin->text_y += BIGSHORT(fin->endobj[0]->height) + 4;
 			}
 		}
 		index++;

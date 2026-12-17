@@ -90,7 +90,7 @@ void R_InitTextures (void)
 
 /* */
 /* load the map texture definitions from textures.lmp */
-/* (LZSS-packed: W_GetLumpData unpacks it into the back buffer) */
+/* (ZX0-packed: W_GetLumpData unpacks it into the back buffer) */
 /* */
 	maptex = W_GetLumpData(W_GetNumForName("TEXTURE1"));
 	numtextures = LITTLELONG(*maptex);
@@ -617,9 +617,11 @@ void R_InitMathTables(void)
 // variables used to look up
 //  and range check thing_t sprites patches
 
-// The game shows four views of a thing: front, sides and back (Doom's
-// rotations 1, 3, 7 and 5). Lumps of the diagonal views are not used.
-#define SPR_VIEWS	4
+// A thing is seen from up to eight directions, as in Doom (rotations 1-8:
+// the front, then round). A frame with views has a lump for each
+// sixteenth of a turn, the view nearest it: of eight views if the frame has
+// diagonal ones (2, 4, 6, 8), else of four (front, sides, back: 1, 3, 5, 7)
+#define SPR_SECTORS	16
 
 typedef struct
 {
@@ -751,27 +753,28 @@ ATTR_LATE_CODE void R_InitSpriteDefs(const char** namelist)
 		for (frame = 0; frame < maxframe; frame++)
 		{
 			short *lump = sprtemp[frame].lump;
-			int views = 0;
+			int views = 0, step;
 
-			// the views: the frame's own lump, or else its rot=0 lump
-			for (rotation = 0; rotation < SPR_VIEWS; rotation++)
-			{
-				int r = 1 + rotation * (8 / SPR_VIEWS);
-				if (lump[r] != -1)
-					views++;
-				else
-					lump[r] = lump[0];
-			}
+			for (rotation = 1; rotation <= 8; rotation++)
+				if (lump[rotation] != -1)
+					views |= 1 << rotation;
 			if (!views)
 				continue;	// the rot=0 lump only, or none
 
-			for (rotation = 0; rotation < SPR_VIEWS; rotation++)
-				if (lump[1 + rotation * (8 / SPR_VIEWS)] == -1)
+			// eight views (with a diagonal one) or four: the frame's own
+			// lump, or else its rot=0 lump
+			step = views & (1<<2 | 1<<4 | 1<<6 | 1<<8) ? 1 : 2;
+			for (rotation = 1; rotation <= 8; rotation += step)
+			{
+				if (lump[rotation] == -1)
+					lump[rotation] = lump[0];
+				if (lump[rotation] == -1)
 					I_Error("Sprite %s frame %c "
 						"is missing rotations",
 						spritename, frame + 'A');
-			lump[0] = -2;	// a frame with views
-			totallumps += SPR_VIEWS;
+			}
+			lump[0] = -1 - step;	// a frame with views: -2 eight, -3 four
+			totallumps += SPR_SECTORS;
 			spr_rotations = true;
 		}
 
@@ -790,16 +793,20 @@ ATTR_LATE_CODE void R_InitSpriteDefs(const char** namelist)
 
 	for (i = 0; i < totalframes; i++)
 	{
-		if (sprtemp[i].lump[0] != -2)
+		const short *view = sprtemp[i].lump;
+		if (view[0] >= -1)
 		{
-			spriteframes[i].lump = sprtemp[i].lump[0]|SL_SINGLESIDED;
+			spriteframes[i].lump = view[0]|SL_SINGLESIDED;
 		}
 		else
 		{
+			// sixteenths of a turn from the front: the view nearest each,
+			// an eighth or a quarter turn wide
 			spriteframes[i].lump = lumps - spritelumps;
-			for (l = 0; l < SPR_VIEWS; l++)
-				lumps[l] = sprtemp[i].lump[1 + l * (8 / SPR_VIEWS)];
-			lumps += SPR_VIEWS;
+			for (l = 0; l < SPR_SECTORS; l++)
+				lumps[l] = view[0] == -2 ? view[1 + ((l + 1) >> 1) % 8]
+					: view[1 + 2 * (((l + 2) >> 2) % 4)];
+			lumps += SPR_SECTORS;
 		}
 #if 0
 		int j;

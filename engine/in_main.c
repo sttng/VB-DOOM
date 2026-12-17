@@ -67,90 +67,71 @@ typedef struct
 VINT	uchar, snums;
 static intermission_t *interm;
 
-/* */
-/* Lame-o print routine */
-/* */
+/* print()'s characters: the lump for c, how far below the line's top it is
+   drawn and the gap after it, or -1 (a space, or a character the font
+   lacks). The capitals, ' ! ? and the big digits are drawn at the top, the
+   small capitals and . - 4 rows lower, ending on the same row */
+static int print_char(int c, int *dy, int *gap)
+{
+	*dy = 4;
+	*gap = 1;
+	if (c >= 'A' && c <= 'Z')
+	{
+		*dy = 0;
+		return uchar + c - 'A';
+	}
+	if (c >= 'a' && c <= 'z')
+		return uchar + 26 + c - 'a';
+	if (c >= '0' && c <= '9')
+	{
+		*dy = 0;
+		*gap = 2;
+		return snums + c - '0';
+	}
+	switch (c)
+	{
+	case '.': return uchar + 52;
+	case '-': return uchar + 54;
+	}
+	*dy = 0;
+	switch (c)
+	{
+	case '!': return uchar + 53;
+	case '?': return uchar + 55;
+	case '\'': return uchar + 56;
+	}
+	return -1;
+}
+
 void print (int x, int y, const char *string)
 {
-	int i,c;
-	int w;
+	int i, l, dy, gap, w;
 
-	for (i = 0; i < mystrlen(string); i++)
+	for (i = 0; string[i]; i++)
 	{
-		c = string[i];
-	
-		if (c >= 'A' && c <= 'Z')
-		{
-			DrawJagobjLump(uchar + c - 'A', x, y, &w, NULL);
-			x = (x + (w + 1)) & ~1;
-		}
-		else if (c >= 'a' && c <= 'z')
-		{
-			DrawJagobjLump(uchar + c - 'a' + 26, x, y + 4, &w, NULL);
-			x = (x + (w + 1)) & ~1;
-		}
-		else if (c >= '0' && c <= '9')
-		{
-			DrawJagobjLump(snums + c - 48, x, y, &w, NULL);
-			x = (x + (w + 2)) & ~1;
-		}
-		else if (c == '.')
-		{
-			DrawJagobjLump(uchar + 'z' - 'a' + 27, x, y + 4, &w, NULL);
-			x = (x + (w + 1)) & ~1;
-		}
-		else if (c == '!')
-		{
-			DrawJagobjLump(uchar + 'z' - 'a' + 28, x, y + 4, &w, NULL);
-			x = (x + (w + 1)) & ~1;
-		}
-		else if (c == '-')
-		{
-			DrawJagobjLump(uchar + 'z' - 'a' + 29, x, y + 4, &w, NULL);
-			x = (x + (w + 1)) & ~1;
-		}
-		else if (c == '\'')
-		{
-			DrawJagobjLump(uchar + 'z' - 'a' + 30, x, y, &w, NULL);
-			x = (x + (w + 1)) & ~1;
-		}
-		else
+		l = print_char(string[i], &dy, &gap);
+		if (l < 0)
 		{
 			x = (x + 7) & ~1;
 			continue;
 		}
+		DrawJagobjLump(l, x, y + dy, &w, NULL);
+		x = (x + w + gap) & ~1;
 	}
 }
 
 /* the width print() gives a string */
 int print_width(const char *string)
 {
-	int i, c, x = 0, l;
+	int i, l, dy, gap, x = 0;
 
-	for (i = 0; i < mystrlen(string); i++)
+	for (i = 0; string[i]; i++)
 	{
-		c = string[i];
-		if (c >= 'A' && c <= 'Z')
-			l = uchar + c - 'A';
-		else if (c >= 'a' && c <= 'z')
-			l = uchar + c - 'a' + 26;
-		else if (c >= '0' && c <= '9')
-		{
-			x = (x + BIGSHORT(((jagobj_t *)W_POINTLUMPNUM(snums + c - 48))->width) + 2) & ~1;
-			continue;
-		}
-		else if (c == '.')
-			l = uchar + 'z' - 'a' + 27;
-		else if (c == '!')
-			l = uchar + 'z' - 'a' + 28;
-		else if (c == '-')
-			l = uchar + 'z' - 'a' + 29;
-		else
-		{
+		l = print_char(string[i], &dy, &gap);
+		if (l < 0)
 			x = (x + 7) & ~1;
-			continue;
-		}
-		x = (x + BIGSHORT(((jagobj_t *)W_POINTLUMPNUM(l))->width) + 1) & ~1;
+		else
+			x = (x + BIGSHORT(((jagobj_t *)W_POINTLUMPNUM(l))->width) + gap) & ~1;
 	}
 	return x;
 }

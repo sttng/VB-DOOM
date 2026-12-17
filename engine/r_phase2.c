@@ -502,16 +502,18 @@ static void R_SegLoop(viswall_t* segl, unsigned short * restrict clipbounds)
         ceilingclipx = ((unsigned)ceilingclipx & 0xff00) >> 8;
 
         //
-        // calc high and low
+        // calc high and low: MulHigh() is (a * b) >> 32 of the whole
+        // product; FixedMul() >> FRACBITS overflowed for a line right next
+        // to the view, whose columns then stayed undrawn
         //
-        low = FixedMul(scale2, floornewheight)>>FRACBITS;
+        low = MulHigh(scale2, floornewheight);
         low = cy - low;
         if (low < 0)
             low = 0;
         else if (low > floorclipx)
             low = floorclipx;
 
-        high = FixedMul(scale2, ceilingnewheight)>>FRACBITS;
+        high = MulHigh(scale2, ceilingnewheight);
         high = cy - high;
         if (high > vh)
             high = vh;
@@ -527,7 +529,7 @@ static void R_SegLoop(viswall_t* segl, unsigned short * restrict clipbounds)
         //
         if (flooropen)
         {
-            top = FixedMul(scale2, floorheight)>>FRACBITS;
+            top = MulHigh(scale2, floorheight);
             top = cy - top;
             if (top < ceilingclipx)
                 top = ceilingclipx;
@@ -551,7 +553,7 @@ static void R_SegLoop(viswall_t* segl, unsigned short * restrict clipbounds)
         if (ceilopen)
         {
             top = ceilingclipx;
-            bottom = FixedMul(scale2, ceilingheight)>>FRACBITS;
+            bottom = MulHigh(scale2, ceilingheight);
             bottom = cy - bottom;
             if (bottom > floorclipx)
                 bottom = floorclipx;

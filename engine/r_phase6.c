@@ -133,7 +133,7 @@ static void R_DrawSeg(seglocal_t *lseg, unsigned short *restrict clipbounds)
             c->depth = depth0;
             if (kw)
             {
-                int d = FixedMul(scalefrac, kw) >> FRACBITS;
+                int d = MulHigh(scalefrac, kw);
                 if (d > dmax)
                     d = dmax;
                 c->depth = d;
@@ -172,20 +172,20 @@ static void R_DrawSeg(seglocal_t *lseg, unsigned short *restrict clipbounds)
                 const int floorclipx = clip & 0x00ff, ceilingclipx = clip >> 8;
                 fixed_t top, bottom;
 
-                top = cy - (FixedMul(scalefrac, h0)>>FRACBITS);
+                top = cy - MulHigh(scalefrac, h0);
                 if (top < ceilingclipx)
                     top = ceilingclipx;
-                bottom = cy - (FixedMul(scalefrac, h1)>>FRACBITS);
+                bottom = cy - MulHigh(scalefrac, h1);
                 if (bottom > floorclipx)
                     bottom = floorclipx;
                 c->rows[0] = top < bottom ? top | (bottom << 8) : 0;
 
                 if (ntex > 1)
                 {
-                    top = cy - (FixedMul(scalefrac, h2)>>FRACBITS);
+                    top = cy - MulHigh(scalefrac, h2);
                     if (top < ceilingclipx)
                         top = ceilingclipx;
-                    bottom = cy - (FixedMul(scalefrac, h3)>>FRACBITS);
+                    bottom = cy - MulHigh(scalefrac, h3);
                     if (bottom > floorclipx)
                         bottom = floorclipx;
                     c->rows[1] = top < bottom ? top | (bottom << 8) : 0;
@@ -284,7 +284,7 @@ static void R_DrawSeg(seglocal_t *lseg, unsigned short *restrict clipbounds)
         // ceilingclipx and floorclipx, unpacked per texture
         clip = clipbounds[x];
         if (vb_kw)
-            VB_SetDepth(FixedMul(scalefrac, vb_kw) >> FRACBITS);
+            VB_SetDepth(MulHigh(scalefrac, vb_kw));
 
         //
         // texture only stuff
@@ -330,8 +330,8 @@ static void R_DrawSeg(seglocal_t *lseg, unsigned short *restrict clipbounds)
             fixed_t top, bottom;
             int floorclipx = clip & 0x00ff, ceilingclipx = clip >> 8;
 
-            top = FixedMul(scalefrac, tex->topheight)>>FRACBITS;
-            bottom = FixedMul(scalefrac, tex->bottomheight)>>FRACBITS;
+            top = MulHigh(scalefrac, tex->topheight);
+            bottom = MulHigh(scalefrac, tex->bottomheight);
 
             top = centerY - top;
             if (top < ceilingclipx)

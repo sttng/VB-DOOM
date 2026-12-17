@@ -1,4 +1,5 @@
-/* vbnet.c - two players over the Virtual Boy communication (link) port
+/* vbnet.c - the Virtual Boy communication (link) port: two players, or a
+ * Rumble Pack
  *
  * The protocol is the 32X version's: a handshake that hands the host's map,
  * skill and game mode to the joining player, then every tic a 6-byte packet
@@ -11,6 +12,12 @@
  * of their outputs (player 0 keeps its own output high). The level that
  * means "armed" alternates with each byte, so the host never mistakes the
  * last byte's signal for the next one's.
+ *
+ * A Rumble Pack (the Hyper Rumble Pack) only listens: each byte the console
+ * clocks out is a command, 1-123 one of its built-in effects. In single
+ * player, with Options > Controls > Rumble on, the player's damage plays a
+ * Strong Click. Rumble goes off when link play starts, as the pack and the
+ * other console share the port.
  */
 #include "doomdef.h"
 #include "vbport.h"
@@ -20,6 +27,7 @@ void I_NetSetup(void) { }
 unsigned I_NetTransfer(unsigned buttons) { return 0; }
 void I_NetStop(void) { }
 void I_NetReady(void) { }
+void I_Rumble(int player, int damage) { }
 #else
 
 #define CCR_INH    0x80   /* no COM interrupt */
@@ -145,6 +153,10 @@ static int net_connect(void)
 
 void I_NetSetup(void)
 {
+	if (rumble) {
+		rumble = 0;
+		WriteEEProm();
+	}
 	net_message(consoleplayer ? "JOINING GAME..." : "WAITING FOR PLAYER 2...",
 		"START: CANCEL");
 	if (net_connect() < 0) {
@@ -165,6 +177,37 @@ void I_NetStop(void)
 {
 	link_reset();
 	consoleplayer = 0;
+}
+
+/* the damage a player takes (after armour): for this console's player, the
+   pack's Strong Click at 30% (up to 10 this tic), 60% (up to 25) or 100%.
+   A tic's hits count together (a shotgun's pellets); a later byte replaces
+   the effect playing, so a tic sends a stronger one only */
+ATTR_LATE_CODE void I_Rumble(int player, int damage)
+{
+	static int tic = -1, taken, sent;
+	const unsigned t0 = vb_ms;
+	int effect;
+
+	if (!rumble || netgame != gt_single || player != consoleplayer ||
+		demoplayback || damage <= 0)
+		return;
+	if (tic != ticon) {
+		tic = ticon;
+		taken = 0;
+		sent = 4;
+	}
+	taken += damage;
+	effect = taken <= 10 ? 3 : taken <= 25 ? 2 : 1;
+	if (effect >= sent)
+		return;
+	sent = effect;
+	while (HW_CCR & CCR_STAT)        /* a byte takes 0.16 ms */
+		if (vb_ms - t0 >= 2)
+			return;
+	HW_CDTR = effect;
+	HW_CCSR &= ~CCSR_WR;              /* COMCNT low, as the pack's library */
+	HW_CCR = CCR_INH | CCR_START;     /* our clock */
 }
 
 #define PACKET_SIZE 6

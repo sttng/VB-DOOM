@@ -5,10 +5,10 @@ AS = $(V810)as
 LD = $(V810)gcc
 OBJCOPY = $(V810)objcopy
 
-ENGINE_SRCS := $(wildcard engine/*.c) engine/liblzss/lzss.c
+ENGINE_SRCS := $(wildcard engine/*.c)
 VB_SRCS := vb/vbsys.c vb/vbdraw.c vb/vbstubs.c vb/vbsave.c vb/vbhal.c vb/vbcoltab.c vb/vbsound.c vb/vbnet.c
 DEFS = -DMARS -DVIRTUALBOY -DDISABLE_CDFS $(EXTRA)
-INCS = -Ivb -Iengine -Iengine/liblzss
+INCS = -Ivb -Iengine
 OPT ?= -O2
 CFLAGS = -std=gnu11 $(OPT) -w -fno-delete-null-pointer-checks $(DEFS) $(INCS) -ffunction-sections -fdata-sections
 # code that runs rarely (menus, intermission, finale, title, map info):

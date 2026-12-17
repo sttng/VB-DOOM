@@ -12,7 +12,7 @@ static void *VB_ROMLUMP(int lump)
 #include "mars.h"
 
 /* a map lump the level keeps in the zone (blockmap, reject): stored
-   LZSS-packed where that is smaller */
+   ZX0-packed where that is smaller */
 static ATTR_LATE_CODE void *VB_ZONELUMP(int lump)
 {
 	void *p = Z_Malloc (W_LumpLength(lump), PU_LEVEL);

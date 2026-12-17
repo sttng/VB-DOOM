@@ -1,6 +1,6 @@
 """
 vbwad.py - for mk32xvbwad.py and mkres.py: the WAD writer (big-endian, as
-the engine reads it), the LZSS packer, the Virtual Boy picture formats and
+the engine reads it), the ZX0 packer, the Virtual Boy picture formats and
 the sound effect conversion.
 """
 import os, struct
@@ -14,67 +14,69 @@ class Ref:
     def __init__(self, pool, offset, size):
         self.pool, self.offset, self.size = pool, offset, size
 
-def lzss_pack(data, window=4096, end=True):
-    """LZSS as engine/liblzss reads it: a flag byte for every 8 items, low
-    bit first, 1 for a match: 2 bytes, distance - 1 in the top 12 bits and
-    length - 1 (2..16) in the low 4; a match of length 1 ends the stream
-    (end=False leaves it out). Optimal parse, distances up to window."""
-    n = len(data)
-    heads, prev = {}, [0] * n
-    best = [None] * n           # (length, distance) candidates per position
-    for i in range(n):
-        cands = []
-        if i + 1 < n:
-            key = data[i:i+2]
-            j = heads.get(key, -1)
-            longest, tries = 1, 0
-            while j >= 0 and i - j <= window and tries < 256:
-                l = 2
-                while l < 16 and i + l < n and data[j + l] == data[i + l]:
-                    l += 1
-                if l > longest:
-                    cands.append((l, i - j)); longest = l
-                    if l == 16: break
-                j = prev[j]; tries += 1
-            prev[i] = heads.get(key, -1); heads[key] = i
-        best[i] = cands
-    # cost in bits from each position to the end, then walk it
-    cost = [0] * (n + 1); step = [None] * n
-    for i in range(n - 1, -1, -1):
-        c, s = 9 + cost[i + 1], None
-        lo = 2
-        for l, dist in best[i]:          # every length up to l at this distance
-            for k in range(lo, l + 1):
-                if 17 + cost[i + k] < c:
-                    c, s = 17 + cost[i + k], (k, dist)
-            lo = l + 1
-        cost[i], step[i] = c, s
-    out, flags, items, fpos = bytearray(), 0, 0, 0
-    def item(bit, b):
-        nonlocal flags, items, fpos
-        if items == 0:
-            fpos = len(out); out.append(0)
-        out[fpos] |= bit << items
-        out.extend(b)
-        items = (items + 1) & 7
-    i = 0
-    while i < n:
-        if step[i]:
-            l, dist = step[i]
-            item(1, bytes([(dist - 1) >> 4, ((dist - 1) & 15) << 4 | (l - 1)]))
-            i += l
-        else:
-            item(0, data[i:i+1]); i += 1
-    if end:
-        item(1, b'\0\0')
-    return bytes(out)
+# salvador (github.com/emmanuel-marty/salvador): the ZX0 packer; the builder
+# sets its path
+SALVADOR = 'salvador'
+
+def zx0_pack(data, window=None):
+    """ZX0 (version 2, as salvador writes it by default), the engine's
+    format for packed lumps and music; matches reach back at most window
+    bytes (default: ZX0's limit). Checked by unpacking it again"""
+    import subprocess, tempfile
+    with tempfile.TemporaryDirectory() as d:
+        src, dst = os.path.join(d, 'in'), os.path.join(d, 'out')
+        open(src, 'wb').write(data)
+        cmd = [SALVADOR] + (['-w', str(window)] if window else []) + [src, dst]
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
+        out = open(dst, 'rb').read()
+    assert zx0_unpack(out) == data, 'zx0_pack'
+    return out
+
+def zx0_unpack(src):
+    """what the engine's unpacker (w_wad.c) makes of it"""
+    out, i, mask, bits = bytearray(), 0, 0, 0
+    def bit():
+        nonlocal i, mask, bits
+        if not mask:
+            bits, mask, i = src[i], 0x80, i + 1
+        b = 1 if bits & mask else 0
+        mask >>= 1
+        return b
+    def elias(inv=0):
+        v = 1
+        while not bit():
+            v = v << 1 | (bit() ^ inv)
+        return v
+    offset, match = 1, 0
+    while True:
+        if not match:                       # literals, then a match or a repeat
+            n = elias()
+            out += src[i:i + n]; i += n
+            match = bit()
+            if not match:
+                n = elias()
+                for _ in range(n): out.append(out[-offset])
+                match = bit()               # after a repeat: a match or literals
+                continue
+        hi = elias(1)                       # a match with a new offset
+        if hi == 256:
+            return bytes(out)
+        lo = src[i]; i += 1
+        offset = ((hi - 1) << 7 | (127 - (lo >> 1))) + 1
+        n = 1
+        if not lo & 1:
+            n = n << 1 | bit()
+            while not bit():
+                n = n << 1 | bit()
+        for _ in range(n + 1): out.append(out[-offset])
+        match = bit()
 
 class Packed:
-    """a lump stored LZSS-packed: the engine (W_GetLumpData, W_ReadLump)
+    """a lump stored ZX0-packed: the engine (W_GetLumpData, W_ReadLump)
     unpacks lumps whose name has bit 7 set on its first letter; the
     directory gives the unpacked size"""
     def __init__(self, data):
-        self.data, self.size = lzss_pack(data), len(data)
+        self.data, self.size = zx0_pack(data), len(data)
 
 class Out:
     def __init__(self):
@@ -207,13 +209,44 @@ def treble_boost(x, rate, hz=SFX_TREBLE_HZ, db=SFX_TREBLE_DB):
         out.append(v + g * hp)
     return out
 
-def vb_sfx_levels(smp, rate, treble_db=SFX_TREBLE_DB):
+def even_level(x, rate, secs, win=0.05):
+    """x with its level made even over the first secs seconds: each sample
+    scaled by that stretch's RMS over its own (a win-second window around
+    it), back to unscaled over the next win seconds. For a sound the game
+    restarts before it ends (the chainsaw's idle, every 0.19-0.31 s), so
+    every restart sounds the same"""
+    import math
+    n, h = len(x), max(1, int(win * rate / 2))
+    m = min(n, int(secs * rate))
+    if m < 2 * h:
+        return x
+    sq = [0.0]
+    for v in x:
+        sq.append(sq[-1] + v * v)
+    def rms(a, b):
+        a, b = max(0, a), min(n, b)
+        return math.sqrt((sq[b] - sq[a]) / (b - a)) if b > a else 0.0
+    target = rms(0, m)
+    out = list(x)
+    for i in range(min(n, m + 2 * h)):
+        g = target / max(rms(i - h, i + h), 1e-6)
+        g = min(2.0, max(0.5, g))
+        if i >= m:      # back to 1 after the stretch
+            f = (i - m) / (2 * h)
+            g = g * (1 - f) + f
+        out[i] = x[i] * g
+    return out
+
+def vb_sfx_levels(smp, rate, treble_db=SFX_TREBLE_DB, even=None):
     """PCM on the unsigned 8-bit scale (floats) -> 4-bit levels (0..15,
     8 = silence) at the VB driver's rate (1e6 / SFX_US), an even number of
     them: resampled with a low-pass filter, the treble raised by treble_db
-    above SFX_TREBLE_HZ"""
+    above SFX_TREBLE_HZ; with even, its level made even over the first even
+    seconds (even_level)"""
     vals = resample([v - 128 for v in smp], rate, 1e6 / SFX_US)
     vals = treble_boost(vals, 1e6 / SFX_US, db=treble_db)
+    if even:
+        vals = even_level(vals, 1e6 / SFX_US, even)
     # 4 bits leave little room, and the VSU is quiet: scale each sound so
     # its 97th percentile reaches full scale through a soft knee (tanh), so
     # the louder 3% are squashed rather than hard clipped (+1.5..4.5 dB RMS

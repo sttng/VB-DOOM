@@ -10,11 +10,14 @@ The porting was done with heavy support from Claude.ai
 1. Build sttng/v810-gcc (its scripts need autoconf: on Ubuntu,
    `sudo apt install autoconf`) and put its `bin` in `PATH` (or pass
    `V810=/path/to/bin/v810-` to make).
-2. Optional: build ZokumBSP (github.com/zokum-no/zokumbsp, commit 22af6de;
+2. Build salvador (github.com/emmanuel-marty/salvador, v1.4.2, commit
+   1662b62), the ZX0 packer, and put `salvador` in `PATH`, or pass
+   `--salvador path`.
+3. Optional: build ZokumBSP (github.com/zokum-no/zokumbsp, commit 22af6de;
    later commits don't build on Linux) and put `zokumbsp` in `PATH`, or
    pass `--zokumbsp path`. It rebuilds the maps' nodes: 0.2% faster, but
    the WAD is 7.6 KB bigger than with Resurrection's own (`--zokumbsp ""`).
-3. Build the WAD from **your own** Doom 32X Resurrection ROM (d32xr's
+4. Build the WAD from **your own** Doom 32X Resurrection ROM (d32xr's
    release, v3.5):
 
        python3 tools/mk32xvbwad.py "Doom 32X Resurrection v3.5.32x" build/vbdoom.wad
@@ -33,8 +36,11 @@ The porting was done with heavy support from Claude.ai
    frames, which the 32X lacks (it has no multiplayer), on Resurrection's
    front views. The 32X shows a monster from the front wherever it looks;
    the side and back views of the monsters and the player are
-   Resurrection's: four views (front, sides, back), one side the other's
-   mirror image. As in Resurrection, monsters that have views fight each
+   Resurrection's, one side the other's mirror image: eight views for the
+   Zombieman, Shotgun Guy, Imp, Demon and Spectre, Cacodemon and Lost
+   Soul; four (front, sides, back) for the player, the Baron of Hell and
+   the Cyberdemon, which leave out the diagonal ones for ROM space and show
+   the nearest view instead. As in Resurrection, monsters that have views fight each
    other. The sound effects are based on Resurrection's (the PC
    version's) and lack NOWAY and SKLDTH, for which the game plays OOF, as on
    the 32X. Upper and lower wall textures missing in the maps ("-" where
@@ -49,13 +55,12 @@ The porting was done with heavy support from Claude.ai
    levels Military Base (MAP25, from Toxin Refinery), Fortress of Mystery
    (MAP26, from Command Center) and Hell Gate (MAP27, from Mt Erebus). The
    32X has no Cyberdemon and Spider Mastermind. The Cyberdemon is
-   Resurrection's at 0.85 of its size, in four views like the other
-   monsters. The Spider Mastermind is similar to the SNES Doom
+   Resurrection's at 0.85 of its size, in four views. The Spider Mastermind is similar to the SNES Doom
    cartridge's: front views, about 0.85 of the PC's size, 10 frames; a
    frame it lacks shows one it has. Levels whose tune is missing play
    another (`vb/vbsound.c`).
 
-4. `make` builds `build/vbdoom.vb` (2 MB; `make ROMSIZE=0x400000` for 4 MB).
+5. `make` builds `build/vbdoom.vb` (2 MB; `make ROMSIZE=0x400000` for 4 MB).
 
 Rebuild the WAD after updating the source: the WAD format changes with it.
 
@@ -66,9 +71,7 @@ Rebuild the WAD after updating the source: the WAD format changes with it.
   fixed seed and a fixed walk through MAP01, so every build draws the same
   160 frames. Their time ends up in `vb_bench[0]` and on screen. Add
   `-DBENCH_LOW=1` for Low detail, `-DBENCH_AT=x,y,angle` to start elsewhere,
-  `-DVB_BENCH_PARTS` for a breakdown by rendering phase. The benchmark code
-  no longer fits the 2 MB ROM: add `ROMSIZE=0x400000` (the code's layout
-  is the same, so its speed is).
+  `-DVB_BENCH_PARTS` for a breakdown by rendering phase.
 - `make EXTRA="-DVB_TIMINGTEST"`: a ROM that measures load, store, branch
   and cache timings and prints them.
 - `make host`: `build/hostdoom`, a 32-bit PC harness that runs the engine
@@ -96,6 +99,18 @@ Rebuild the WAD after updating the source: the WAD format changes with it.
 With Options > Controls > Always run on, the run button walks instead.
 Options > Help shows the controls in the game.
 
+Options > Controls > Rumble (off by default) drives a Rumble Pack (the Hyper
+Rumble Pack) on the link port: when the player is hurt it plays a Strong
+Click at 30%, 60% or 100% for up to 10, up to 25 or more damage in a tic.
+Starting or joining a multiplayer game turns it off, as the pack and the
+other Virtual Boy share the port.
+
+Cheats, as in Doom 32X Resurrection (single player, with the menu open):
+hold Left D-pad up + A + B + Right D-pad left for all keys, weapons, ammo
+and armour (with the automap open: show all things); hold Left D-pad up +
+L + R + Right D-pad right to turn god mode on or off (with the automap
+open: show all lines).
+
 At power-on, as in Nintendo's games, the precaution warning and the
 alignment screen come first; each takes Start only: the warning from 2.7 s
 on, the alignment screen from 1.4 s on and with a new press. On the
@@ -112,9 +127,9 @@ Join Game. Start cancels the wait.
 
 - `engine/` d32xr, reduced to what the Virtual Boy build uses.
 - `vb/` the Virtual Boy layer: video (`vbdraw.c`), flips, timer and crash
-  screens (`vbhal.c`), sound and music (`vbsound.c`), link play (`vbnet.c`),
-  saves (`vbsave.c`), system glue (`vbsys.c`), startup (`crt0.s`), code
-  placement (`vb.ld`).
+  screens (`vbhal.c`), sound and music (`vbsound.c`), the link port: link
+  play and Rumble Pack (`vbnet.c`), saves (`vbsave.c`), system glue
+  (`vbsys.c`), startup (`crt0.s`), code placement (`vb.ld`).
 - `tools/` the WAD builder (`mk32xvbwad.py`, with `jagwad.py`, `vbwad.py`,
   `pngfile.py`), the converters that made `data/` (`mksprites.py` from
   both ROMs, `mkres.py` with `imaadpcm.py` from Resurrection's) and the
@@ -132,8 +147,8 @@ Join Game. Start cancels the wait.
   are read in place from ROM, in compact forms the WAD builder makes
   (texture and flat numbers, shared sidedefs, byte-sized fields). What a
   level copies into the zone when it starts (things, linedefs, sidedefs,
-  subsectors, sectors, blockmap, reject) is stored LZSS-packed and unpacked
-  by the engine's `liblzss`, as are the texture definitions and the map
+  subsectors, sectors, blockmap, reject) is stored ZX0-packed and unpacked
+  by `decode()` (`w_wad.c`), as are the texture definitions and the map
   list (read once, at start-up) and pictures that are not drawn while
   playing: the status bar (unpacked once, into VIP characters), its keys,
   the start-up screen and the logo (into the zone while shown) and
@@ -178,7 +193,7 @@ Join Game. Start cancels the wait.
   otherwise.
 - **Music**: `it2vb.py` plays the `.it` tunes on the PC, reduced to three
   wave voices and noise drums, and stores per-tick register writes that the
-  same interrupt replays. A song is one LZSS-packed stream, unpacked a byte
+  same interrupt replays. A song is one ZX0-packed stream, unpacked a byte
   at a time as it plays, through a 1 KB ring. While
   music plays, effects use channels 4-5.
 - **Link play**: the 32X protocol over the link port. Each tic both machines

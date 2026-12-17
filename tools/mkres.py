@@ -10,7 +10,8 @@ store them in data/graphics and data/sounds as files any program opens:
   * sound effects: WAVE, 8-bit mono at the VB driver's rate (4167 Hz),
     resampled with a low-pass filter and the treble raised 4 dB above
     1.2 kHz (vbwad.py's SFX_TREBLE_*), its 4-bit levels stored as
-    level x 16 (128 = silence)
+    level x 16 (128 = silence); an entry's "even" (seconds) evens out the
+    level of the sound's start (vbwad.py's even_level)
 
 data/content.json lists them in the order the engine takes them (it counts
 some from the first of a group): our lump name, the file, and
@@ -45,10 +46,8 @@ def shades(name, pic, pal):
         # darker than the other pictures: the stone is light, and the digits
         # and the face have to stand out on it in four shades
         return w, len(rgb), vw.vb_shades(rgb, gamma=1.6)
-    if name.startswith(('NUM_', 'MICRO_', 'MINUS', 'PERCENT', 'CKEY_', 'SKEY_',
-                        'CHAR_', 'M_DOOM', 'SKILL', 'I_', 'O_')):
-        # full contrast (the keys are dark blue, red and yellow); the text's
-        # dark red edges keep it readable over the 3D view
+    if name.startswith(('MICRO_', 'CKEY_', 'SKEY_', 'M_DOOM', 'I_', 'O_')):
+        # full contrast (the keys are dark blue, red and yellow)
         return w, h, vw.vb_shades(rgb, gamma=0.75, normalize=True)
     return w, h, vw.vb_shades(rgb)
 
@@ -75,8 +74,8 @@ def main():
     n = [0, 0]
     insprites = False
     for e in json.load(open(a.content)):
-        # the alignment screen's pieces and the font's apostrophe are ours;
-        # the sprites are mksprites.py's
+        # the alignment screen's pieces, the fonts, the big digits (with
+        # % and -) and Nightmare! are ours; the sprites are mksprites.py's
         if e.get('virtual'):
             insprites = {'S_START': True, 'S_END': False}.get(e['name'], insprites)
             continue
@@ -91,7 +90,7 @@ def main():
             if e['name'] not in sounds_used:
                 raise SystemExit('%s is not a sound the game has' % e['name'])
             rate, smp = imaadpcm.decode(res.data(k))
-            write_wav(path, vw.vb_sfx_levels([v / 256.0 + 128 for v in smp], rate))
+            write_wav(path, vw.vb_sfx_levels([v / 256.0 + 128 for v in smp], rate, even=e.get('even')))
             n[1] += 1
         else:
             write_shades(path, *shades(e['name'], jag_pic(res.data(k)), pal))

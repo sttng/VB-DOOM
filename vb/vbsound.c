@@ -15,7 +15,7 @@
  * channel while it plays; sound effects then share channels 4-5. The music
  * lumps are streams of register changes per tracker tick, replayed from the
  * same timer interrupt. A song is one stream (two where it loops back to a
- * later order position), LZSS-packed and unpacked a byte at a time as it
+ * later order position), ZX0-packed and unpacked a byte at a time as it
  * plays, through a ring of the last MUS_RING bytes.
  *
  * Sample lumps (DS*) are made by tools/mk32xvbwad.py: two samples per byte,
@@ -28,6 +28,7 @@
 
 
 #include "vbport.h"
+#include "zx0.h"
 
 #define VSU_CH(n, o)   VSU_REG(0x400 + (n) * 0x40 + (o))
 #define VSU_INT  0x00
@@ -78,10 +79,9 @@ static int sfx_first;               /* first channel for sound effects (MUS_NV w
 static const uint8_t *mus_lump;     /* playing song, NULL: none */
 #define MUS_RING 1024               /* tools/it2vb.py's MUS_WINDOW */
 static uint8_t mus_ring[MUS_RING];  /* the stream's last bytes, for its matches */
-static const uint8_t *mus_in;       /* next packed byte */
+static zx0_t mus_z;                 /* the stream's unpacking (zx0.h) */
 static unsigned mus_out;            /* bytes unpacked from this stream */
-static unsigned mus_src, mus_run;   /* a match: ring position, bytes still to copy */
-static unsigned mus_flags;          /* flag bits left, above them a 1 */
+static unsigned mus_left, mus_src;  /* the command's bytes still to copy; a match's ring position */
 volatile uint8_t vb_mus_on;          /* read by the timer interrupt */
 #define mus_on vb_mus_on
 static const uint8_t *mus_loop;     /* the stream it repeats */
@@ -639,32 +639,26 @@ static void mus_volume(void)
 
 static void mus_seek(const uint8_t *stream)
 {
-	mus_in = stream;
-	mus_out = mus_run = mus_flags = 0;
+	zx0_t z = ZX0_INIT(stream);
+	mus_z = z;
+	mus_out = mus_left = 0;
 	mus_wait = 0;
 }
 
-/* the stream's next byte (LZSS as engine/liblzss: flag bit 1 = a match of
-   distance - 1 (12 bits) and length - 1 (4 bits)) */
+/* the stream's next byte */
 static unsigned mus_byte(void)
 {
 	unsigned c;
-	if (mus_run) {
-		mus_run--;
-		c = mus_ring[mus_src++ & (MUS_RING - 1)];
-	} else {
-		if (mus_flags <= 1)
-			mus_flags = *mus_in++ | 0x100;
-		if (mus_flags & 1) {
-			const uint8_t *in = mus_in;
-			mus_src = mus_out - ((in[0] << 4 | in[1] >> 4) + 1);
-			mus_run = in[1] & 15;
-			mus_in = in + 2;
-			c = mus_ring[mus_src++ & (MUS_RING - 1)];
-		} else
-			c = *mus_in++;
-		mus_flags >>= 1;
+	if (!mus_left) {
+		if (!(mus_left = zx0_next(&mus_z)))
+			return 0xFF;    /* the packed data's end: as the stream's */
+		mus_src = mus_out - mus_z.offset;
 	}
+	mus_left--;
+	if (mus_z.state == ZX0_LITERALS)
+		c = *mus_z.in++;
+	else
+		c = mus_ring[mus_src++ & (MUS_RING - 1)];
 	mus_ring[mus_out++ & (MUS_RING - 1)] = c;
 	return c;
 }
@@ -705,7 +699,7 @@ static void mus_tick(void)
 		if (c == 0xFF) {
 			/* the end of the part before the loop (which ends at
 			   mus_loop), or of the song */
-			if (mus_in <= mus_loop || mus_looping)
+			if (mus_z.in <= mus_loop || mus_looping)
 				mus_seek(mus_loop);
 			else {
 				mus_silence();

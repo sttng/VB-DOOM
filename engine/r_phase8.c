@@ -62,7 +62,7 @@ void I_DrawMaskedColsC(drawsprargs_t *drawargs, int x, int stopx, unsigned short
       const int masked       = maskedcol[x];
       const fixed_t spryscale = scalefrac;
       if (vb_kw)
-         VB_SetDepth(FixedMul(spryscale, vb_kw) >> FRACBITS);
+         VB_SetDepth(MulHigh(spryscale, vb_kw));
       const unsigned open    = spropening[x];
       const int topclip      = open >> 8;
       const int bottomclip   = (open & 0xff) - 1;
@@ -299,7 +299,7 @@ void R_DrawVisSprite(vissprite_t *vis, unsigned short *spropening, int x, int st
    I_SetThreadLocalVar(DOOMTLS_COLORMAP, vis->colormap2 ? dc_colormaps2 : dc_colormaps);
 
    if (vb_ks)
-      VB_SetDepth(FixedMul(vis->xscale, vb_ks) >> FRACBITS);
+      VB_SetDepth(MulHigh(vis->xscale, vb_ks));
    I_DrawSpriteCols(&drawargs, x, stopx + 1, spropening);
 }
 

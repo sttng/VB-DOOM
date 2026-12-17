@@ -52,7 +52,7 @@ typedef struct __attribute((packed))
 {
 	int8_t version;
 	int8_t detailmode;
-	int8_t unused0;        /* was the 32X button layout */
+	int8_t rumble;         /* the 32X button layout's place: 0, off, in older saves */
 	int8_t viewport;
 	int8_t sfxvolume;
 	int8_t musicvolume;
@@ -200,6 +200,7 @@ static void SaveOptions(void)
 	so.alwaysrun = alwaysrun;
 	so.sfxdriver = sfxdriver;
 	so.handedness = handedness;
+	so.rumble = rumble;
 	so.magic1 = SRAM_MAGIC1;
 	so.magic2 = SRAM_MAGIC2;
 	so.lowres = lowres;
@@ -239,6 +240,8 @@ static void ReadOptions(void)
 		so.sfxdriver = 0;
 	if (so.handedness < 0 || so.handedness > 1)
 		so.handedness = 0;
+	if (so.rumble < 0 || so.rumble > 1)
+		so.rumble = 0;
 
 	detailmode = so.detailmode;
 	sfxvolume = so.sfxvolume;
@@ -250,6 +253,7 @@ static void ReadOptions(void)
 	sfxdriver = so.sfxdriver;
 	lowres = so.lowres;
 	handedness = so.handedness;
+	rumble = so.rumble;
 
 	so.spcmDir[sizeof(so.spcmDir)-1] = '\0';
 	D_snprintf(spcmDir, sizeof(spcmDir), "%s", so.spcmDir);
@@ -276,6 +280,7 @@ void ReadEEProm(void)
 	detailmode = DETAILMODE_DEFAULT;
 	lowres = false;
 	handedness = 0;
+	rumble = 0;
 
 	ReadOptions();
 }
