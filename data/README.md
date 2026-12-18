@@ -13,13 +13,11 @@
 All is converted to the Virtual Boy's formats already. Sources:
 
 - **Sprites, palette** (`tools/mksprites.py doom32x.32x resurrection.32x`
-  makes them and `greys.json` again): the Doom 32X ROM's; from Doom 32X
-  Resurrection (d32xr's release, v3.5) the player's and the item respawn
-  fog's frames, the monsters' and the player's side, diagonal and back
-  views, and the Cyberdemon (at 0.85 of its size); frames no state shows
-  left out. The Spider Mastermind (`spid*`) is the SNES Doom cartridge's
-  (USA, 1995), its colours matched to Doom's palette and reduced to the
-  same grey levels; `mksprites.py` keeps it and its `content.json` entries.
+  makes them and `greys.json` again): Doom 32X Resurrection's (d32xr's
+  release, v3.5), with the monsters' and the player's side, diagonal and
+  back views, and the Cyberdemon and the Spider Mastermind at 0.85 of their
+  size; the weapons, their muzzle flashes and the palette the Doom 32X
+  ROM's; frames no state shows left out.
 - **Sounds and interface pictures** not `own` or `plain` in `content.json`:
   Resurrection's (`tools/mkres.py resurrection.32x` makes them again).
 - **Menu font** (`graphics/char_*.png`): DBIGFU from "Improved DBigFont +
