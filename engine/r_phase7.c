@@ -5,7 +5,7 @@
 */
 
 #include "r_local.h"
-#include "mars.h"
+#include "vbport.h"
 
 #define LIGHTCOEF (0x7ffffu << SLOPEBITS)
 #define MIPSCALE (1<<24)
@@ -68,24 +68,15 @@ typedef struct localplane_s
     mapplane_fn mapplane;
 } localplane_t;
 
-static void R_MapPlane(localplane_t* lpl, int y, int y2, const int16_t *restrict spanstart, int x2) ATTR_DATA_CACHE_ALIGN;
-static void R_RecordPlane(localplane_t* lpl, int y, int y2, const int16_t *restrict spanstart, int x2) ATTR_DATA_CACHE_ALIGN;
-static void R_MapRows(localplane_t* lpl) __attribute__((noinline)) ATTR_DATA_CACHE_ALIGN;
-static spanjob_t *R_NextSpanJob(localplane_t *lpl, spanjob_t *job, int x2, int pair) __attribute__((noinline)) ATTR_DATA_CACHE_ALIGN;
-static void R_DrawSpans(localplane_t* lpl) __attribute__((noinline)) ATTR_DATA_CACHE_ALIGN;
-static void R_MapPotatoPlane(localplane_t* lpl, int y, int y2, const int16_t *restrict spanstart, int x2) ATTR_DATA_CACHE_ALIGN;
-static void R_PlaneLoop(localplane_t* lpl) __attribute__((noinline)) ATTR_DATA_CACHE_ALIGN;
-static void R_PlaneLoopLow(localplane_t* lpl) __attribute__((noinline)) ATTR_DATA_CACHE_ALIGN;
-static void R_DrawPlanes2(void) ATTR_DATA_CACHE_ALIGN;
-static visplane_t* R_GetNextPlane(uint16_t *sortedvisplanes) ATTR_DATA_CACHE_ALIGN;
+static void R_MapPlane(localplane_t* lpl, int y, int y2, const int16_t *restrict spanstart, int x2);
+static void R_RecordPlane(localplane_t* lpl, int y, int y2, const int16_t *restrict spanstart, int x2);
+static void R_MapRows(localplane_t* lpl) __attribute__((noinline));
+static spanjob_t *R_NextSpanJob(localplane_t *lpl, spanjob_t *job, int x2, int pair) __attribute__((noinline));
+static void R_DrawSpans(localplane_t* lpl) __attribute__((noinline));
+static void R_MapPotatoPlane(localplane_t* lpl, int y, int y2, const int16_t *restrict spanstart, int x2);
+static void R_PlaneLoop(localplane_t* lpl) __attribute__((noinline));
+static void R_PlaneLoopLow(localplane_t* lpl) __attribute__((noinline));
 void R_DrawPlanes(void) __attribute__((noinline));
-
-static atomic_flag pl_lock = ATOMIC_FLAG_INIT;
-#define pl_next MARS_SYS_COMM6
-
-#define R_TryLockPln() (atomic_flag_test_and_set(&pl_lock) == 0)
-#define R_LockPln() do { while (atomic_flag_test_and_set(&pl_lock)); } while (0)
-#define R_UnlockPln() do { atomic_flag_clear(&pl_lock); } while (0)
 
 //
 // Render the horizontal spans determined by R_PlaneLoop, a row at a time
@@ -541,23 +532,10 @@ static void R_PlaneLoop(localplane_t *lpl)
    while(1);
 }
 
-static visplane_t *R_GetNextPlane(uint16_t *sortedvisplanes)
-{
-    int p;
-
-    R_LockPln();
-
-    p = pl_next;
-    pl_next = p + 1;
-
-    R_UnlockPln();
-
-    if (p + vd->visplanes + 1 >= vd->lastvisplane)
-        return NULL;
-    return vd->visplanes + sortedvisplanes[p*2+1];
-}
-
-static void R_DrawPlanes2(void)
+//
+// Render all visplanes
+//
+void R_DrawPlanes(void)
 {
     angle_t angle;
     localplane_t lpl;
@@ -569,13 +547,8 @@ static void R_DrawPlanes2(void)
     // on the stack: the renderer is nowhere near its deepest here
     planerow_t rows[MAXPLANEROWS];
     spanjob_t jobs[MAXSPANJOBS];
-    int8_t *colormaps, *colormaps2;
 
-    Mars_ClearCacheLine(&vd->visplanes); // this also takes care of lastvisplane, gsortedvisplanes, sortedvisplanes
-    Mars_ClearCacheLines(vd->gsortedvisplanes, (MAXVISPLANES * sizeof(*vd->gsortedvisplanes) + 15) / 16);
-    Mars_ClearCacheLines(vd->planecols, (SCREENWIDTH * 2 * sizeof(*vd->planecols)) / 16);
-
-    if (vd->gsortedvisplanes == NULL)
+    if (vd->lastvisplane == vd->visplanes + 1)    // visplane 0 is a dummy
         return;
 
     cXf = centerXFrac;
@@ -617,30 +590,15 @@ static void R_DrawPlanes2(void)
     lpl.lightstep = 0;
     extralight = vd->extralight;
 
-    if (lpl.lowres) {
-        colormaps = dc_lcolormaps;
-        colormaps2 = dc_lcolormaps2;
-    } else {
-        colormaps = dc_colormaps;
-        colormaps2 = dc_colormaps2;
-    }
-
-    while ((pl = R_GetNextPlane((uint16_t *)vd->gsortedvisplanes)) != NULL)
+    for (pl = vd->visplanes + 1; pl < vd->lastvisplane; pl++)
     {
         int light;
         int flatnum;
-
-        //Mars_ClearCacheLines(pl, (sizeof(visplane_t) + 31) / 16);
 
         if (pl->minx > pl->maxx)
             continue;
 
         flatnum = pl->flatandlight&0xffff;
-
-        if (flatnum >= col2flat)
-            I_SetThreadLocalVar(DOOMTLS_COLORMAP, colormaps2);
-        else
-            I_SetThreadLocalVar(DOOMTLS_COLORMAP, colormaps);
 
         lpl.pl = pl;
         lpl.ds_source[0] = flatpixels[flatnum].data[0];
@@ -744,95 +702,8 @@ static void R_DrawPlanes2(void)
 }
 
 
-void Mars_Sec_R_DrawPlanes(void)
-{
-    R_DrawPlanes2();
-}
-
-// sort visplanes by flatnum so that texture data 
-// has a better chance to stay in the CPU cache
-
-static void Mars_R_SortPlanes(void)
-{
-    int i, numplanes;
-    visplane_t* pl;
-    __attribute__((aligned(16)))
-    int sortedvisplanes[MAXVISPLANES];
-    uint16_t *sortbuf = (uint16_t *)sortedvisplanes;
-
-    i = 0;
-    numplanes = 0;
-    for (pl = vd->visplanes + 1; pl < vd->lastvisplane; pl++)
-    {
-        // composite sort key: 1b - sign bit, 7b - negated span length, 8b - flat
-        unsigned key = (unsigned)(pl->maxx - pl->minx - 1) >> 4;
-        if (key > 127) {
-            key = 127;
-        }
-        // to minimize pipeline stalls, the larger planes must be drawn first, hence length negation
-        key = (127 - key) << 8;
-        key |= (pl->flatandlight & 0xFF);
-        sortbuf[i + 0] = key;
-        sortbuf[i + 1] = ++numplanes;
-        i += 2;
-    }
-
-    D_isort(sortedvisplanes, numplanes);
-
-    vd->gsortedvisplanes = vd->sortedvisplanes;
-    for (i = 0; i < numplanes; i++) {
-        vd->gsortedvisplanes[i] = sortedvisplanes[i];
-    }
-}
-
-static void R_PreDrawPlanes(void)
-{
-    int numplanes;
-
-    Mars_ClearCacheLine(&vd->visplanes); // this also takes care of lastvisplane, gsortedvisplanes, sortedvisplanes
-
-    // check to see if we still need to fill the sorted planes list
-    numplanes = vd->lastvisplane - vd->visplanes; // visplane 0 is a dummy plane
-    if (numplanes > 1) 
-    {
-        //Mars_ClearCacheLines(vd->visplanes, (numplanes * sizeof(visplane_t) + 31) / 16);
-        if (vd->gsortedvisplanes == NULL) {
-            Mars_R_SortPlanes();
-        }
-    }
-}
-
-void Mars_Sec_R_PreDrawPlanes(void)
-{
-    if (R_TryLockPln())
-    {
-        R_PreDrawPlanes();
-        R_UnlockPln();
-    }
-}
-
-
 //
 // Render all visplanes
 //
-void R_DrawPlanes(void)
-{
-    if (R_TryLockPln())
-    {
-        R_PreDrawPlanes();
-        R_UnlockPln();
-    }
-    else
-    {
-        // the secondary CPU is already on it, take our hands off the bus
-        Mars_R_SecWait();
-    }
-
-    Mars_R_BeginDrawPlanes();
-
-    R_DrawPlanes2();
-
-    Mars_R_EndDrawPlanes();
-}
 
 // EOF

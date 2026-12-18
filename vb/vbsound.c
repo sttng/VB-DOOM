@@ -439,7 +439,7 @@ static void make_tab(uint8_t *tab, int vol, int sep)
 	}
 }
 
-/* sounds the WAD lacks are replaced by others, as on the 32X */
+/* sounds the WAD lacks are replaced by others */
 static int substitute(int id)
 {
 	if (sfxdata[id])
@@ -835,15 +835,21 @@ ATTR_LATE_CODE void S_SetMusicType(int t)
 		start_song(mus_want, 1);
 }
 
-void S_StartSong(int musiclump, int looping, int cdtrack)
+void S_StartSong(int musiclump, int looping)
 {
 	start_song(musiclump, looping);
 }
 
-void S_StartSongByName(const char *name, int looping, int cdtrack)
+void S_StartSongByName(const char *name, int looping)
 {
 	if (name && *name)
 		start_song(W_CheckNumForName(name), looping);
+}
+
+/* DMAPINFO's "music" by name: none, the level's tune comes by map number */
+int S_SongForName(const char *str)
+{
+	return -1;
 }
 
 /* a level's tune, by map number */

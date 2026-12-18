@@ -30,7 +30,6 @@ int             gametic;
 int             prevgametic;
 VINT            totalkills, totalitems, totalsecret;    /* for intermission  */
  
-boolean         demorecording; 
 boolean         demoplayback; 
 
 SPTR            bodyque[BODYQUESIZE];
@@ -103,7 +102,6 @@ void G_DoLoadLevel (void)
 	int             i; 
 	int 		gamemap;
 	int			music;
-	int 		cdtrack;
 	dmapinfo_t  *mi;
 
 	S_Clear();
@@ -146,11 +144,9 @@ void G_DoLoadLevel (void)
 	if (music <= mus_none)
 		music = S_SongForMapnum(gamemap);
 
-	cdtrack = gamemapinfo->cdaNum ? gamemapinfo->cdaNum : gameinfo.cdTrackOffset + music;
-
 	if (netgame != gt_single)
 		S_StopSong();
-	S_StartSong(music, 1, cdtrack);
+	S_StartSong(music, 1);
 
 	//Z_CheckHeap (mainzone);  		/* DEBUG */
 } 
@@ -466,28 +462,6 @@ void G_Init(void)
 
 	G_InitPlayerResp();
 
-	// make sure SPCM dir is up to date
-	for (i = 0; i < MAX_SPCM_PACKS; i++)
-	{
-		if (!spcmDir[0] || !gameinfo.spcmDirList[i][0]) {
-			i = MAX_SPCM_PACKS;
-			break;
-		}
-		if (!D_strcasecmp(gameinfo.spcmDirList[i], spcmDir)) {
-			break;
-		}
-	}
-
-	// if not found, default to the first dir
-	if (i == MAX_SPCM_PACKS) {
-		S_SetSPCMDir(gameinfo.spcmDirList[0]);
-
-		// revert to FM if SPCM isn't present at all
-		if (*gameinfo.spcmDirList[0] == '\0' && musictype == mustype_spcm) {
-			S_SetMusicType(mustype_fm);
-		}
-	}
-
 	/* tunes of the IT music set (tools/it2vb.py) */
 	if (!gameinfo.titleMus || !*gameinfo.titleMus)
 		gameinfo.titleMus = "D_INTRO";
@@ -554,7 +528,6 @@ void G_InitNew (skill_t skill, int map, gametype_t gametype)
 	else
 		playeringame[1] = false;	
 
-	demorecording = false;
 	demoplayback = false;
 
 	gamepaused = false;
@@ -614,8 +587,6 @@ startnew:
 				I_NetStop();
 			if (startsave != -1)
 				G_LoadGame(startsave);
-			else if (demorecording)
-				G_RecordDemo();	// set startmap and startskill
 			else
 				G_InitNew(startskill, startmap, starttype);
 			continue;
@@ -716,48 +687,6 @@ int G_PlayDemoPtr (unsigned *demo)
 	demoplayback = false;
 	
 	return exit;
-}
-
-/*
-=================
-=
-= G_RecordDemo
-=
-=================
-*/
-
-void G_RecordDemo (void)
-{
-#ifdef MARS_USE_SRAM_DEMO
-	demo_p = demobuffer = (void *)MARS_SRAM_DEMO_OFS;
-
-	I_WriteU32SRAM((intptr_t)demo_p, startskill);
-	demo_p++;
-
-	I_WriteU32SRAM((intptr_t)demo_p, startmap);
-	demo_p++;
-#else
-	demo_p = demobuffer = Z_Malloc (0x8000, PU_STATIC);
-
-	*demo_p++ = startskill;
-	*demo_p++ = startmap;
-#endif
-
-	G_InitNew (startskill, startmap, gt_single);
-	demorecording = true; 
-	MiniLoop (P_Start, P_Stop, P_Ticker, P_Drawer, P_Update);
-	demorecording = false;
-
-	I_Error("%d %p", (intptr_t)demo_p - (intptr_t)demobuffer, demobuffer);
-
-	D_printf ("w %x,%x",demobuffer,demo_p);
-	
-	while (1)
-	{
-		G_PlayDemoPtr (demobuffer);
-	D_printf ("w %x,%x",demobuffer,demo_p);
-	}
-	
 }
 
 void G_DeInit (void)

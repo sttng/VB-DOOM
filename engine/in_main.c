@@ -57,9 +57,9 @@ typedef struct
 	int 		timevalue;
 	int 		exittic;
 
-	jagobj_t	*i_percent;
+	pic_t	*i_percent;
 
-	jagobj_t 	*interpic;
+	pic_t 	*interpic;
 
 	dmapinfo_t	*nextmapinfo;
 } intermission_t;
@@ -116,7 +116,7 @@ void print (int x, int y, const char *string)
 			x = (x + 7) & ~1;
 			continue;
 		}
-		DrawJagobjLump(l, x, y + dy, &w, NULL);
+		DrawPicLump(l, x, y + dy, &w, NULL);
 		x = (x + w + gap) & ~1;
 	}
 }
@@ -132,7 +132,7 @@ int print_width(const char *string)
 		if (l < 0)
 			x = (x + 7) & ~1;
 		else
-			x = (x + BIGSHORT(((jagobj_t *)W_POINTLUMPNUM(l))->width) + gap) & ~1;
+			x = (x + BIGSHORT(((pic_t *)W_POINTLUMPNUM(l))->width) + gap) & ~1;
 	}
 	return x;
 }
@@ -159,10 +159,10 @@ void IN_DrawValue(int x,int y,int value)
 		int w;
 
 		index = (v[j--] - '0');
-		w = BIGSHORT(((jagobj_t *)W_POINTLUMPNUM(snums + index))->width);	/* the 32X drew it off screen to learn its width: on screen here */
+		w = BIGSHORT(((pic_t *)W_POINTLUMPNUM(snums + index))->width);
 
 		x -= w+2;
-		DrawJagobjLump(snums + index, x, y, NULL, NULL);
+		DrawPicLump(snums + index, x, y, NULL, NULL);
 	}
 }
 
@@ -182,10 +182,10 @@ void IN_DrawPadValue(int x,int y,int value,int minl)
 		int w;
 
 		index = (v[j--] - '0');
-		w = BIGSHORT(((jagobj_t *)W_POINTLUMPNUM(snums + index))->width);	/* the 32X drew it off screen to learn its width: on screen here */
+		w = BIGSHORT(((pic_t *)W_POINTLUMPNUM(snums + index))->width);
 
 		x -= w+2;
-		DrawJagobjLump(snums + index, x, y, NULL, NULL);
+		DrawPicLump(snums + index, x, y, NULL, NULL);
 
 		minl--;
 	}
@@ -194,10 +194,10 @@ void IN_DrawPadValue(int x,int y,int value,int minl)
 	{
 		int w;
 
-		w = BIGSHORT(((jagobj_t *)W_POINTLUMPNUM(snums + 0))->width);	/* the 32X drew it off screen to learn its width: on screen here */
+		w = BIGSHORT(((pic_t *)W_POINTLUMPNUM(snums + 0))->width);
 
 		x -= w+2;
-		DrawJagobjLump(snums + 0, x, y, NULL, NULL);
+		DrawPicLump(snums + 0, x, y, NULL, NULL);
 
 		minl--;
 	}
@@ -273,12 +273,12 @@ void IN_NetgameDrawer(void)
 		IN_DrawValue(IVALX + 80, IVALY, interm->itemvalue[!consoleplayer]);
 		IN_DrawValue(SVALX, SVALY, interm->secretvalue[consoleplayer]);
 		IN_DrawValue(SVALX + 80, SVALY, interm->secretvalue[!consoleplayer]);
-		DrawJagobj(interm->i_percent, KVALX, KVALY);
-		DrawJagobj(interm->i_percent, KVALX + 80, KVALY);
-		DrawJagobj(interm->i_percent, IVALX, IVALY);
-		DrawJagobj(interm->i_percent, IVALX + 80, IVALY);
-		DrawJagobj(interm->i_percent, SVALX, SVALY);
-		DrawJagobj(interm->i_percent, SVALX + 80, SVALY);
+		DrawPic(interm->i_percent, KVALX, KVALY);
+		DrawPic(interm->i_percent, KVALX + 80, KVALY);
+		DrawPic(interm->i_percent, IVALX, IVALY);
+		DrawPic(interm->i_percent, IVALX + 80, IVALY);
+		DrawPic(interm->i_percent, SVALX, SVALY);
+		DrawPic(interm->i_percent, SVALX + 80, SVALY);
 	}
 }
 
@@ -335,11 +335,11 @@ void IN_SingleDrawer(void)
 	}
 	
 	IN_DrawValue(KVALX + 60, KVALY - 10, interm->killvalue[0]);
-	DrawJagobj(interm->i_percent, KVALX + 60, KVALY - 10);
+	DrawPic(interm->i_percent, KVALX + 60, KVALY - 10);
 	IN_DrawValue(IVALX + 60, IVALY - 10, interm->itemvalue[0]);		
-	DrawJagobj(interm->i_percent, IVALX + 60, IVALY - 10);
+	DrawPic(interm->i_percent, IVALX + 60, IVALY - 10);
 	IN_DrawValue(SVALX + 60, SVALY - 10, interm->secretvalue[0]);
-	DrawJagobj(interm->i_percent, SVALX + 60, SVALY - 10);
+	DrawPic(interm->i_percent, SVALX + 60, SVALY - 10);
 
 	if (interm->timevalue/60 > 0)
 	{
@@ -459,7 +459,7 @@ void IN_Start (void)
 
 	I_SetPalette(W_POINTLUMPNUM(W_GetNumForName("PLAYPALS")));
 
-	S_StartSongByName(gameinfo.intermissionMus, 1, gameinfo.intermissionCdTrack);
+	S_StartSongByName(gameinfo.intermissionMus, 1);
 }
 
 void IN_Stop (void)
@@ -589,11 +589,9 @@ void IN_Drawer (void)
 {	
 	if (interm->interpic != NULL)
 	{
-		DrawJagobj(interm->interpic, 0, 0);
+		DrawPic(interm->interpic, 0, 0);
 		DrawFillRect(0, BIGSHORT(interm->interpic->height), 320, 224-BIGSHORT(interm->interpic->height), 0);
 	}
-	else
-		DrawTiledBackground();
 
 	if (!interm->i_percent)
 		return;

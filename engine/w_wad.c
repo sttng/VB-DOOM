@@ -2,7 +2,6 @@
 
 #include "doomdef.h"
 #include "zx0.h"
-#include <stdio.h>
 
 /* include "r_local.h" */
 
@@ -16,9 +15,6 @@ typedef struct
 	int			numlumps;
 	int			infotableofs;
 } wadinfo_t;
-
-static VINT cd_pwad_cache_size = -1;
-static VINT cd_pwad_cache_num_lumps = 0;
 
 wadfile_t wadfile[MAXWADS];
 static VINT wadnum = 0;
@@ -62,55 +58,6 @@ void decode(unsigned char* input, unsigned char* output)
 /*
 ====================
 =
-= W_InitCDPWAD
-=
-====================
-*/
-
-void W_InitCDPWAD (int wadnum, const char *name)
-{
-	int 			l;
-	char 			*ptr;
-	wadfile_t 		*wad;
-
-	if (wadnum <= PWAD_NONE || wadnum >= MAXWADS)
-	{
-		I_Error ("wadnum %d", wadnum);
-		return;
-	}
-
-	if (wadnum == PWAD_CD)
-		cd_pwad_cache_size = -1;
-
-	if (name[0] == '\0')
-		return;
-
-	wad = &wadfile[wadnum];
-	wad->firstlump = wadfile[wadnum-1].numlumps;
-
-	wad = &wadfile[wadnum];
-	wad->firstlump = wadfile[wadnum-1].numlumps;
-	wad->fileptr = wadfile[0].fileptr;
-	return;
-	wad->cdlength = I_OpenCDFileByName(name, &wad->cdoffset);
-	if (wad->cdlength <= 0)
-		return;
-
-	l = sizeof(wadinfo_t);
-	if (I_ReadCDFile(l) < 0)
-		I_Error("Reading %d bytes failed", l);
-
-	ptr = I_GetCDFileBuffer();
-
-	if (D_strncasecmp(((wadinfo_t*)ptr)->identification,"PWAD",4))
-		I_Error ("Wad file doesn't have PWAD id\n");
-	wad->numlumps = LITTLELONG(((wadinfo_t*)ptr)->numlumps);
-	wad->infotableofs = LITTLELONG(((wadinfo_t*)ptr)->infotableofs);
-}
-
-/*
-====================
-=
 = W_Init
 =
 ====================
@@ -135,7 +82,9 @@ void W_Init (void)
 	infotableofs = BIGLONG(((wadinfo_t*)wad->fileptr)->infotableofs);
 	wad->lumpinfo = (lumpinfo_t *) (wad->fileptr + infotableofs);
 
-	W_InitCDPWAD(PWAD_CD, SOUNDS_PWAD_NAME);
+	/* PWAD_CD: a map's lumps (W_CacheWADLumps), numbered after the IWAD's */
+	wadfile[PWAD_CD].firstlump = wad->numlumps;
+	wadfile[PWAD_CD].fileptr = wad->fileptr;
 }
 
 /*
@@ -213,50 +162,13 @@ int W_CacheWADLumps (lumpinfo_t *li, int numlumps, VINT *lumps, boolean setpwad)
 */
 void W_LoadPWAD (int wadnum_)
 {
-	int i, l;
-	wadfile_t *wad;
-	lumpinfo_t *li;
-
 	if (wadnum_ == PWAD_NONE) {
 		wadnum = PWAD_NONE;
 		return;
 	}
 
 	wadnum = wadnum_;
-	wad = &wadfile[wadnum];
-
-	wad->numlumps = 0;
-	wad->cdlength = 0;
-	return;
-
-	I_OpenCDFileByOffset(wad->cdlength, wad->cdoffset);
-
-	if (wadnum == PWAD_CD && cd_pwad_cache_size != -1) {
-		wad->numlumps = cd_pwad_cache_num_lumps;
-		wad->lumpinfo = I_GetCDFileCache(cd_pwad_cache_size);
-		return;
-	}
-
-	I_SeekCDFile(wad->infotableofs, SEEK_SET);
-
-	l = wad->numlumps*sizeof(lumpinfo_t);
-	if (I_ReadCDFile(l) < 0)
-		I_Error("Reading %d bytes failed", l);
-
-	li = I_GetCDFileBuffer();
-	wad->lumpinfo = li;
-
-	for (i = 0; i < wad->numlumps; i++) {
-		li[i].filepos = LITTLELONG(li[i].filepos);
-		li[i].size = LITTLELONG(li[i].size);
-	}
-
-	if (wadnum == PWAD_CD)
-	{
-		cd_pwad_cache_size = l;
-		cd_pwad_cache_num_lumps = wad->numlumps;
-		I_SetCDFileCache(l);
-	}
+	wadfile[wadnum].numlumps = 0;
 }
 
 /*
@@ -576,11 +488,6 @@ void * W_ReadLumpData_(int lump, const char *func, void *dest, boolean compresse
 	else
 		D_memcpy(dest, src, BIGLONG(l->size));
 	return dest;
-}
-
-boolean W_IsIWad(int lump)
-{
-	return true;
 }
 
 boolean W_IsCompressed_(int lump, const char *func)

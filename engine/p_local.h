@@ -136,7 +136,7 @@ mobj_t *P_SpawnMobj2 (fixed_t x, fixed_t y, fixed_t z, mobjtype_t type, subsecto
 
 void 	P_RemoveMobj (mobj_t *th);
 void	P_FreeMobj(mobj_t* mobj);
-boolean	P_SetMobjState (mobj_t *mobj, statenum_t state) ATTR_DATA_CACHE_ALIGN;
+boolean	P_SetMobjState (mobj_t *mobj, statenum_t state);
 void 	P_MobjThinker (mobj_t *mobj);
 void 	P_PreSpawnMobjs(int count, int staticcount);
 
@@ -151,8 +151,8 @@ void 	P_SpawnBlood (fixed_t x, fixed_t y, fixed_t z, int damage);
 mobj_t	*P_SpawnMissile (mobj_t *source, mobj_t *dest, mobjtype_t type);
 void	P_SpawnPlayerMissile (mobj_t *source, mobjtype_t type);
 
-void	P_RunMobjBase2 (void) ATTR_DATA_CACHE_ALIGN __attribute__((noinline));
-void	P_RunMobjLate(void) ATTR_DATA_CACHE_ALIGN;
+void	P_RunMobjBase2 (void) __attribute__((noinline));
+void	P_RunMobjLate(void);
 
 void L_SkullBash (mobj_t *mo, mobj_t *target);
 void L_MissileHit (mobj_t *mo, mobj_t *target);
@@ -230,16 +230,14 @@ int 	P_PointOnLineSide (fixed_t x, fixed_t y, line_t *line);
 int 	P_PointOnDivlineSide (fixed_t x, fixed_t y, divline_t *line);
 
 // Side values of two vertices against a trace with a precomputed setup:
-// a = sc[0]*v->x + sc[1]*v->y + k, with sc = {tdy, -tdx, tdy, -tdx} and k
-// chosen by the caller, so that the sign bit marks the back side. On MARS
-// mac.w reads the vertex coordinates straight from memory; *v1 and *v2 are
-// stepped back while the multiplier finishes, so they're unchanged on return.
+// a = sc[0]*v->x + sc[1]*v->y + k, with sc = {tdy, -tdx} and k chosen by
+// the caller, so that the sign bit marks the back side.
 static ATTR_FORCE_INLINE
 void P_VertexSides(const int16_t *sc, fixed_t k,
-   mapvertex_t **v1, mapvertex_t **v2, fixed_t *a1, fixed_t *a2)
+   const mapvertex_t *v1, const mapvertex_t *v2, fixed_t *a1, fixed_t *a2)
 {
-   *a1 = sc[0] * (*v1)->x + sc[1] * (*v1)->y + k;
-   *a2 = sc[0] * (*v2)->x + sc[1] * (*v2)->y + k;
+   *a1 = sc[0] * v1->x + sc[1] * v1->y + k;
+   *a2 = sc[0] * v2->x + sc[1] * v2->y + k;
 }
 
 fixed_t	P_LineOpening (line_t *linedef);
@@ -325,11 +323,11 @@ typedef struct
    fixed_t  shootx, shooty, shootz; // location for puff/blood
 } lineattack_t;
 
-fixed_t P_AimLineAttack (lineattack_t *la, mobj_t *t1, angle_t angle, fixed_t distance) ATTR_DATA_CACHE_ALIGN;
+fixed_t P_AimLineAttack (lineattack_t *la, mobj_t *t1, angle_t angle, fixed_t distance);
 
-void P_LineAttack (lineattack_t *la, mobj_t *t1, angle_t angle, fixed_t distance, fixed_t slope, int damage) ATTR_DATA_CACHE_ALIGN;
+void P_LineAttack (lineattack_t *la, mobj_t *t1, angle_t angle, fixed_t distance, fixed_t slope, int damage);
 
-void P_RadiusAttack (mobj_t *spot, mobj_t *source, int damage) ATTR_DATA_CACHE_ALIGN;
+void P_RadiusAttack (mobj_t *spot, mobj_t *source, int damage);
 
 
 /*

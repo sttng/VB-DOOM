@@ -3,8 +3,6 @@
 #include "doomdef.h"
 #include "r_local.h"
 #include "vbport.h"
-#include "mars.h"
-#include "marshw.h"
 
 int16_t viewportWidth, viewportHeight;
 int16_t centerX, centerY;
@@ -77,9 +75,7 @@ uint16_t *xtoviewangle/*[SCREENWIDTH+1]*/;
 /* performance counters */
 /* */
 
-r_texcache_t r_texcache;
 
-static uint8_t *drawcode_ram;
 
 /*
 ===============================================================================
@@ -89,7 +85,7 @@ static uint8_t *drawcode_ram;
 ===============================================================================
 */
 
-static int SlopeAngle (unsigned int num, unsigned int den) ATTR_DATA_CACHE_ALIGN;
+static int SlopeAngle (unsigned int num, unsigned int den);
 
 static int SlopeAngle (unsigned num, unsigned den)
 {
@@ -227,9 +223,6 @@ void R_SetViewportSize(int num)
 {
 	int width, height;
 
-	while (!I_RefreshCompleted())
-		;
-
 	num %= numViewports;
 
 	width = viewports[num][0];
@@ -266,63 +259,13 @@ void R_SetViewportSize(int num)
 	weaponYpos = 0;
 
 	initmathtables = 2;
-	clearscreen = 2;
 
 	// refresh func pointers
-	R_SetDrawFuncs(false);
-
-	Mars_CommSlaveClearCache();
+	R_SetDrawFuncs();
 }
 
-static drawcol_t R_CopyDrawColCode_(const uint8_t *start, const uint8_t *end, uint8_t **next)
+void R_SetDrawFuncs(void)
 {
-	union {
-		uint8_t *dest;
-		drawcol_t func;
-	} u = { .dest = *next };
-	size_t size = (size_t)((uintptr_t)end - (uintptr_t)start);
-
-	D_memcpy(u.dest, start, size);
-	*next = u.dest + ((size + 3) & ~(size_t)3);
-	return u.func;
-}
-
-static drawspan_t R_CopyDrawSpanCode_(const uint8_t *start, const uint8_t *end, uint8_t **next)
-{
-	union {
-		uint8_t *dest;
-		drawspan_t func;
-	} u = { .dest = *next };
-	size_t size = (size_t)((uintptr_t)end - (uintptr_t)start);
-
-	D_memcpy(u.dest, start, size);
-	*next = u.dest + ((size + 3) & ~(size_t)3);
-	return u.func;
-}
-
-#define R_CopyDrawColCode(name,next) R_CopyDrawColCode_(name ## _start,name ## _end,next)
-#define R_CopyDrawSpanCode(name,next) R_CopyDrawSpanCode_(name ## _start,name ## _end,next)
-
-static void R_LoadDrawCode(boolean finale)
-{
-}
-
-void R_SetDrawFuncs(boolean finale)
-{
-	if (debugmode == DEBUGMODE_NODRAW)
-	{
-		drawcol = I_DrawColumnNoDraw;
-		drawcolnpo2 = I_DrawColumnNoDraw;
-		drawfuzzcol = I_DrawColumnNoDraw;
-		drawspan[0] = drawspan[1] = I_DrawSpanNoDraw;
-		draw4bcol = I_DrawColumnNoDraw;
-		draw4bcolnpo2 = I_DrawColumnNoDraw;
-		drawwallrun = NULL;
-		drawcollist = NULL;
-		drawspan_lowres = false;
-		goto done;
-	}
-
 	if (detailmode < detmode_potato || detailmode >= MAXDETAILMODES)
 		detailmode = DETAILMODE_DEFAULT;
 
@@ -371,14 +314,8 @@ void R_SetDrawFuncs(boolean finale)
 		}
 	}
 
-done:
 	drawspan_lowres = drawspan[0] == I_DrawSpanLow ||
 		drawspan[0] == I_DrawSpanPotatoLow;
-
-	R_LoadDrawCode(finale);
-
-	Mars_ClearCache();
-	Mars_CommSlaveClearCache();
 }
 
 int R_DefaultViewportSize(void)
@@ -409,15 +346,11 @@ D_printf ("R_InitData\n");
 	R_InitData ();
 D_printf ("Done\n");
 
-	R_InitTexCache(&r_texcache);
-
 	R_SetViewportSize(viewportNum);
-
-	R_EnableLowResMode(lowres);
 
 	framecount = 0;
 
-	R_SetDrawFuncs(false);
+	R_SetDrawFuncs();
 }
 
 /*
@@ -432,8 +365,8 @@ void R_SetTextureData(texture_t *tex, uint8_t *start, int size, boolean skiphead
 	int j;
 	int mipcount = 1;
 	int w = tex->width, h = tex->height;
-	jagobj_t *header = NULL;
-	uint8_t *data = skipheader ? R_SkipJagObjHeader(start, size, w, h, &header) : start;
+	pic_t *header = NULL;
+	uint8_t *data = skipheader ? R_SkipPicHeader(start, size, w, h, &header) : start;
 	uint8_t *end = start + size;
 #if MIPLEVELS > 1
 	boolean masked = tex->lumpnum >= firstsprite && tex->lumpnum < firstsprite + numsprites;
@@ -574,50 +507,9 @@ void R_FixupTextures(void)
 	}
 }
 
-/*
-==============
-=
-= R_SetupTextureCaches
-=
-==============
-*/
-void R_SetupTextureCaches(int gamezonemargin)
+void R_SetupLevel(void)
 {
-	int zonefree;
-	int cachezonesize;
-	void *margin;
-	const int zonemargin = gamezonemargin;
-	const int flatblocksize = sizeof(memblock_t) + ((sizeof(texcacheblock_t) + 15) & ~15) + 64*64 + 32;
-
-	/* textures are read straight from ROM */
-	goto nocache;
-	// functioning texture cache requires at least 8kb of ram
-	zonefree = Z_LargestFreeBlock(mainzone);
-	if (zonefree < zonemargin+flatblocksize)
-		goto nocache;
-
-	cachezonesize = zonefree - zonemargin - 128; // give the main zone some slack
-	if (cachezonesize < flatblocksize)
-		goto nocache;
-	
-	margin = Z_Malloc(zonemargin, PU_LEVEL);
-
-	R_InitTexCacheZone(&r_texcache, cachezonesize);
-
-	Z_Free(margin);
-	return;
-
-nocache:
-	R_InitTexCacheZone(&r_texcache, 0);
-}
-
-void R_SetupLevel(int gamezonemargin)
-{
-	R_SetupTextureCaches(gamezonemargin);
-
 	R_SetViewportSize(viewportNum);
-
-	R_EnableLowResMode(lowres);
 
 	curpalette = -1;
 }
@@ -745,9 +637,6 @@ static void R_Setup (int displayplayer, sector_t **vissectors_, int16_t *planeco
 /* */
 /* set up globals for new frame */
 /* */
-	if (debugmode == DEBUGMODE_NODRAW)
-		I_ClearFrameBuffer();
-
 	I_SetBankPage(segspage);
 
 	framecount++;	
@@ -774,16 +663,12 @@ static void R_Setup (int displayplayer, sector_t **vissectors_, int16_t *planeco
 	vd->viewcos = finecosine(vd->viewangle>>ANGLETOFINESHIFT);
 	vd->rcpcenterx = 0xffffffffu / (unsigned)centerX;
 	R_SetupViewTransform(&vd->xf, vd->viewx, vd->viewy, vd->viewcos, vd->viewsin);
-	SH2_DIVU_DVSR = stretchX;
-	SH2_DIVU_DVDNTH = 0x10000;
-	SH2_DIVU_DVDNTL = 0;
-	vd->rcpplanelight = SH2_DIVU_DVDNTL;
+	vd->rcpplanelight = vb_divu64(0x10000, 0, stretchX);
 
 	vd->displayplayer = displayplayer;
 	vd->lightlevel = SSEC_SECTOR(player->mo->subsector)->lightlevel;
 	vd->fixedcolormap = 0;
 
-	vd->sprscreenhalf = viewportWidth;
 
 	damagecount = player->damagecount;
 	bonuscount = player->bonuscount;
@@ -892,9 +777,6 @@ static void R_Setup (int displayplayer, sector_t **vissectors_, int16_t *planeco
 	vd->viswalls = (void*)tempbuf;
 	tempbuf += sizeof(*vd->viswalls) * MAXWALLCMDS / sizeof(*tempbuf);
 
-	vd->sortedvisplanes = (void *)tempbuf;
-	vd->gsortedvisplanes = NULL;
-
 	vd->gsortedsprites = (void *)tempbuf;
 	tempbuf += sizeof(*vd->gsortedsprites) * (MAXVISSPRITES+1) / sizeof(*tempbuf);
 
@@ -908,11 +790,7 @@ static void R_Setup (int displayplayer, sector_t **vissectors_, int16_t *planeco
 	vd->visplanes_hash = NULL;
 
 	tempbuf = (unsigned short*)(((intptr_t)tempbuf + 3) & ~3);
-	vd->columncache[0] = (uint8_t*)tempbuf;
-	tempbuf += sizeof(uint8_t) * COLUMN_CACHE_SIZE * 2 / sizeof(*tempbuf);
-
-	tempbuf = (unsigned short*)(((intptr_t)tempbuf + 3) & ~3);
-	vd->columncache[1] = (uint8_t*)tempbuf;
+	vd->columncache = (uint8_t*)tempbuf;
 	tempbuf += sizeof(uint8_t) * COLUMN_CACHE_SIZE * 2 / sizeof(*tempbuf);
 
 	if ((byte *)tempbuf > I_WorkBuffer() + I_WorkBufferFree())
@@ -920,8 +798,6 @@ static void R_Setup (int displayplayer, sector_t **vissectors_, int16_t *planeco
 
 	//I_Error("%d", ((uint16_t *)I_FrameBuffer() + 64*1024-0x100 - tempbuf) * 2);
 
-	I_SetThreadLocalVar(DOOMTLS_FRAMEBUFFER, viewportbuffer);
-	I_SetThreadLocalVar(DOOMTLS_COLUMNCACHE, vd->columncache[0]);
 
 	/* */
 	/* clear sprites */
@@ -929,25 +805,11 @@ static void R_Setup (int displayplayer, sector_t **vissectors_, int16_t *planeco
 	vd->vissprite_p = vd->vissprites;
 	vd->vispsprite_p = vd->vispsprites;
 
-	vd->vissectors = (volatile sector_t **)vissectors_;
+	vd->vissectors = vissectors_;
 	vd->lastvissector = vd->vissectors;	/* no subsectors visible yet */
-	vd->pvissector = vd->vissectors - 1;
-	vd->psecthing = NULL;
 
 	vd->planecols = planecols_;
 
-}
-
-
-void Mars_Sec_R_Setup(void)
-{
-	Mars_ClearCache();
-
-	if (detailmode != detmode_potato)
-		R_SetupPlaneColumns();
-
-	I_SetThreadLocalVar(DOOMTLS_FRAMEBUFFER, viewportbuffer);
-	I_SetThreadLocalVar(DOOMTLS_COLUMNCACHE, vd->columncache[1]);
 }
 
 
@@ -1036,11 +898,9 @@ void R_BSP (void) __attribute__((noinline));
 void R_WallPrep (void) __attribute__((noinline));
 void R_SpritePrep (void) __attribute__((noinline));
 boolean R_LatePrep (void) __attribute__((noinline));
-void R_Cache (void) __attribute__((noinline));
 void R_SegCommands (void) __attribute__((noinline));
 void R_DrawPlanes (void) __attribute__((noinline));
 void R_Sprites (void) __attribute__((noinline));
-void R_Update (void) __attribute__((noinline));
 
 /*
 ==============
@@ -1049,9 +909,6 @@ void R_Update (void) __attribute__((noinline));
 =
 ==============
 */
-
-extern	boolean	debugscreenactive;
-
 
 /* the timer only for the benchmark's breakdown (make EXTRA+=-DVB_BENCH_PARTS) */
 #if defined(VB_BENCH) && defined(VB_BENCH_PARTS)
@@ -1072,29 +929,22 @@ void R_RenderPlayerView(int displayplayer)
 
 	R_Setup(displayplayer, vissectors_+1, planecols_);
 
-	Mars_R_BeginWallPrep(drawworld);
-
 	t_bsp = R_FRT();
 	R_BSP();
 	t_bsp = R_FRT() - t_bsp;
 
-	Mars_R_EndWallPrep();
-
 	if (!drawworld)
-	{
-		Mars_R_SecWait();
 		return;
-	}
 
 	t_prep = R_FRT();
-	R_Cache();
+	if (detailmode != detmode_potato)
+		R_SetupPlaneColumns();
+	R_WallPrep();
 	t_prep = R_FRT() - t_prep;
 
 	t_segs = R_FRT();
 	R_SegCommands();
 	t_segs = R_FRT() - t_segs;
-
-	Mars_ClearCacheLine(&vd->lastsegclip);
 
 	if (vd->lastsegclip - vd->segclip > MAXOPENINGS)
 		I_Error("lastsegclip > MAXOPENINGS: %d", vd->lastsegclip - vd->segclip);
@@ -1116,8 +966,6 @@ void R_RenderPlayerView(int displayplayer)
 		R_DrawPlayerSprites();
 		I_WeaponEnd();
 	}
-	
-	R_Update();
 
 	t_total = R_FRT() - t_total;
 

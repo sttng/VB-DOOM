@@ -5,7 +5,6 @@
 */
 
 #include "r_local.h"
-#include "mars.h"
 #include <stdlib.h>
 
 // everything I_DrawSpriteCols and I_DrawMaskedCols need
@@ -26,16 +25,16 @@ typedef struct drawsprargs_s
    int        lightofs;   // masked segs: the texture's nibble, see PLANE_LIGHT
 } drawsprargs_t;
 
-static boolean R_SegBehindPoint(viswall_t *viswall, int dx, int dy) ATTR_DATA_CACHE_ALIGN;
-void R_DrawMaskedSegRange(viswall_t *seg, int x, int stopx) ATTR_DATA_CACHE_ALIGN;
-void R_DrawVisSprite(vissprite_t* vis, unsigned short* spropening, int x, int stopx) ATTR_DATA_CACHE_ALIGN;
-static void R_ClipVisSprite(vissprite_t *vis, unsigned short *spropening, int x1, int x2, viswall_t **walls) ATTR_DATA_CACHE_ALIGN;
-static void R_DrawSortedSprites(int* sortedsprites, int sprscreenhalf) ATTR_DATA_CACHE_ALIGN;
-static void R_DrawPSprites(int sprscreenhalf) ATTR_DATA_CACHE_ALIGN;
-void R_Sprites(void) ATTR_DATA_CACHE_ALIGN __attribute__((noinline));
+static boolean R_SegBehindPoint(viswall_t *viswall, int dx, int dy);
+void R_DrawMaskedSegRange(viswall_t *seg, int x, int stopx);
+void R_DrawVisSprite(vissprite_t* vis, unsigned short* spropening, int x, int stopx);
+static void R_ClipVisSprite(vissprite_t *vis, unsigned short *spropening, int x1, int x2, viswall_t **walls);
+static void R_DrawSortedSprites(int* sortedsprites);
+static void R_DrawPSprites(void);
+void R_Sprites(void) __attribute__((noinline));
 
-void I_DrawSpriteColsC(drawsprargs_t *drawargs, int x, int stopx, unsigned short *spropening) ATTR_DATA_CACHE_ALIGN;
-void I_DrawMaskedColsC(drawsprargs_t *drawargs, int x, int stopx, unsigned short *spropening) ATTR_DATA_CACHE_ALIGN;
+void I_DrawSpriteColsC(drawsprargs_t *drawargs, int x, int stopx, unsigned short *spropening);
+void I_DrawMaskedColsC(drawsprargs_t *drawargs, int x, int stopx, unsigned short *spropening);
 
 //
 // A patch column cursor: column col's first post and pixels. The posts and
@@ -310,8 +309,6 @@ void R_DrawMaskedSegRange(viswall_t *seg, int x, int stopx)
    drawargs.scalefrac  = seg->scalefrac + (x - seg->start) * seg->scalestep;
    drawargs.lightofs   = texture->lightofs;
 
-   I_SetThreadLocalVar(DOOMTLS_COLORMAP, dc_colormaps);
-
    I_DrawMaskedCols(&drawargs, x, stopx + 1, seg->clipbounds);
 }
 
@@ -335,8 +332,6 @@ void R_DrawVisSprite(vissprite_t *vis, unsigned short *spropening, int x, int st
    drawargs.dcol       = vis->colormap < 0 ? drawfuzzcol : drawcol;
    drawargs.texturemid = vis->texturemid;
    drawargs.colormap   = (vis->colormap < 0 ? -vis->colormap : vis->colormap) + R_SpriteLightOfs(vis->patchnum);
-
-   I_SetThreadLocalVar(DOOMTLS_COLORMAP, vis->colormap2 ? dc_colormaps2 : dc_colormaps);
 
    if (vb_ks)
       VB_SetDepth(MulHigh(vis->xscale, vb_ks));
@@ -492,21 +487,16 @@ nextwall:
    } while (ds != NULL);
 }
 
-static void R_DrawSortedSprites(int* sortedsprites, int sprscreenhalf)
+static void R_DrawSortedSprites(int* sortedsprites)
 {
    int i;
-   int x1 = 0, x2 = viewportWidth - 1;
+   const int x1 = 0, x2 = viewportWidth - 1;
    uint16_t spropening[SCREENWIDTH];
    int count = sortedsprites[0];
    viswall_t *walls[MAXWALLCMDS+1], **pwalls;
    viswall_t *ds;
 
-   if (sprscreenhalf > 0)
-      x2 = sprscreenhalf - 1;
-   else if (sprscreenhalf < 0)
-      x1 = -sprscreenhalf;
-
-   // compile the list of walls that clip sprites for this side part of the screen
+   // compile the list of walls that clip sprites
    pwalls = walls;
 
    ds = vd->lastwallcmd;
@@ -535,7 +525,7 @@ static void R_DrawSortedSprites(int* sortedsprites, int sprscreenhalf)
 
       ds = (vissprite_t *)(vd->vissprites + (sortedsprites[i] & 0xff));
 
-      // this CPU's part of the sprite
+      // within the view
       sx1 = ds->x1 < x1 ? x1 : ds->x1;
       sx2 = ds->x2 > x2 ? x2 : ds->x2;
 
@@ -560,18 +550,13 @@ static void R_DrawSortedSprites(int* sortedsprites, int sprscreenhalf)
    } while (ds != NULL);
 }
 
-static void R_DrawPSprites(int sprscreenhalf)
+static void R_DrawPSprites(void)
 {
     unsigned i;
     unsigned short spropening[SCREENWIDTH];
     viswall_t *spr;
     unsigned vph = viewportHeight;
-    int sx1 = 0, sx2 = viewportWidth - 1;   // this CPU's part of the screen
-
-    if (sprscreenhalf > 0)
-        sx2 = sprscreenhalf - 1;
-    else if (sprscreenhalf < 0)
-        sx1 = -sprscreenhalf;
+    const int sx1 = 0, sx2 = viewportWidth - 1;
 
     // draw psprites
     for (spr = vd->vispsprites; spr < vd->vispsprite_p; spr++)
@@ -593,39 +578,21 @@ static void R_DrawPSprites(int sprscreenhalf)
 }
 
 
-void Mars_Sec_R_DrawSprites()
-{  
-    Mars_ClearCacheLine(&vd->vissprites); // this will also take care of vispsprite_p, vissprite_p & sprscreenhalf
-
-    // mobj sprites, sorted by either CPU
-    R_DrawSortedSprites(vd->gsortedsprites, -vd->sprscreenhalf);
-
-    if (!vb_kp)
-        R_DrawPSprites(-vd->sprscreenhalf);
-}
-
-
 //
 // Render all sprites
 //
 void R_Sprites(void)
 {
-   Mars_R_BeginDrawSprites();
-
-   Mars_ClearCacheLine(&vd->vissprites); // this will also take care of vispsprite_p, vissprite_p & sprscreenhalf
-
-   R_DrawSortedSprites(vd->gsortedsprites, vd->sprscreenhalf);
+   R_DrawSortedSprites(vd->gsortedsprites);
 
    // in stereo the weapon comes after the warp: R_DrawPlayerSprites
    if (!vb_kp)
-      R_DrawPSprites(vd->sprscreenhalf);
-
-   Mars_R_EndDrawSprites();
+      R_DrawPSprites();
 }
 
 void R_DrawPlayerSprites(void)
 {
-   R_DrawPSprites(0);   // all of the screen
+   R_DrawPSprites();
 }
 
 // EOF

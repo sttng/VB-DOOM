@@ -19,7 +19,6 @@
 
 #include "doomdef.h"
 #include "r_local.h"
-#include "mars.h"
 #include "vbport.h"
 
 uint8_t *vb_back_l, *vb_back_r;
@@ -37,9 +36,6 @@ static const uint8_t *vb_cmap8;      /* VBCMAP8: same, packed to a byte (left ni
 static uint8_t vb_lum[256];          /* palette index -> 0..12 level */
 static uint8_t vb_dark[256];         /* darken every 2-bit pixel of a byte by one step */
 
-int8_t *dc_colormaps, *dc_colormaps2;
-int8_t *dc_hcolormaps, *dc_hcolormaps2;
-int8_t *dc_lcolormaps, *dc_lcolormaps2;
 
 /* view placement on screen, in screen pixels */
 static int view_x0, view_y0;
@@ -64,9 +60,6 @@ void R_InitColormaps(void)
 	vb_cmap = W_POINTLUMPNUM(l);
 	l = W_CheckNumForName("VBCMAP8");
 	vb_cmap8 = l < 0 ? NULL : W_POINTLUMPNUM(l);
-	dc_colormaps = dc_colormaps2 = (int8_t *)vb_cmap;
-	dc_hcolormaps = dc_hcolormaps2 = (int8_t *)vb_cmap;
-	dc_lcolormaps = dc_lcolormaps2 = (int8_t *)vb_cmap;
 }
 
 void vb_init_shades(const uint8_t *pal)
@@ -150,19 +143,13 @@ pixel_t *I_FrameBuffer(void)
 	return (pixel_t *)vb_back_l;
 }
 
-pixel_t *I_OverwriteBuffer(void)
-{
-	return I_FrameBuffer();
-}
-
 int I_FrameBufferHeight(void) { return 224; }
-int I_IsPAL(void) { return 0; }
 
 extern short sbar_height;
 
 int I_ViewportYPos(void)
 {
-	/* in 32X screen lines: centered in the area above the status bar */
+	/* in UI lines (320x224): centered in the area above the status bar */
 	int avail = 224 - 32;
 	int y = (avail - viewportHeight * 2) / 2;
 	return y & ~15;
@@ -185,11 +172,6 @@ void I_ClearFrameBuffer(void)
 	/* the VIP clears the back buffer during every flip */
 }
 
-void I_ResetLineTable(void) { }
-void I_StoreScreenCopy(void) { }
-void I_RestoreScreenCopy(void) { }
-void I_SwapScreenCopy(void) { }
-void I_LoadFonts(void) { }
 
 /* ------------------------------------------------------------------------ */
 /* 3D view column drawers
@@ -661,9 +643,6 @@ void I_DrawFuzzColumnLow(int dc_x, int dc_yl, int dc_yh, int light, fixed_t frac
 	I_DrawFuzzColumn(dc_x, dc_yl, dc_yh, light, frac, fracstep, dc_source, dc_texheight);
 }
 
-void I_DrawColumnNoDraw(int dc_x, int dc_yl, int dc_yh, int light, fixed_t frac_,
-	fixed_t fracstep, inpixel_t* dc_source, int dc_texheight) { }
-
 /* ------------------------------------------------------------------------ */
 /* spans: one rendered row = one nibble in each of two screen columns */
 
@@ -918,11 +897,8 @@ void I_DrawSpanPotato(int ds_y, int ds_x1, int ds_x2, int light, fixed_t ds_xfra
 	I_DrawSpanPotatoLow(ds_y, ds_x1, ds_x2, light, ds_xfrac, ds_yfrac, ds_xstep, ds_ystep, ds_source, dc_texheight);
 }
 
-void I_DrawSpanNoDraw(int ds_y, int ds_x1, int ds_x2, int light, fixed_t ds_xfrac,
-	fixed_t ds_yfrac, fixed_t ds_xstep, fixed_t ds_ystep, inpixel_t* ds_source, int dc_texheight) { }
-
 /* ------------------------------------------------------------------------ */
-/* 2D: single screen pixels, 320x224 32X coordinates centered on 384 */
+/* 2D: single screen pixels, the 320x224 UI coordinates centered on 384 */
 
 static inline void pset(int x, int y, unsigned v)
 {
@@ -944,9 +920,9 @@ static inline unsigned dither2(int level, int x, int y)
    status bar world's characters, which persist across flips */
 int vb_sbar_chr;
 static int sbar_ready, sbar_h;
-static void vb_sbar_obj(jagobj_t *jo, int x, int y, int src_x, int src_y, int src_w, int src_h);
+static void vb_sbar_obj(pic_t *jo, int x, int y, int src_x, int src_y, int src_w, int src_h);
 
-static void vb_draw_vbobj(jagobj_t *jo, int x, int y, int src_x, int src_y, int src_w, int src_h)
+static void vb_draw_vbobj(pic_t *jo, int x, int y, int src_x, int src_y, int src_w, int src_h)
 {
 	int width = BIGSHORT(jo->width), height = BIGSHORT(jo->height);
 	int nw = BIGSHORT(jo->index);
@@ -1014,7 +990,7 @@ static void vb_draw_vbobj(jagobj_t *jo, int x, int y, int src_x, int src_y, int 
 
 /* a picture without mask (depth 4) at x (320-wide) and y (multiple of 16),
    into the left (eyes & 1) and right (eyes & 2) eye: the start-up screens */
-ATTR_LATE_CODE void I_DrawPicEyes(jagobj_t *jo, int x, int y, int eyes)
+ATTR_LATE_CODE void I_DrawPicEyes(pic_t *jo, int x, int y, int eyes)
 {
 	const int width = BIGSHORT(jo->width), nw = BIGSHORT(jo->index);
 	const uint32_t *src = (const uint32_t *)jo->data;
@@ -1035,8 +1011,8 @@ ATTR_LATE_CODE void I_DrawPicEyes(jagobj_t *jo, int x, int y, int eyes)
 	}
 }
 
-/* the same through DrawJagobj: from the top of the screen, both eyes */
-static ATTR_LATE_CODE void vb_draw_vbpic(jagobj_t *jo, int x)
+/* the same through DrawPic: from the top of the screen, both eyes */
+static ATTR_LATE_CODE void vb_draw_vbpic(pic_t *jo, int x)
 {
 	const int width = BIGSHORT(jo->width), nw = BIGSHORT(jo->index);
 	const int n = nw < VB_SCREEN_H / 16 ? nw : VB_SCREEN_H / 16;
@@ -1062,7 +1038,7 @@ static ATTR_LATE_CODE void vb_draw_vbpic(jagobj_t *jo, int x)
 	}
 }
 
-void DrawJagobj2(jagobj_t *jo, int x, int y, int src_x, int src_y, int src_w, int src_h, pixel_t *fb)
+void DrawPic2(pic_t *jo, int x, int y, int src_x, int src_y, int src_w, int src_h, pixel_t *fb)
 {
 	int width = BIGSHORT(jo->width), height = BIGSHORT(jo->height);
 	int depth = BIGSHORT(jo->depth);
@@ -1102,24 +1078,24 @@ void DrawJagobj2(jagobj_t *jo, int x, int y, int src_x, int src_y, int src_w, in
 	}
 }
 
-void DrawJagobj(jagobj_t *jo, int x, int y)
+void DrawPic(pic_t *jo, int x, int y)
 {
-	DrawJagobj2(jo, x, y, 0, 0, 0, 0, NULL);
+	DrawPic2(jo, x, y, 0, 0, 0, 0, NULL);
 }
 
-void DrawJagobjLump(int lumpnum, int x, int y, int *ow, int *oh)
+void DrawPicLump(int lumpnum, int x, int y, int *ow, int *oh)
 {
-	jagobj_t *jo;
+	pic_t *jo;
 	int packed;
 	if (lumpnum < 0)
 		return;
 	/* a packed picture is unpacked into the zone (W_POINTLUMPNUM's buffer is
 	   the back buffer) */
 	packed = W_IsCompressed(lumpnum);
-	jo = packed ? W_CacheLumpNum(lumpnum, PU_STATIC) : (jagobj_t *)W_POINTLUMPNUM(lumpnum);
+	jo = packed ? W_CacheLumpNum(lumpnum, PU_STATIC) : (pic_t *)W_POINTLUMPNUM(lumpnum);
 	if (ow) *ow = BIGSHORT(jo->width);
 	if (oh) *oh = BIGSHORT(jo->height);
-	DrawJagobj(jo, x, y);
+	DrawPic(jo, x, y);
 	if (packed)
 		Z_Free(jo);
 }
@@ -1178,15 +1154,13 @@ void EraseBlock(int x, int y, int width, int height)
 	if (vb_sbar_chr && sbar_ready == 1)
 		vb_sbar_erase(x, y, width, height);
 }
-void DrawTiledBackground2(int flat) { }
-void DrawTiledBackground(void) { }
 
 /* the status bar: a VIP world (BGMap 0, characters in CHR block 2), drawn
    by the VIP at every flip after it clears the new back pair */
 #define SBAR_CHR0   1024                 /* first char of CHR block 2 */
 #define SBAR_MAPROW 8                    /* rows 0-7 of BGMap 0 hold SPTR globals */
 /* ST_Init: the bar's picture into the characters */
-ATTR_LATE_CODE void I_InitSbar(jagobj_t *jo)
+ATTR_LATE_CODE void I_InitSbar(pic_t *jo)
 {
 	int w, h, nw, cx, cy;
 	const uint32_t *src;
@@ -1253,7 +1227,7 @@ static void vb_sbar_erase(int x, int y, int w, int h)
 /* a 2-bit picture into the bar's characters; y is a screen row. A character
    column at a time: rows of 8 pixels (value, mask) are gathered, then
    written with one read and write each */
-static void vb_sbar_obj(jagobj_t *jo, int x, int y, int src_x, int src_y, int src_w, int src_h)
+static void vb_sbar_obj(pic_t *jo, int x, int y, int src_x, int src_y, int src_w, int src_h)
 {
 	volatile uint16_t *chr = (volatile uint16_t *)(VB_VRAM_PTR + VB_CHR2);
 	const int nw = BIGSHORT(jo->index);

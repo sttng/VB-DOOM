@@ -25,14 +25,14 @@
 */
 
 #include "doomdef.h"
-#include "mars.h"
+#include "vbport.h"
 #include "r_local.h"
 
 #define SRAM_MAGIC1		0xDE
 #define SRAM_MAGIC2		0xAD
 
 #define SRAM_VERSION	4
-#define SRAM_OPTVERSION	4
+#define SRAM_OPTVERSION	5
 #define SRAM_MAXSLOTS	10
 #define SRAM_SLOTSIZE	200
 
@@ -42,7 +42,7 @@ typedef struct __attribute((packed))
 	uint8_t skill;
 	uint8_t netgame;
 	uint8_t mapnumber;
-	char wadname[32];
+	char unused[32];       /* was a WAD name: kept for older saves */
 	char mapname[32];
 
 	playerresp_t resp[MAXPLAYERS];
@@ -59,12 +59,7 @@ typedef struct __attribute((packed))
 	int8_t musictype;
 	uint8_t magic1;
 	int8_t alwaysrun;
-	int8_t unused2;        /* was the 32X strafe button setting */
 	uint8_t magic2;
-	int8_t unused;         /* was the 32X widescreen setting */
-	int8_t unused3;        /* was the 32X YABC D-pad setting */
-	int8_t sfxdriver;
-	char spcmDir[9];
 	int8_t lowres;
 	uint8_t ticsperframe;
 	int8_t handedness;
@@ -87,7 +82,7 @@ void ReadGame(int slotnumber)
 
 	D_memset(&sg, 0, sizeof(savegame_t));
 
-	Mars_ReadSRAM((void*)&sg, offset, sizeof(savegame_t));
+	I_ReadSRAM((void*)&sg, offset, sizeof(savegame_t));
 
 	if (sg.version != SRAM_VERSION)
 		return;
@@ -113,10 +108,9 @@ static void SaveGameExt(int slotnumber, int mapnum, const char *mapname)
 	sg.netgame = netgame;
 	sg.mapnumber = mapnum & 0xFF;
 	D_snprintf(sg.mapname, sizeof(sg.mapname), "%s", mapname);
-	D_snprintf(sg.wadname, sizeof(sg.wadname), "%s", cd_pwad_name);
 	D_memcpy(sg.resp, playersresp, sizeof(playerresp_t)*MAXPLAYERS);
 
-	Mars_WriteSRAM((void*)&sg, offset, sizeof(savegame_t));
+	I_WriteSRAM((void*)&sg, offset, sizeof(savegame_t));
 }
 
 void SaveGame(int slotnumber)
@@ -129,9 +123,8 @@ void QuickSave(int nextmap, const char *mapname)
 	SaveGameExt(0, nextmap, mapname);
 }
 
-boolean GetSaveInfo(int slotnumber, VINT* mapnum, VINT* skill, VINT *mode, char *wadname, char *mapname)
+boolean GetSaveInfo(int slotnumber, VINT* mapnum, VINT* skill, VINT *mode, char *mapname)
 {
-	int i;
 	savegame_t sg;
 	const int offset = slotnumber * SRAM_SLOTSIZE;
 
@@ -140,25 +133,18 @@ boolean GetSaveInfo(int slotnumber, VINT* mapnum, VINT* skill, VINT *mode, char 
 
 	D_memset(&sg, 0, sizeof(savegame_t));
 
-	Mars_ReadSRAM((void*)&sg, offset, sizeof(savegame_t));
+	I_ReadSRAM((void*)&sg, offset, sizeof(savegame_t));
 
 	if (sg.version != SRAM_VERSION)
 		return false;
 	if (sg.netgame >= gt_deathmatch)
 		sg.netgame = gt_single;
-	/* the names may lack their 0 if the SRAM was damaged */
-	sg.wadname[sizeof(sg.wadname) - 1] = '\0';
+	/* the name may lack its 0 if the SRAM was damaged */
 	sg.mapname[sizeof(sg.mapname) - 1] = '\0';
 
 	*mapnum = sg.mapnumber;
 	*skill = sg.skill;
 	*mode = sg.netgame;
-
-	// strip the leading /'s
-	for (i = 0; sg.wadname[i] == '/'; i++) {
-		;
-	}
-	D_snprintf(wadname, sizeof(sg.wadname) -  i, "%s", &sg.wadname[i]);
 
 	D_snprintf(mapname, sizeof(sg.mapname), "%s", sg.mapname);
 
@@ -173,7 +159,7 @@ int SaveCount(void)
 
 	// the last slot is used for storing game options
 	for (i = 0; i < optslotnumber; i++) {
-		Mars_ReadSRAM(&temp, offset, 1);
+		I_ReadSRAM(&temp, offset, 1);
 		if (temp != SRAM_VERSION)
 			break;
 		offset += SRAM_SLOTSIZE;
@@ -201,15 +187,13 @@ static void SaveOptions(void)
 	so.musictype = musictype;
 	so.ticsperframe = ticsperframe;
 	so.alwaysrun = alwaysrun;
-	so.sfxdriver = sfxdriver;
 	so.handedness = handedness;
 	so.norumble = !rumble;
 	so.magic1 = SRAM_MAGIC1;
 	so.magic2 = SRAM_MAGIC2;
 	so.lowres = lowres;
-	D_snprintf(so.spcmDir, sizeof(so.spcmDir), "%s", spcmDir);
 
-	Mars_WriteSRAM((void*)&so, optslotoffset, sizeof(saveopts_t));
+	I_WriteSRAM((void*)&so, optslotoffset, sizeof(saveopts_t));
 }
 
 static void ReadOptions(void)
@@ -218,7 +202,7 @@ static void ReadOptions(void)
 
 	D_memset(&so, 0, sizeof(saveopts_t));
 
-	Mars_ReadSRAM((void*)&so, optslotoffset, sizeof(saveopts_t));
+	I_ReadSRAM((void*)&so, optslotoffset, sizeof(saveopts_t));
 
 	if (so.version != SRAM_OPTVERSION)
 		return;
@@ -229,9 +213,7 @@ static void ReadOptions(void)
 		so.sfxvolume = 64;
 	if (so.musicvolume > 64)
 		so.musicvolume = 64;
-	if (so.musictype < mustype_none || so.musictype > mustype_spcm)
-		so.musictype = mustype_fm;
-	if (so.musictype >= mustype_cd && !S_CDAvailable())
+	if (so.musictype < mustype_none || so.musictype > mustype_fm)
 		so.musictype = mustype_fm;
 	if (so.ticsperframe < MINTICSPERFRAME || so.ticsperframe > MAXTICSPERFRAME)
 		so.ticsperframe = MINTICSPERFRAME;
@@ -239,8 +221,6 @@ static void ReadOptions(void)
 		so.alwaysrun = 0;
 	if (so.viewport < 0 || so.viewport >= numViewports)
 		so.viewport = R_DefaultViewportSize();
-	if (so.sfxdriver < 0 || so.sfxdriver > 2)
-		so.sfxdriver = 0;
 	if (so.handedness < 0 || so.handedness > 1)
 		so.handedness = 0;
 	if (so.norumble < 0 || so.norumble > 1)
@@ -253,13 +233,9 @@ static void ReadOptions(void)
 	musictype = so.musictype;
 	ticsperframe = so.ticsperframe;
 	alwaysrun = so.alwaysrun;
-	sfxdriver = so.sfxdriver;
 	lowres = so.lowres;
 	handedness = so.handedness;
 	rumble = !so.norumble;
-
-	so.spcmDir[sizeof(so.spcmDir)-1] = '\0';
-	D_snprintf(spcmDir, sizeof(spcmDir), "%s", so.spcmDir);
 }
 
 void ClearEEProm(void)
@@ -268,7 +244,7 @@ void ClearEEProm(void)
 
 	D_memset(&so, 0, sizeof(saveopts_t));
 
-	Mars_WriteSRAM((void*)&so, optslotoffset, sizeof(saveopts_t));
+	I_WriteSRAM((void*)&so, optslotoffset, sizeof(saveopts_t));
 }
 
 void ReadEEProm(void)
@@ -279,7 +255,6 @@ void ReadEEProm(void)
 	musictype = mustype_fm;
 	alwaysrun = 0;
 	ticsperframe = MINTICSPERFRAME;
-	sfxdriver = 0;
 	detailmode = DETAILMODE_DEFAULT;
 	lowres = false;
 	handedness = 0;

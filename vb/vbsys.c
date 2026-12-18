@@ -1,79 +1,12 @@
 /*
-  vbsys.c - Virtual Boy system layer, in place of d32xr's marsnew.c and
-  marsonly.c: the second SH-2's jobs (run in turn), divides, memory, time,
-  controls, frame pacing, HUD messages, errors, the timing test.
+  vbsys.c - Virtual Boy system layer: divides, memory, time, controls,
+  frame pacing, HUD messages, errors, the timing test.
 */
 
 #include "doomdef.h"
 #include "r_local.h"
-#include "mars.h"
 #include "vbport.h"
 #include <stdarg.h>
-
-/* ------------------------------------------------------------------------ */
-/* the 32X's COMM registers and second CPU: its jobs run where d32xr would
-   wait for it (mars.h) */
-
-volatile uint32_t vb_comm4, vb_comm6;
-vb_divu_t vb_divu;
-
-typedef struct { uint32_t v[8]; } vb_tls_t;
-static vb_tls_t tls_pri, tls_sec;
-uint32_t *vb_tls = tls_pri.v;
-
-static int sec_running;
-
-void vb_run_secondary(void)
-{
-	int cmd;
-	uint32_t *savetls;
-
-	if (sec_running)
-		return;
-
-	cmd = MARS_SYS_COMM4;
-	if (cmd == MARS_SECCMD_NONE)
-		return;
-
-	sec_running = 1;
-	savetls = vb_tls;
-	vb_tls = tls_sec.v;
-
-	switch (cmd) {
-	case MARS_SECCMD_R_WALL_PREP_NODRAW:
-		Mars_Sec_R_Setup();
-		Mars_Sec_R_WallPrep();
-		break;
-	case MARS_SECCMD_R_WALL_PREP:
-		Mars_Sec_R_Setup();
-		Mars_Sec_R_WallPrep();
-		Mars_Sec_R_SegCommands();
-		Mars_Sec_R_PreDrawPlanes();
-		break;
-	case MARS_SECCMD_R_DRAW_PLANES:
-		Mars_Sec_R_DrawPlanes();
-		Mars_Sec_R_SpritePrep();
-		break;
-	case MARS_SECCMD_R_DRAW_SPRITES:
-		Mars_Sec_R_DrawSprites();
-		break;
-	case MARS_SECCMD_M_ANIMATE_FIRE:
-		Mars_Sec_M_AnimateFire();
-		break;
-	case MARS_SECCMD_AM_DRAW:
-		Mars_Sec_AM_Drawer();
-		break;
-	case MARS_SECCMD_P_SIGHT_CHECKS:
-		Mars_Sec_P_CheckSights();
-		break;
-	default:
-		break;
-	}
-
-	vb_tls = savetls;
-	MARS_SYS_COMM4 = MARS_SECCMD_NONE;
-	sec_running = 0;
-}
 
 /* unsigned 64/32 -> 32 divide, u1 < v (Hacker's Delight divlu), with 32-bit
    divides: libgcc's 64-bit divide is slow */
@@ -252,22 +185,16 @@ byte *I_WadBase(void)
 }
 
 /* ------------------------------------------------------------------------ */
-/* globals the 32X layer defined */
+/* globals the engine reads */
 
 VINT vb_showfps;      /* Options > Video > Show fps */
 int vb_prof[3];       /* this frame's game logic, 3D view, wait for the display (20 us units) */
 VINT COLOR_WHITE = 4;
 VINT COLOR_BLACK = 0;
-VINT debugmode = DEBUGMODE_NONE;
-boolean debugscreenactive = false;
 VINT lasttics = 0;
 static int lastticcount = 0;
 VINT sfxvolume = 64, musicvolume = 64;
-VINT sfxdriver = 0, musictype = 0;
-char spcmDir[9] = "";
-uint16_t mars_framebuffer_height = 224;
-uint16_t mars_refresh_hz = 60;
-uint16_t mars_cd_ok = 0;
+VINT musictype = 0;
 
 /* ------------------------------------------------------------------------ */
 /* init */
@@ -327,7 +254,7 @@ void I_Init(void)
 
 int I_GetTime(void)
 {
-	return mars_vblank_count;
+	return vb_vblank_count;
 }
 
 
@@ -335,11 +262,6 @@ int I_GetTime(void)
 int I_GetFRTCounter(void)
 {
 	return vb_hal_frt();
-}
-
-int Mars_FRTCounter2Msec(int c)
-{
-	return c / 50; /* 20us units */
 }
 
 /* ------------------------------------------------------------------------ */
@@ -370,7 +292,7 @@ int I_ReadControls(void)
 	if (k & K_RD) b |= BT_PWEAPN;
 	if (k & K_A)  b |= BT_A | BT_ATTACK;
 	if (k & K_B)  b |= BT_B | BT_USE;
-	/* X, Y, Z: the 32X's buttons of the god mode cheat (menu open: X Y Z Up) */
+	/* BT_X, BT_Y, BT_Z: the god mode cheat (menu open: X Y Z Up) */
 	if (k & K_LT) b |= BT_STRAFELEFT | BT_X;
 	if (k & K_RT) b |= BT_STRAFERIGHT | BT_Y;
 	if (k & K_RR) b |= BT_Z;
@@ -387,8 +309,6 @@ int I_ReadMouse(int *pmx, int *pmy) { *pmx = *pmy = 0; return 0; }
 /* ------------------------------------------------------------------------ */
 /* frame pacing */
 
-boolean I_RefreshCompleted(void) { return true; }
-boolean I_RefreshLatched(void) { return true; }
 
 volatile unsigned vb_wd;      /* frames since the last flip (vbhal.c's watchdog) */
 
@@ -426,7 +346,7 @@ void I_Update(void)
 	vb_hal_pad_start();     /* ready when I_ReadControls() asks */
 
 	{
-		const int ticwait = (demoplayback || demorecording ? 4 : ticsperframe);
+		const int ticwait = (demoplayback ? 4 : ticsperframe);
 		do {
 			ticcount = I_GetTime();
 		} while (ticcount - lastticcount < ticwait);
@@ -489,7 +409,6 @@ void HUD_Drawer(void)
 	}
 }
 
-void I_DebugScreen(void) { }
 
 /* ------------------------------------------------------------------------ */
 /* errors */

@@ -4,15 +4,15 @@
 #include "doomdef.h"
 #include "p_local.h"
 
-fixed_t P_AproxDistance(fixed_t dx, fixed_t dy) ATTR_DATA_CACHE_ALIGN;
-int P_PointOnLineSide(fixed_t x, fixed_t y, line_t* line) ATTR_DATA_CACHE_ALIGN;
-int P_PointOnDivlineSide(fixed_t x, fixed_t y, divline_t* line) ATTR_DATA_CACHE_ALIGN;
-fixed_t P_LineOpening(line_t* linedef) ATTR_DATA_CACHE_ALIGN;
-void P_UnsetThingPosition(mobj_t* thing) ATTR_DATA_CACHE_ALIGN;
-void P_SetThingPosition(mobj_t* thing) ATTR_DATA_CACHE_ALIGN;
-void P_SetThingPosition2(mobj_t* thing, subsector_t *ss) ATTR_DATA_CACHE_ALIGN;
-boolean P_BlockLinesIterator(int x, int y, boolean(*func)(line_t*, void*), void *userp) ATTR_DATA_CACHE_ALIGN;
-boolean P_BlockThingsIterator(int x, int y, boolean(*func)(mobj_t*, void*), void *userp) ATTR_DATA_CACHE_ALIGN;
+fixed_t P_AproxDistance(fixed_t dx, fixed_t dy);
+int P_PointOnLineSide(fixed_t x, fixed_t y, line_t* line);
+int P_PointOnDivlineSide(fixed_t x, fixed_t y, divline_t* line);
+fixed_t P_LineOpening(line_t* linedef);
+void P_UnsetThingPosition(mobj_t* thing);
+void P_SetThingPosition(mobj_t* thing);
+void P_SetThingPosition2(mobj_t* thing, subsector_t *ss);
+boolean P_BlockLinesIterator(int x, int y, boolean(*func)(line_t*, void*), void *userp);
+boolean P_BlockThingsIterator(int x, int y, boolean(*func)(mobj_t*, void*), void *userp);
 
 /*
 ===================
@@ -332,7 +332,6 @@ boolean P_BlockLinesIterator (int x, int y, blocklinesiter_t func, void *userp )
 	{
 		int l = *list;
 		list++;
-		__asm__ ("" : "+r" (list)); // keeps GCC from turning *list++ into list[-1]
 		if (__builtin_expect(l == -1, 0))
 			break;
 

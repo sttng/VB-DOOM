@@ -55,17 +55,7 @@ typedef struct
 enum
 {
 	mustype_none,
-	mustype_fm,
-	mustype_cd,
-	mustype_spcm,
-	mustype_spcmhack, 				/* forces refresh of the current SPCM dir */
-};
-
-enum
-{
-	sfxdriver_auto,
-	sfxdriver_mcd,
-	sfxdriver_pwm,
+	mustype_fm
 };
 
 extern	sfxchannel_t	sfxchannels[SFXCHANNELS];
@@ -89,21 +79,15 @@ extern	int		samplecount;		/* 22khz sample counter in DSP memory */
 
 extern	VINT	musictype;
 
-extern 	char 	spcmDir[9];
-
 extern 	VINT 	sfxdsstart;
 
 /*============================================================================ */
 
 void S_Init(void);
-void S_InitMusic(void);
 void S_Clear (void);
 void S_StartSound(mobj_t *mobj, int sound_id);
 void S_StartPositionedSound(mobj_t* mobj, int sound_id, getsoundpos_t getpos);
 void S_StartFixedSound(int sound_id, fixed_t *origin);
 void S_UpdateSounds(void);
 int S_PreUpdateSounds(void); // returns the number of sound channels currently playing
-int S_CDAvailable(void);
 void S_SetMusicType(int t);
-void S_SetSPCMDir(const char *dir);
-void S_DeInitMusic(void);

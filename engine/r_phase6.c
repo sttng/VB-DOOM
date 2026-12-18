@@ -5,7 +5,6 @@
 */
 
 #include "r_local.h"
-#include "mars.h"
 
 #define MIPSCALE 0x20000
 #define LIGHTZSHIFT	10
@@ -20,17 +19,17 @@ typedef struct
    VINT      runbits;       // log2(height) if drawwallrun can draw it, else 0
 
    // decals stuff: a mip with decals gets R_DrawDecalColumn as its drawcol
-   // and itself as its colormaps (R_DrawSeg sets the TLS colormap to it);
-   // the wrapper composites the column, then calls the real drawer
+   // (R_DrawSeg points decalmip to the mip); the wrapper composites the
+   // column, then calls the real drawer
    VINT       texcolnum;     // set by R_DrawSeg before each call
    VINT       lastcol;
    texture_t *tex;
-   int8_t    *colormaps;
    uint8_t   *columncache;
-   drawcol_t  decaldrawcol;  // the real drawer and colormaps
-   int8_t    *decalcolormaps;
+   drawcol_t  decaldrawcol;  // the real drawer
    VINT       miplevel;
 } drawmip_t;
+
+static drawmip_t *decalmip;     // the mip R_DrawDecalColumn draws, set by R_DrawSeg
 
 typedef struct drawtex_s
 {
@@ -60,23 +59,17 @@ typedef struct
 
     int skypitch;
     int skylight;
-    int8_t *skycolormaps;
     uint16_t skyangle;
     VINT skywidthmask;
    inpixel_t *skydata;
 } seglocal_t;
 
-static atomic_flag seg_lock = ATOMIC_FLAG_INIT;
-
-#define R_LockSeg() do { while (atomic_flag_test_and_set(&seg_lock)); } while (0)
-#define R_UnlockSeg() do { atomic_flag_clear(&seg_lock); } while (0)
-
-static void R_DrawSeg(seglocal_t *lseg, unsigned short *restrict clipbounds) ATTR_DATA_CACHE_ALIGN __attribute__((noinline));
-static void R_DrawSegSky(seglocal_t *lseg, unsigned short *restrict clipbounds) ATTR_DATA_CACHE_ALIGN __attribute__((noinline));
-static void R_SetupDrawTexture(drawtex_t *drawtex, texture_t *tex, fixed_t texturemid, fixed_t topheight, fixed_t bottomheight) ATTR_DATA_CACHE_ALIGN;
+static void R_DrawSeg(seglocal_t *lseg, unsigned short *restrict clipbounds) __attribute__((noinline));
+static void R_DrawSegSky(seglocal_t *lseg, unsigned short *restrict clipbounds) __attribute__((noinline));
+static void R_SetupDrawTexture(drawtex_t *drawtex, texture_t *tex, fixed_t texturemid, fixed_t topheight, fixed_t bottomheight);
 static void R_DrawDecalColumn(int dc_x, int dc_yl, int dc_yh, int light, fixed_t frac,
-    fixed_t fracstep, inpixel_t *dc_source, int dc_texheight) ATTR_DATA_CACHE_ALIGN __attribute__((noinline));
-void R_SegCommands(void) ATTR_DATA_CACHE_ALIGN __attribute__((noinline));
+    fixed_t fracstep, inpixel_t *dc_source, int dc_texheight) __attribute__((noinline));
+void R_SegCommands(void) __attribute__((noinline));
 
 #if MIPLEVELS == 1
 //
@@ -223,8 +216,7 @@ static void R_DrawSeg(seglocal_t *lseg, unsigned short *restrict clipbounds)
                 continue;
             }
 
-            // only R_DrawDecalColumn reads it, and it puts it back
-            I_SetThreadLocalVar(DOOMTLS_COLORMAP, mip->colormaps);
+            decalmip = mip;
             do {
                 const unsigned rows = c->rows[t];
                 if (rows)
@@ -374,7 +366,7 @@ static void R_DrawSeg(seglocal_t *lseg, unsigned short *restrict clipbounds)
                 src = mip->data + mipcolnum * mip->pitch;
 
                 mip->texcolnum = texcolnum;
-                I_SetThreadLocalVar(DOOMTLS_COLORMAP, mip->colormaps);
+                decalmip = mip;
 
                 mip->drawcol(x, top, bottom-1, (lightcol & ~0xff) + mip->lightofs, frac, texiscale, src, mip->height);
             }
@@ -402,16 +394,15 @@ static void R_DrawSeg(seglocal_t *lseg, unsigned short *restrict clipbounds)
 //
 // The drawcol of mips with decals (numdecals > 0): composites the column into
 // the mip's column cache unless it is already there, then calls the real
-// drawer. R_DrawSeg has set the TLS colormap to the mip itself and
-// mip->texcolnum to the texture column.
+// drawer. R_DrawSeg has pointed decalmip to the mip and set mip->texcolnum
+// to the texture column.
 //
 static void R_DrawDecalColumn(int dc_x, int dc_yl, int dc_yh, int light, fixed_t frac,
     fixed_t fracstep, inpixel_t *dc_source, int dc_texheight)
 {
-    drawmip_t *mip;
+    drawmip_t *mip = decalmip;
     int texcolnum;
 
-    I_GetThreadLocalVar(DOOMTLS_COLORMAP, mip);
     texcolnum = mip->texcolnum;
 
     if (mip->lastcol == texcolnum)
@@ -425,12 +416,7 @@ static void R_DrawDecalColumn(int dc_x, int dc_yl, int dc_yh, int light, fixed_t
         mip->lastcol = texcolnum;
     }
 
-    I_SetThreadLocalVar(DOOMTLS_COLORMAP, mip->decalcolormaps);
     mip->decaldrawcol(dc_x, dc_yl, dc_yh, light, frac, fracstep, dc_source, dc_texheight);
-#if MIPLEVELS == 1
-    // R_DrawSeg sets it once for all the columns of a texture
-    I_SetThreadLocalVar(DOOMTLS_COLORMAP, mip);
-#endif
 }
 
 //
@@ -452,7 +438,6 @@ static void R_DrawSegSky(seglocal_t *lseg, unsigned short *restrict clipbounds)
     //
     // sky mapping
     //
-    I_SetThreadLocalVar(DOOMTLS_COLORMAP, lseg->skycolormaps);
     VB_SetDepth(0);     // at infinity
 
     scalefrac = FixedMul(scalefrac, ceilingheight);
@@ -501,8 +486,6 @@ static void R_DrawSegSky(seglocal_t *lseg, unsigned short *restrict clipbounds)
 
     if (item > items)
         list(items, item - items, lseg->skylight, FRACUNIT + 7281);
-
-    I_SetThreadLocalVar(DOOMTLS_COLORMAP, dc_colormaps);
 }
 
 static void R_SetupDrawTexture(drawtex_t *drawtex, texture_t *tex, 
@@ -540,7 +523,6 @@ static void R_SetupDrawTexture(drawtex_t *drawtex, texture_t *tex,
         mip->data = tex->data[j];
         mip->lightofs = tex->lightofs;
         mip->drawcol = (mipheight & (mipheight - 1)) ? drawcolnpo2 : drawcol;
-        mip->colormaps = dc_colormaps;
         mipwidth >>= 1, mipheight >>= 1;
         if (mipwidth < 1)
             mipwidth = 1;
@@ -553,12 +535,8 @@ static void R_SetupDrawTexture(drawtex_t *drawtex, texture_t *tex,
         columncache += mip->height;
 
         numdecals = tex->decals & 0x3;
-        if (R_InTexCache(&r_texcache, mip->data) == 1) {
-            numdecals = 0;
-            mip->colormaps = dc_colormaps;
-        } else if (!numdecals && tex->colormaps != NULL) {
+        if (!numdecals && tex->colormaps != NULL) {
             mip->drawcol = (mipheight & (mipheight - 1)) ? draw4bcolnpo2 : draw4bcol;
-            mip->colormaps = tex->colormaps;
             mip->pitch /= 2;
             if (mip->pitch < 1)
                 mip->pitch = 1;
@@ -567,9 +545,7 @@ static void R_SetupDrawTexture(drawtex_t *drawtex, texture_t *tex,
         if (numdecals > 0) {
             // composite the columns first, see R_DrawDecalColumn
             mip->decaldrawcol = mip->drawcol;
-            mip->decalcolormaps = mip->colormaps;
             mip->drawcol = R_DrawDecalColumn;
-            mip->colormaps = (int8_t *)mip;
             mip->miplevel = j;
         }
 
@@ -589,15 +565,12 @@ static void R_SetupDrawTexture(drawtex_t *drawtex, texture_t *tex,
 
 void R_SegCommands(void)
 {
-    int i;
     viswall_t *segl, *last;
     seglocal_t lseg;
     drawtex_t* toptex, * bottomtex;
     int extralight;
     uint32_t clipbounds_[SCREENWIDTH / 2 + 1];
     uint16_t *clipbounds = (uint16_t *)clipbounds_;
-    volatile int8_t *addedsegs = (volatile int8_t *)&MARS_SYS_COMM6;
-    volatile uint8_t *readysegs = (volatile uint8_t *)addedsegs + 1;
 
     // initialize the clipbounds array
     R_InitClipBounds(clipbounds_);
@@ -609,7 +582,6 @@ void R_SegCommands(void)
 
     // sky setup
     lseg.skywidthmask = skytexture.width-1;
-    lseg.skycolormaps = dc_colormaps;
     lseg.skypitch = 128;
     lseg.drawskycol = drawcol;
     lseg.skyangle = vd->viewangle >> FRACBITS;
@@ -618,40 +590,23 @@ void R_SegCommands(void)
     if (skytexture.depth == 2) {
         lseg.skypitch = 64;
         lseg.drawskycol = draw4bcol;
-		// 4-bit skies have a custom colormap appended at the end of the file
-        lseg.skycolormaps = (int8_t *)skydata + (unsigned)skytexture.width*64;
     }
 
-    I_GetThreadLocalVar(DOOMTLS_COLUMNCACHE, toptex->columncache);
+    toptex->columncache = vd->columncache;
     bottomtex->columncache = toptex->columncache + COLUMN_CACHE_SIZE;
     bottomtex->next = NULL;
 
     extralight = vd->extralight;
     last = vd->lastwallcmd;
-    i = 0;
 
     for (segl = vd->viswalls; segl < last; segl++)
     {
         int seglight;
         int actionbits;
 
-        if (*addedsegs == -1)
-            return; // the other cpu is done drawing segments, so should we
-        while (*readysegs <= i) {
-            SH2_Delay64();
-            continue;
-        }
-        i++;
-
-        R_LockSeg();
-        actionbits = *(volatile short *)&segl->actionbits;
-        if (actionbits & AC_DRAWN || !(actionbits & (AC_TOPTEXTURE | AC_BOTTOMTEXTURE | AC_MIDTEXTURE | AC_ADDSKY))) {
-            R_UnlockSeg();
+        actionbits = segl->actionbits;
+        if (!(actionbits & (AC_TOPTEXTURE | AC_BOTTOMTEXTURE | AC_MIDTEXTURE | AC_ADDSKY)))
             goto post_draw;
-        } else {
-            segl->actionbits = actionbits|AC_DRAWN;
-            R_UnlockSeg();
-        }
 
         lseg.segl = segl;
 #if MIPLEVELS > 1
@@ -792,17 +747,6 @@ post_draw:
             } while (--w);
         }
     }
-
-    // mark all segments as rendered
-    *addedsegs = -1;
-}
-
-
-void Mars_Sec_R_SegCommands(void)
-{
-    Mars_ClearCache();
-
-    R_SegCommands();
 }
 
 

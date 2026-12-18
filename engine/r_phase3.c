@@ -6,18 +6,13 @@
 
 #include "doomdef.h"
 #include "r_local.h"
-#include "mars.h"
+#include "vbport.h"
 
-static atomic_flag spr_lock = ATOMIC_FLAG_INIT;
-
-static void R_PrepMobj(mobj_t* thing) ATTR_DATA_CACHE_ALIGN;
-static void R_PrepPSprite(pspdef_t* psp) ATTR_DATA_CACHE_ALIGN;
-void R_SpritePrep(void) ATTR_DATA_CACHE_ALIGN __attribute__((noinline));
-static void R_PSpritePrep(void) ATTR_DATA_CACHE_ALIGN;
-static void R_SortSprites(void) ATTR_DATA_CACHE_ALIGN __attribute__((noinline));
-
-#define R_LockSpr() do { while (atomic_flag_test_and_set(&spr_lock)); } while(0)
-#define R_UnlockSpr() do { atomic_flag_clear(&spr_lock); } while(0)
+static void R_PrepMobj(mobj_t* thing);
+static void R_PrepPSprite(pspdef_t* psp);
+void R_SpritePrep(void) __attribute__((noinline));
+static void R_PSpritePrep(void);
+static void R_SortSprites(void) __attribute__((noinline));
 
 //
 // Project vissprite for potentially visible actor
@@ -133,7 +128,7 @@ static void R_PrepMobj(mobj_t *thing)
    else
       tx -= leftoffset << FRACBITS;
 
-   // centerXFrac / tz in 16.16, as the 32X's divide unit gave it
+   // centerXFrac / tz in 16.16
    xscale = vb_divu64(centerXFrac>>FRACBITS, 0, tz);
    x1 = centerXFrac + FixedMul(tx, xscale);
    x2 = x1 + BIGSHORT(patch->width) * xscale;
@@ -163,17 +158,12 @@ static void R_PrepMobj(mobj_t *thing)
    if (cx1 > cx2)
       return;
 
-   R_LockSpr();
-   Mars_ClearCacheLine(&vd->vissprite_p);
    vis = (vissprite_t *)vd->vissprite_p;
 
    // get a new vissprite
-   if(vd->vissprite_p >= vd->vispsprites) {
-      R_UnlockSpr();
+   if(vd->vissprite_p >= vd->vispsprites)
       return; // too many visible sprites already, leave room for psprites
-   }
    vd->vissprite_p++;
-   R_UnlockSpr();
 
    vis->patchnum = lump;
    vis->x1       = cx1;
@@ -328,86 +318,36 @@ static void R_PrepPSprite(pspdef_t *psp)
 }
 
 //
-// Process actors in all visible subsectors
+// Process actors in all visible subsectors, then the player's weapon, and
+// sort them
 //
 void R_SpritePrep(void)
 {
-   volatile sector_t * volatile *pse;
+   sector_t **pse;
 
-   while(1)
+   for (pse = vd->vissectors; pse < vd->lastvissector; pse++)
    {
-      volatile mobj_t *thing;
+      mobj_t *thing = SPTR_TO_LPTR((*pse)->thinglist);
 
-      R_LockSpr();
-      Mars_ClearCacheLine(&vd->pvissector); // this also takes care of psecthing because of the alignment
-
-      pse = vd->pvissector;
-      if (vd->psecthing == NULL) {
-         pse = ++vd->pvissector;
-         if (pse >= vd->lastvissector) {
-            R_UnlockSpr();
-
-            // the CPU that reaches the end of the sector list
-            // first also prepares the player sprites
-            if (pse == vd->lastvissector)
-               R_PSpritePrep();
-
-            // each of the 2 CPUs bumps pvissector twice past the end: once
-            // above and once more here when it's done. The one that gets
-            // lastvissector+3 finishes last (incl. psprites) and sorts.
-            R_LockSpr();
-            Mars_ClearCacheLine(&vd->pvissector);
-            pse = ++vd->pvissector;
-            R_UnlockSpr();
-
-            if (pse == vd->lastvissector + 3)
-               R_SortSprites();
-            break;
-         }
-         vd->psecthing = SPTR_TO_LPTR((*pse)->thinglist);
-      }
-
-      R_UnlockSpr();
-
-      while(1) // walk sector thing list
+      while (thing != NULL)
       {
-        volatile mobj_t *next;
-
-        R_LockSpr();
-
-        Mars_ClearCacheLine(&vd->pvissector); // this also takes care of psecthing because of the alignment
-        if (vd->psecthing == NULL) {
-         R_UnlockSpr();
-         break;
-        }
-
-        thing = vd->psecthing;
-        next = SPTR_TO_LPTR(thing->snext);
-        vd->psecthing = next;
-
-        R_UnlockSpr();
-
-        R_PrepMobj((mobj_t *)thing);
+         mobj_t *next = SPTR_TO_LPTR(thing->snext);
+         R_PrepMobj(thing);
+         thing = next;
       }
    }
-}
 
-
-void Mars_Sec_R_SpritePrep(void)
-{
-   R_SpritePrep();
+   R_PSpritePrep();
+   R_SortSprites();
 }
 
 
 //
-// Project player weapon sprites. Called from R_SpritePrep by the CPU
-// that reaches the end of the visible sector list first.
+// Project player weapon sprites
 //
 static void R_PSpritePrep(void)
 {
    pspdef_t     *psp;
-
-   Mars_ClearCacheLine(&vd->vissprites); // this will also take care of vispsprite_p
 
    // draw player weapon sprites
    for(psp = vd->psprites; psp < vd->lastpsprite; psp++)
@@ -418,81 +358,29 @@ static void R_PSpritePrep(void)
 }
 
 //
-// Sort the vissprites by distance and find the screen split point for
-// drawing them on two CPUs. Called from R_SpritePrep by the CPU that
-// finishes last, once all vissprites and psprites are ready.
+// Sort the vissprites by distance, once they and the psprites are ready.
 //
 static void R_SortSprites(void)
 {
    int i, count;
-   unsigned half;
-   unsigned midcount;
-   viswall_t *spr;
    int sortedsprites[MAXVISSPRITES+1];
    viswall_t *wc;
 
-   Mars_ClearCacheLine(&vd->vissprites); // this will also take care of vispsprite_p, vissprite_p & sprscreenhalf
-
-   count = 0;
-   half = 0;
-   midcount = 0;
-
-   // add the gun midpoint
-   for (spr = vd->vispsprites; spr < vd->vispsprite_p; spr++) {
-        vissprite_t *pspr = (vissprite_t *)spr;
-        int pixcount = pspr->x2 + 1 - pspr->x1;
-        midcount += pixcount;
-        half += (pspr->x1 + (pixcount >> 1)) * pixcount;
-   }
-
    // sort mobj sprites by distance (back to front)
-   // find approximate average middle point for all
-   // sprites - this will be used to split the draw 
-   // load between the two CPUs on the 32X
+   count = 0;
    for (wc = vd->vissprites, i = 0; wc != vd->vissprite_p; wc++, i++)
    {
        vissprite_t* ds = (vissprite_t *)wc;
 
-       // average mid point
-       unsigned xscale = ds->xscale;
-       int pixcount = ds->x2 + 1 - ds->x1;
-
-       midcount += pixcount;
-       half += (ds->x1 + (pixcount >> 1)) * pixcount;
-
        // composite sort key: distance + id
-       sortedsprites[1+count++] = (xscale << 8) + i;
+       sortedsprites[1+count++] = ((unsigned)ds->xscale << 8) + i;
    }
 
-   // add masked segs
-   for (wc = vd->viswalls; wc < vd->lastwallcmd; wc++)
-   {
-      int pixcount = wc->stop - wc->start + 1;
-
-      if (pixcount <= 0)
-         continue;
-      if (!(wc->actionbits & AC_MIDTEXTURE))
-         continue;
-
-      midcount += pixcount;
-      half += (wc->start + (pixcount >> 1)) * pixcount;
-   }
-
-   // average the mid point
-   if (midcount > 0)
-   {
-      half /= midcount;
-      if (!half || (int)half > viewportWidth)
-         half = viewportWidth / 2;
-   }
-
-   // sort in RAM, then copy to the work buffer, which is in VRAM
+   // sort in RAM, then copy to the work buffer
    sortedsprites[0] = count;
    D_isort(sortedsprites+1, count);
    for (i = 0; i < count+1; i++)
       vd->gsortedsprites[i] = sortedsprites[i];
-
-   vd->sprscreenhalf = half;
 }
 
 // EOF

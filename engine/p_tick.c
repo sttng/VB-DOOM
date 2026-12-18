@@ -1,13 +1,7 @@
 #include "doomdef.h"
 #include "p_local.h"
-#include "mars.h"
-
-VINT playertics, thinkertics, sighttics, basetics, latetics;
-VINT tictics, drawtics;
 
 boolean		gamepaused;
-jagobj_t	*pausepic;
-char		clearscreen = 0;
 
 /*
 ===============================================================================
@@ -231,12 +225,8 @@ void G_DoLoadLevel (void);
 
 int		ticphase;
 
-#define frtc 0                         /* 32X timing stats: unused here */
-
 int P_Ticker (void)
 {
-	int		start;
-	int		ticstart;
 	player_t	*pl;
 	int 	playernum;
 
@@ -246,10 +236,6 @@ int P_Ticker (void)
 			return ga_exitdemo;
 	}
 
-
-	while (!I_RefreshLatched () )
-	;		/* wait for refresh to latch all needed data before */
-			/* running the next tick */
 
 
     // bank-switch to the page with map data
@@ -279,7 +265,6 @@ int P_Ticker (void)
 	if (gamepaused)
 		return 0;
 
-	start = frtc;
 	for (playernum = 0, pl = players; playernum < MAXPLAYERS; playernum++, pl++)
 		if (playeringame[playernum])
 		{
@@ -288,35 +273,23 @@ int P_Ticker (void)
 			AM_Control(pl);
 			P_PlayerThink(pl);
 		}
-	playertics = frtc - start;
 
 #ifdef THINKERS_30HZ
-	start = frtc;
 	P_RunThinkers();
-	thinkertics = frtc - start;
 #endif
 
 	if (gametic != prevgametic)
 	{
-		ticstart = frtc;
 
 #ifndef THINKERS_30HZ
-		start = frtc;
 		P_RunThinkers();
-		thinkertics = frtc - start;
 #endif
 
-		start = frtc;
 		P_CheckSights();
-		sighttics = frtc - start;
 
-		start = frtc;
 		P_RunMobjBase();
-		basetics = frtc - start;
 
-		start = frtc;
 		P_RunMobjLate();
-		latetics = frtc - start;
 
 		P_UpdateSpecials();
 
@@ -326,34 +299,11 @@ int P_Ticker (void)
 
 		HUD_Ticker();
 
-		tictics = frtc - ticstart;
 	}
 
 	return gameaction;		/* may have been set to ga_died, ga_completed, */
 							/* or ga_secretexit */
 }
-
-
-/* 
-============= 
-= 
-= DrawPlaque 
-= 
-============= 
-*/ 
- 
-void DrawPlaque (jagobj_t *pl)
-{
-	clearscreen = 2;
-}
-
-/* 
-============= 
-= 
-= DrawPlaque 
-= 
-============= 
-*/ 
 
 
 /* 
@@ -370,36 +320,16 @@ void P_Drawer (void)
 { 	
 	boolean automapactive = (players[consoleplayer].automapflags & AF_ACTIVE) != 0;
 	boolean optionsactive = (players[consoleplayer].automapflags & AF_OPTIONSACTIVE) != 0;
-	static boolean o_wasactive, am_wasactive = false;
 	viewdef_t vd_;
 
 	vd = &vd_;
 
-	extern	boolean	debugscreenactive;
 
-	drawtics = frtc;
-
-	if ((!optionsactive && o_wasactive) || (!automapactive && am_wasactive)) {
-		clearscreen = 2;
-	}
-	clearscreen = 2; /* every flip clears the back buffer */
-
-	if (clearscreen > 0) {
-		int width = viewportWidth * (lowres ? 2 : 1);
-
-		I_ResetLineTable();
-
-		if (width == 320)
-			I_ClearFrameBuffer();
-		else
-			DrawTiledBackground();
-
-		I_DrawSbar();
-		
-		if (clearscreen == 2 || optionsactive)
-			ST_ForceDraw();
-		clearscreen--;
-	}
+	/* every flip clears the back buffer: the status bar is drawn whole */
+	if (viewportWidth * (lowres ? 2 : 1) == 320)
+		I_ClearFrameBuffer();
+	I_DrawSbar();
+	ST_ForceDraw();
 
 	if (initmathtables)
 	{
@@ -415,8 +345,6 @@ void P_Drawer (void)
 	}
 	ST_Drawer();
 
-	Mars_R_SecWait();
-
 	if (automapactive)
 		AM_Drawer();
 
@@ -425,13 +353,6 @@ void P_Drawer (void)
 	if (optionsactive)
 		O_Drawer();
 
-	o_wasactive = optionsactive;
-	am_wasactive = automapactive;
-
-	drawtics = frtc - drawtics;
-
-	if (debugscreenactive)
-		I_DebugScreen();
 
 	if (players[consoleplayer].message != NULL)
 	{
@@ -461,12 +382,11 @@ void P_Start (void)
 	M_ClearRandom ();
 
 #ifndef VB_BENCH	/* the benchmark plays the same whatever the start-up time */
-	if (!demoplayback && !demorecording)
+	if (!demoplayback)
 		if (!netgame)
 			P_RandomSeed(I_GetTime());
 #endif
 
-	clearscreen = 2;
 	canwipe = true;
 }
 

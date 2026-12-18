@@ -35,14 +35,11 @@
 #define MI_SPIDER_SPECIAL2 	64
 #define MI_PISTOL_START 	128
 
-#define MAX_SPCM_PACKS 		3
-
 typedef struct
 {
 	VINT specials;
 	VINT mapNumber;
 	uint8_t songNum;
-	uint8_t cdaNum;
 	VINT sky;
 	VINT name;
 	VINT next;
@@ -67,7 +64,6 @@ typedef struct
 	char *intermissionMus;
 	char *victoryMus;
 	char *endMus;
-	char spcmDirList[MAX_SPCM_PACKS][9];
 	VINT borderFlatNum;
 	VINT titleTime;
 	VINT creditsTime;
@@ -75,11 +71,6 @@ typedef struct
 	VINT titleStartPos;
 	uint8_t endShowCast;
 	uint8_t noAttractDemo;
-	uint8_t cdTrackOffset;
-	uint8_t titleCdTrack;
-	uint8_t intermissionCdTrack;
-	uint8_t victoryCdTrack;
-	uint8_t endCdTrack;
 	char* endText;
 	void* data;
 } dgameinfo_t;

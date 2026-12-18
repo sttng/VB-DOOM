@@ -32,7 +32,6 @@
 
 #include "doomdef.h"
 #include "p_local.h"
-#include "mars.h"
 
 typedef struct 
 {
@@ -47,18 +46,18 @@ typedef struct
     i16divline_t strace;  // from t1 to t2
     fixed_t t2x, t2y;
     fixed_t sidek;        // -(strace.dy*strace.x - strace.dx*strace.y + 1)
-    int16_t sidec[4];     // strace.dy, -strace.dx, twice: one pair per vertex
+    int16_t sidec[2];     // strace.dy, -strace.dx
 } sightWork_t;
 
-static boolean PS_CrossLine(sightWork_t* sw, line_t *line, mapvertex_t *v1, mapvertex_t *v2, fixed_t iden) ATTR_DATA_CACHE_ALIGN __attribute__((noinline));
-static boolean PS_CrossBlock(sightWork_t* sw, int bnum) ATTR_DATA_CACHE_ALIGN;
-static boolean PS_CrossBlockmap(sightWork_t* sw) ATTR_DATA_CACHE_ALIGN;
-static boolean PS_RejectCheckSight(mobj_t* t1, mobj_t* t2) ATTR_DATA_CACHE_ALIGN;
-static boolean P_MobjCanSightCheck(mobj_t *mobj) ATTR_DATA_CACHE_ALIGN;
-static mobj_t *P_GetSightMobj(int c) ATTR_DATA_CACHE_ALIGN;
-static boolean PS_CheckSight2(mobj_t* t1, mobj_t* t2) ATTR_DATA_CACHE_ALIGN;
-static void P_CheckSights2(int c) ATTR_DATA_CACHE_ALIGN;
-boolean P_CheckSight(mobj_t *t1, mobj_t *t2) ATTR_DATA_CACHE_ALIGN;
+static boolean PS_CrossLine(sightWork_t* sw, line_t *line, mapvertex_t *v1, mapvertex_t *v2, fixed_t iden) __attribute__((noinline));
+static boolean PS_CrossBlock(sightWork_t* sw, int bnum);
+static boolean PS_CrossBlockmap(sightWork_t* sw);
+static boolean PS_RejectCheckSight(mobj_t* t1, mobj_t* t2);
+static boolean P_MobjCanSightCheck(mobj_t *mobj);
+static mobj_t *P_GetSightMobj(int c);
+static boolean PS_CheckSight2(mobj_t* t1, mobj_t* t2);
+static void P_CheckSights2(int c);
+boolean P_CheckSight(mobj_t *t1, mobj_t *t2);
 
 // Dot product of (xx,yy) - (x,y) with the divline normal (-dy,dx),
 // >= 0 on the back side
@@ -202,13 +201,11 @@ static boolean PS_CrossBlock(sightWork_t *sw, int bnum)
       // side values of the line's vertices against strace:
       // a1, a2 = -PS_DivlineDot(v1/v2->x, v1/v2->y, strace) - 1, the sign bit
       // is set when the vertex is on the back side
-      P_VertexSides(sc, k, &v1, &v2, &a1, &a2);
+      P_VertexSides(sc, k, v1, v2, &a1, &a2);
 
-      // the next entry is loaded before the test, so it can go into the
-      // branch delay slot
+      // the next entry is loaded before the test
       ld = *list;
       list++;
-      __asm__ ("" : "+r" (list)); // keeps GCC from turning *list++ into list[-1]
 
       // line isn't crossed?
       if ((a1 ^ a2) >= 0)
@@ -413,8 +410,8 @@ static boolean PS_CheckSight2(mobj_t *t1, mobj_t *t2)
    sw.strace.dx = sw.t2x - sw.strace.x;
    sw.strace.dy = sw.t2y - sw.strace.y;
    sw.sidek = -((fixed_t)sw.strace.dy * sw.strace.x - (fixed_t)sw.strace.dx * sw.strace.y + 1);
-   sw.sidec[0] = sw.sidec[2] = sw.strace.dy;
-   sw.sidec[1] = sw.sidec[3] = -sw.strace.dx;
+   sw.sidec[0] = sw.strace.dy;
+   sw.sidec[1] = -sw.strace.dx;
 
    return PS_CrossBlockmap(&sw);
 }
@@ -439,69 +436,6 @@ static boolean P_MobjCanSightCheck(mobj_t *mobj)
 }
 
 
-static atomic_flag ps_lock = ATOMIC_FLAG_INIT;
-static volatile mobj_t * volatile next_sight;
-
-#define P_LockSight() do { while (atomic_flag_test_and_set(&ps_lock)) { SH2_Delay64(); } } while (0)
-#define P_UnlockSight() do { atomic_flag_clear(&ps_lock); } while (0)
-
-static mobj_t *P_GetSightMobj(int c)
-{
-   volatile mobj_t *mobj;
-
-   P_LockSight();
-
-   Mars_ClearCacheLine(&next_sight);
-   mobj = (mobj_t *)next_sight;
-   if (mobj == NULL)
-      goto done;
-
-   while (1)
-   {
-      mobj = SPTR_TO_NNLPTR(mobj->next);
-      if (mobj == (void*)&mobjhead)
-      {
-         mobj = NULL;
-         break;
-      }
-
-      if (P_MobjCanSightCheck((mobj_t *)mobj))
-         break;
-   }
-
-done:
-   next_sight = mobj;
-   P_UnlockSight();
-
-   return (mobj_t *)mobj;
-}
-
-#define P_NextSightMobj(mobj) (mobj)
-
-
-//
-// Optimal mobj sight checking that checks sights in the main tick loop rather
-// than from multiple mobj action routines.
-//
-static void P_CheckSights2(int c)
-{
-   mobj_t *mobj;
-
-   while (1)
-   {
-      if ((mobj = P_GetSightMobj(c)) == NULL)
-         return;
-
-      if (!PS_RejectCheckSight(mobj, mobj->target))
-         continue;
-
-      if (PS_CheckSight2(mobj, mobj->target))
-         mobj->flags |= MF_SEETARGET;
-   }
-}
-
-/*============================================================================= */
-
 /*
 ===============
 =
@@ -512,40 +446,23 @@ static void P_CheckSights2(int c)
 ===============
 */
 
-void Mars_Sec_P_CheckSights(void)
-{
-    // bank-switch to the page with map data
-   I_SetBankPage(segspage);
-
-   if (demorecording || demoplayback) {
-      return;
-   }
-   if (netgame) {
-      return;
-   }
-
-   Mars_ClearCache();
-
-   P_CheckSights2(1);
-}
-
 void P_CheckSights (void)
 {
-	mobj_t *mo;
+   mobj_t *mobj = (mobj_t *)&mobjhead;
 
-   next_sight = (void*)&mobjhead;
+   while (1)
+   {
+      mobj = SPTR_TO_NNLPTR(mobj->next);
+      if (mobj == (void*)&mobjhead)
+         return;
 
-	Mars_P_BeginCheckSights();
-
-	P_CheckSights2(0);
-
-	Mars_P_EndCheckSights();
-
-	// clear cache for mobj flags right after the sight check as the
-	// other CPU might have modified the MF_SEETARGET state; this must
-	// happen before anything does a read-modify-write of mobj->flags
-	// (MF_JUSTHIT, P_KillMobj, etc) from a stale cache line
-	// (the Virtual Boy has one CPU and no data cache: nothing to do)
+      if (!P_MobjCanSightCheck(mobj))
+         continue;
+      if (!PS_RejectCheckSight(mobj, mobj->target))
+         continue;
+      if (PS_CheckSight2(mobj, mobj->target))
+         mobj->flags |= MF_SEETARGET;
+   }
 }
 
 boolean P_CheckSight(mobj_t *t1, mobj_t *t2)

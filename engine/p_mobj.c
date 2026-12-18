@@ -409,13 +409,6 @@ void P_SpawnPlayer (mapthing_t *mthing)
 
 	x = mthing->x << FRACBITS;
 	y = mthing->y << FRACBITS;
-#if 0
-if (mthing->type==1)
-{
-x = 0xffb00000;
-y = 0xff500000;
-}
-#endif
 	z = ONFLOORZ;
 	mobj = P_SpawnMobj (x,y,z, MT_PLAYER);
 	
@@ -468,10 +461,6 @@ int P_MapThingSpawnsMobj (mapthing_t* mthing)
 		return 0;
 
 /* check for players specially */
-#if 0
-	if (mthing->type > 4)
-		return false;	/*DEBUG */
-#endif
 
 	if (mthing->type <= 4)
 		return 0;
@@ -549,10 +538,6 @@ void P_SpawnMapThing (mapthing_t *mthing, int thingid)
 	
 /* check for players specially */
 
-#if 0
-if (mthing->type > 4)
-return;	/*DEBUG */
-#endif
 
 	if (mthing->type <= 4)
 	{

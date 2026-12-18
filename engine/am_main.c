@@ -2,7 +2,6 @@
 
 #include "doomdef.h"
 #include "p_local.h"
-#include "mars.h"
 
 #define	STEPVALUE		0x800000
 
@@ -247,7 +246,7 @@ static void AM_DrawMapStats(void)
 extern	int	workpage;
 extern	pixel_t	*screens[2];	/* [SCREENWIDTH*SCREENHEIGHT];  */
 
-static void AM_Drawer_ (int c)
+void AM_Drawer (void)
 {
 	int		i;
 	player_t	*p;
@@ -278,22 +277,8 @@ static void AM_Drawer_ (int c)
 	line = lines;
 	drawn = 0;
 
-	switch (c)
-	{
-		case 1:
-			miny = 0;
-			maxy = am_halfh;
-			break;
-		case 2:
-			miny = am_halfh-1;
-			maxy = am_height-1;
-			break;
-		case 0:
-		default:
-			miny = 0;
-			maxy = am_height-1;
-			break;
-	}
+	miny = 0;
+	maxy = am_height-1;
 
 	fb = (byte*)I_FrameBuffer();
 	fb += am_y * 320;
@@ -387,11 +372,6 @@ static void AM_Drawer_ (int c)
 		DrawLine (fb,color,x1,y1,x2,y2,miny,maxy);
 		drawn++;
 	}
-
-	if (c > 1)
-		return;
-	
-	Mars_R_SecWait();
 
 	linesdrawn = drawn;
 
@@ -487,22 +467,6 @@ static void AM_Drawer_ (int c)
 	}
 
 	AM_DrawMapStats();
-}
-
-
-void Mars_Sec_AM_Drawer(void)
-{
-	Mars_ClearCache();
-	AM_Drawer_(2);
-}
-
-void AM_Drawer(void)
-{
-	Mars_AM_BeginDrawer();
-
-	AM_Drawer_(1);
-
-	Mars_AM_EndDrawer();
 }
 
 

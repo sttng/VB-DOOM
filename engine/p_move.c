@@ -29,17 +29,17 @@
 #include "doomdef.h"
 #include "p_local.h"
 
-static boolean PIT_CheckThing(mobj_t* thing, pmovework_t *w) ATTR_DATA_CACHE_ALIGN;
-static boolean PIT_CheckLine(line_t* ld, pmovework_t *w) ATTR_DATA_CACHE_ALIGN;
-static boolean PIT_CheckPosition(pmovework_t *w) ATTR_DATA_CACHE_ALIGN;
+static boolean PIT_CheckThing(mobj_t* thing, pmovework_t *w);
+static boolean PIT_CheckLine(line_t* ld, pmovework_t *w);
+static boolean PIT_CheckPosition(pmovework_t *w);
 
-static void PM_ApplySector(pmovework_t *w) ATTR_DATA_CACHE_ALIGN;
-static boolean PM_TryMove(pmovework_t *tm, boolean checkposonly) ATTR_DATA_CACHE_ALIGN;
+static void PM_ApplySector(pmovework_t *w);
+static boolean PM_TryMove(pmovework_t *tm, boolean checkposonly);
 
-boolean P_CheckPosition (pmovework_t *tm, mobj_t *thing, fixed_t x, fixed_t y) ATTR_DATA_CACHE_ALIGN;
-boolean P_CheckPosition2 (pmovework_t *tm, mobj_t *thing, fixed_t x, fixed_t y, subsector_t *ss) ATTR_DATA_CACHE_ALIGN;
-boolean P_TryMove (pmovework_t *tm, mobj_t *thing, fixed_t x, fixed_t y) ATTR_DATA_CACHE_ALIGN;
-boolean P_TryMove2 (pmovework_t *tm, mobj_t *thing, fixed_t x, fixed_t y, subsector_t *ss) ATTR_DATA_CACHE_ALIGN;
+boolean P_CheckPosition (pmovework_t *tm, mobj_t *thing, fixed_t x, fixed_t y);
+boolean P_CheckPosition2 (pmovework_t *tm, mobj_t *thing, fixed_t x, fixed_t y, subsector_t *ss);
+boolean P_TryMove (pmovework_t *tm, mobj_t *thing, fixed_t x, fixed_t y);
+boolean P_TryMove2 (pmovework_t *tm, mobj_t *thing, fixed_t x, fixed_t y, subsector_t *ss);
 
 //
 // Check a single mobj in one of the contacted blockmap cells.

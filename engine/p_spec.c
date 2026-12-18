@@ -72,12 +72,6 @@ void P_InitPicAnims (void)
 		lastanim->current = 0;
 		lastanim->istexture = animdefs[i].istexture;
 		lastanim->numpics = lastanim->picnum - lastanim->basepic + 1;
-#if 0
-/* FIXME */
-		if (lastanim->numpics < 2)
-			I_Error ("P_InitPicAnims: bad cycle from %s to %s"
-			, animdefs[i].startname, animdefs[i].endname);
-#endif
 		lastanim++;
 	}
 	

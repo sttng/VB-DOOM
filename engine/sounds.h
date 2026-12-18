@@ -4,14 +4,6 @@
 #include "soundst.h" 
  
 /* 
- *  Identifiers for all music in game. 
- */ 
-enum
-{
-	cdtrack_none = 0
-};
-
-/* 
  *  Identifiers for all sfx in game. 
  */ 
  

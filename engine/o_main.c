@@ -3,9 +3,8 @@
 #include "doomdef.h"
 #include "p_local.h"
 #include "st_main.h"
-#include "mars.h"
 
-#define MOVEWAIT		(I_IsPAL() ? TICVBLS*5 : TICVBLS*6)
+#define MOVEWAIT		(TICVBLS*6)
 #define STARTY		30
 #define CURSORX		(80)
 #define CURSORWIDTH	24
@@ -29,9 +28,6 @@ typedef enum
 
 	mi_soundvol,
 	mi_music,
-	mi_musicvol,
-	mi_spcmpack,
-	mi_sfxdriver,
 
 	mi_resolution,
 	mi_detailmode,
@@ -56,7 +52,6 @@ typedef enum
 	si_resolution,
 	si_sfxvolume,
 	si_lod,
-	si_musvolume,
 	si_framerate,
 
 	NUMMENUSLIDERS
@@ -101,7 +96,7 @@ static VINT	o_cursor1, o_cursor2;
 static VINT	o_slider, o_sliderml, o_slidermm, o_slidermr;
 
 
-VINT	o_musictype, o_sfxdriver;
+VINT	o_musictype;
 
 
 typedef struct
@@ -139,8 +134,6 @@ static VINT screenpos;
 
 void O_Init (void)
 {
-	int cd_avail;
-
 /* cache all needed graphics */
 	o_cursor1 = W_CheckNumForName("M_SKULL1");
 	o_cursor2 = W_CheckNumForName("M_SKULL2");
@@ -150,7 +143,6 @@ void O_Init (void)
 	o_slidermr = W_CheckNumForName("O_STRAMR");
 
 	o_musictype = musictype;
-	o_sfxdriver = sfxdriver;
 
 	uchar = W_CheckNumForName("CHAR_065");
 	snums = W_CheckNumForName("NUM_0");
@@ -208,21 +200,6 @@ void O_Init (void)
 	menuitem[mi_music].name = "Music";
 	menuitem[mi_music].x = ITEMX;
 	menuitem[mi_music].y = STARTY+ITEMSPACE*2;
-
-	menuitem[mi_musicvol].name = "CD volume";
-	menuitem[mi_musicvol].x = ITEMX;
-	menuitem[mi_musicvol].y = STARTY + ITEMSPACE * 3;
-	menuitem[mi_musicvol].slider = si_musvolume+1;
-	sliders[si_musvolume].maxval = 8;
-	sliders[si_musvolume].curval = 8*musicvolume/64;
-
-	menuitem[mi_spcmpack].name = "SPCM";
-	menuitem[mi_spcmpack].x = ITEMX;
-	menuitem[mi_spcmpack].y = STARTY+ITEMSPACE*5;
-
-	menuitem[mi_sfxdriver].name = "SFX driver";
-	menuitem[mi_sfxdriver].x = ITEMX;
-	menuitem[mi_sfxdriver].y = STARTY+ITEMSPACE*6;
 
 	menuitem[mi_resolution].name = "Resolution";
 	menuitem[mi_resolution].x = ITEMX;
@@ -286,16 +263,6 @@ void O_Init (void)
 	menuscreen[ms_audio].firstitem = mi_soundvol;
 	menuscreen[ms_audio].numitems = mi_music - mi_soundvol + 1;
 
-
-	cd_avail = S_CDAvailable();
-	if (cd_avail) /* CDA or MD+ */
-	{
-		menuscreen[ms_audio].numitems++; // CD volume
-		menuscreen[ms_audio].numitems++; // SPCM
-		if (cd_avail & 0x1) /* CD, not MD+ */
-			menuscreen[ms_audio].numitems++;
-	}
-
 	menuscreen[ms_video].name = "Video";
 	menuscreen[ms_video].firstitem = mi_resolution;
 	menuscreen[ms_video].numitems = mi_showfps - mi_resolution + 1;
@@ -357,7 +324,6 @@ void O_Control (player_t *player)
 			if (netgame == gt_single)
 				gamepaused ^= 1;
 			o_musictype = musictype;
-			o_sfxdriver = sfxdriver;
 			movecount = 0;
 			cursorpos = 0;
 			screenpos = ms_main;
@@ -387,8 +353,6 @@ void O_Control (player_t *player)
 		int mtick = M_Ticker();
 		if (mtick == ga_nothing)
 			return;
-
-		clearscreen = 2;
 
 		switch (mtick)
 		{
@@ -424,8 +388,6 @@ void O_Control (player_t *player)
 
 		if (itemno == mi_quityes)
 		{
-			clearscreen = 2;
-
 			S_StartSound(NULL, sfx_slop);
 
 			// let the exit sound play
@@ -453,7 +415,6 @@ void O_Control (player_t *player)
 			movecount = 0;
 			cursorpos = 0;
 			screenpos = menuitem[itemno].screen;
-			clearscreen = 2;
 
 			if (screenpos == ms_game)
 				M_Start2(false);
@@ -481,7 +442,6 @@ goback:
 			}
 			movecount = 0;
 			screenpos = ms_main;
-			clearscreen = 2;
 			S_StartSound(NULL, sfx_swtchx);
 			return;
 		}
@@ -535,9 +495,6 @@ goback:
 				case mi_soundvol:
 					sfxvolume = 64 * slider->curval / slider->maxval;
 					break;
-				case mi_musicvol:
-					musicvolume = 64 * slider->curval / slider->maxval;
-					break;
 				case mi_resolution:
 					R_SetViewportSize(slider->curval);
 					break;
@@ -561,11 +518,6 @@ goback:
 				if (buttons & BT_DOWN)
 				{
 					++cursorpos;
-					if (screenpos == ms_audio && !gameinfo.spcmDirList[0][0])
-					{
-						if (menuscr->firstitem+cursorpos == mi_spcmpack)
-							++cursorpos;
-					}
 					if (cursorpos == menuscr->numitems)
 						cursorpos = 0;
 				}
@@ -575,11 +527,6 @@ goback:
 					--cursorpos;
 					if (cursorpos == -1)
 						cursorpos = menuscr->numitems-1;
-					if (screenpos == ms_audio && !gameinfo.spcmDirList[0][0])
-					{
-						if (menuscr->firstitem+cursorpos == mi_spcmpack)
-							--cursorpos;
-					}
 				}
 			}
 
@@ -631,91 +578,17 @@ goback:
 
 			if (screenpos == ms_audio)
 			{
-				int i;
 				int oldmusictype = o_musictype;
-				int oldsfxdriver = o_sfxdriver;
-				int oldspcmpack, curpack, numpacks;
 
-				curpack = -1;
-				numpacks = 0;
-				for (i = 0; i < MAX_SPCM_PACKS; i++) {
-					if (!gameinfo.spcmDirList[i][0]) {
-						numpacks = i;
-						break;
-					}
-					if (!D_strcasecmp(gameinfo.spcmDirList[i], spcmDir)) {
-						curpack = i;
-					}
-				}
-				if (i == MAX_SPCM_PACKS)
-					numpacks = MAX_SPCM_PACKS;
-				oldspcmpack = curpack;
-
-				if (buttons & BT_RIGHT)
-				{
-					switch (itemno) {
-					case mi_music:
-						++o_musictype;
-						if (!gameinfo.spcmDirList[0][0])
-						{
-							if (o_musictype > mustype_cd)
-								o_musictype = mustype_cd;
-						}
-						else
-						{
-							if (o_musictype > mustype_spcm)
-								o_musictype = mustype_spcm;
-						}
-						if (o_musictype >= mustype_cd && !S_CDAvailable())
-							o_musictype = mustype_fm;
-						break;
-					case mi_spcmpack:
-						if (++curpack >= numpacks)
-							curpack = numpacks-1;
-						break;
-					case mi_sfxdriver:
-						if (++o_sfxdriver > sfxdriver_pwm)
-							o_sfxdriver = sfxdriver_pwm;
-						break;
-					}
-				}
-
-				if (buttons & BT_LEFT)
-				{
-					switch (itemno) {
-					case mi_music:
-						if (--o_musictype < mustype_none)
-							o_musictype = mustype_none;
-						break;
-					case mi_spcmpack:
-						if (--curpack < 0)
-							curpack = 0;
-						break;
-					case mi_sfxdriver:
-						if (--o_sfxdriver < sfxdriver_auto)
-							o_sfxdriver = sfxdriver_auto;
-						break;
-					}
-				}
+				if ((buttons & BT_RIGHT) && itemno == mi_music)
+					o_musictype = mustype_fm;
+				if ((buttons & BT_LEFT) && itemno == mi_music)
+					o_musictype = mustype_none;
 
 				if (oldmusictype != o_musictype)
 				{
 					S_SetMusicType(o_musictype);
 					sound = sfx_stnmov;
-				}
-
-				if (oldsfxdriver != o_sfxdriver)
-				{
-					S_SetSoundDriver(o_sfxdriver);
-					clearscreen = 2;					
-				}
-
-				if (oldspcmpack != curpack && curpack != -1)
-				{
-					S_SetSPCMDir(gameinfo.spcmDirList[curpack]);
-					if (musictype == mustype_spcm)
-						S_SetMusicType(mustype_spcmhack); // force refresh of the current dir
-					clearscreen = 2;
 				}
 			}
 
@@ -743,7 +616,7 @@ goback:
 					case mi_lowres:
 						if (!lowres)
 						{
-							R_EnableLowResMode(true);
+							lowres = true;
 							R_SetViewportSize(viewportNum);
 						}
 						break;
@@ -760,7 +633,7 @@ goback:
 					case mi_lowres:
 						if (lowres)
 						{
-							R_EnableLowResMode(false);
+							lowres = false;
 							R_SetViewportSize(viewportNum);
 						}
 						break;
@@ -769,7 +642,7 @@ goback:
 
 				if (olddetailmode != detailmode)
 				{
-					R_SetDrawFuncs(false);
+					R_SetDrawFuncs();
 					sound = sfx_stnmov;
 				}
 			}
@@ -780,14 +653,8 @@ goback:
 		}
 
 		if (sound != sfx_None)
-		{
 			S_StartSound(NULL, sound);
-			clearscreen = 2;
-		}
 	}
-
-	if (newcursor)
-		clearscreen = 2;
 }
 
 void O_Drawer (void)
@@ -811,9 +678,9 @@ void O_Drawer (void)
 	if (screenpos != ms_help)
 	{
 		if(cursorframe)
-			DrawJagobjLump(o_cursor1, CURSORX, items[cursorpos].y - 2, NULL, NULL);
+			DrawPicLump(o_cursor1, CURSORX, items[cursorpos].y - 2, NULL, NULL);
 		else
-			DrawJagobjLump(o_cursor2, CURSORX, items[cursorpos].y - 2, NULL, NULL);
+			DrawPicLump(o_cursor2, CURSORX, items[cursorpos].y - 2, NULL, NULL);
 	}
 
 /* Draw menu */
@@ -823,12 +690,6 @@ void O_Drawer (void)
 	
 	for (i = 0; i < menuscr->numitems; i++)
 	{
-		if (!gameinfo.spcmDirList[0][0])
-		{
-			if (menuscr->firstitem+i == mi_spcmpack)
-				continue;
-		}
-
 		y = items[i].y;
 		print(items[i].x, y, items[i].name);
 
@@ -838,13 +699,13 @@ void O_Drawer (void)
 			int j;
 			slider_t* slider = &sliders[items[i].slider-1];
 
-			DrawJagobjLump(o_sliderml, items[i].x + 2, items[i].y + ITEMSPACE, NULL, NULL);
+			DrawPicLump(o_sliderml, items[i].x + 2, items[i].y + ITEMSPACE, NULL, NULL);
 			for (j = 0; j < SLIDEWIDTH; j+=8)
-				DrawJagobjLump(o_slidermm, items[i].x + 2 + 6 + j, items[i].y + ITEMSPACE, NULL, NULL);
-			DrawJagobjLump(o_slidermr, items[i].x + 2 + 6 + j, items[i].y + ITEMSPACE, NULL, NULL);
+				DrawPicLump(o_slidermm, items[i].x + 2 + 6 + j, items[i].y + ITEMSPACE, NULL, NULL);
+			DrawPicLump(o_slidermr, items[i].x + 2 + 6 + j, items[i].y + ITEMSPACE, NULL, NULL);
 
 			offset = (slider->curval * SLIDEWIDTH) / slider->maxval;
-			DrawJagobjLump(o_slider, items[i].x + 7 + offset, items[i].y + ITEMSPACE, NULL, NULL);
+			DrawPicLump(o_slider, items[i].x + 7 + offset, items[i].y + ITEMSPACE, NULL, NULL);
 /*			ST_Num(menuitem[i].x + o_slider->width + 10,	 */
 /*			menuitem[i].y + 20,slider[i].curval);  */
 		}
@@ -859,49 +720,7 @@ void O_Drawer (void)
 	}
 
 	if (screenpos == ms_audio)
-	{
-		switch (o_musictype) {
-		case mustype_none:
-			print(menuitem[mi_music].x + 85, menuitem[mi_music].y, "off");
-			break;
-		case mustype_fm:
-			print(menuitem[mi_music].x + 85, menuitem[mi_music].y, "on");
-			break;
-		case mustype_cd:
-			print(menuitem[mi_music].x + 85, menuitem[mi_music].y, "cda");
-			break;
-		case mustype_spcm:
-			print(menuitem[mi_music].x + 85, menuitem[mi_music].y, "spcm");
-			break;
-		}
-
-		if (gameinfo.spcmDirList[0][0])
-		{
-			if (menuscreen[ms_audio].numitems > 3)
-			{
-				if (spcmDir[0] != '\0') {
-					print(menuitem[mi_spcmpack].x + 85, menuitem[mi_spcmpack].y, spcmDir);
-				} else {
-					print(menuitem[mi_spcmpack].x + 85, menuitem[mi_spcmpack].y, "NONE");
-				}
-			}
-		}
-
-		if (menuscreen[ms_audio].numitems > 4)
-		{
-			switch (o_sfxdriver) {
-			case sfxdriver_auto:
-				print(menuitem[mi_sfxdriver].x + 150, menuitem[mi_sfxdriver].y, "auto");
-				break;
-			case sfxdriver_mcd:
-				print(menuitem[mi_sfxdriver].x + 150, menuitem[mi_sfxdriver].y, "mcd");
-				break;
-			case sfxdriver_pwm:
-				print(menuitem[mi_sfxdriver].x + 150, menuitem[mi_sfxdriver].y, "pwm");
-				break;
-			}
-		}
-	}
+		print(menuitem[mi_music].x + 85, menuitem[mi_music].y, o_musictype == mustype_none ? "off" : "on");
 
 	if (screenpos == ms_video)
 	{
@@ -924,7 +743,7 @@ void O_Drawer (void)
 
 		print_value(&menuitem[mi_lowres], lowres ? "on" : "off");
 
-		D_snprintf(tmp, sizeof(tmp), "%d fps", I_IsPAL() ? 50/ticsperframe : 60/ticsperframe);
+		D_snprintf(tmp, sizeof(tmp), "%d fps", 60/ticsperframe);
 		print_value(&menuitem[mi_framerate], tmp);
 		print_value(&menuitem[mi_stereo], vb_stereo ? "on" : "off");
 		print_value(&menuitem[mi_depthclamp], vb_depthclamp ? "on" : "off");

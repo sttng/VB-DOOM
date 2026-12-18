@@ -36,9 +36,9 @@ L_SW_DEF = 512;
 L_DCL_DEF = 64;
 L_WR_DEF = 560;
 L_WRL_DEF = 560;
-L_TXT_DEF = 1000;
-L_TXT2_DEF = 1012;
-L_TXT3_DEF = 980;
+L_TXT_DEF = 344;
+L_TXT2_DEF = 128;
+L_TXT3_DEF = 1008;
 L_MELT_DEF = 372;
 
 MEMORY
@@ -57,7 +57,7 @@ SECTIONS
 		*(.text.R_DrawSeg)
 		*(.text.FixedDiv)
 		__pad_wp = (1024 + (DEFINED(L_WP) ? L_WP : L_WP_DEF) - (ABSOLUTE(.) & 1023)) & 1023; . += __pad_wp;
-		*(.text.Mars_Sec_R_WallPrep)
+		*(.text.R_WallPrep)
 		__pad_sc = (1024 + (DEFINED(L_SC) ? L_SC : L_SC_DEF) - (ABSOLUTE(.) & 1023)) & 1023; . += __pad_sc;
 		*(.text.R_SegCommands)
 		*(.text.R_DrawSegSky)

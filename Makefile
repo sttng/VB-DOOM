@@ -6,8 +6,8 @@ LD = $(V810)gcc
 OBJCOPY = $(V810)objcopy
 
 ENGINE_SRCS := $(wildcard engine/*.c)
-VB_SRCS := vb/vbsys.c vb/vbdraw.c vb/vbstubs.c vb/vbsave.c vb/vbhal.c vb/vbcoltab.c vb/vbsound.c vb/vbnet.c
-DEFS = -DMARS -DVIRTUALBOY -DDISABLE_CDFS $(EXTRA)
+VB_SRCS := vb/vbsys.c vb/vbdraw.c vb/vbsave.c vb/vbhal.c vb/vbcoltab.c vb/vbsound.c vb/vbnet.c
+DEFS = $(EXTRA)
 INCS = -Ivb -Iengine
 OPT ?= -O2
 CFLAGS = -std=gnu11 $(OPT) -w -fno-delete-null-pointer-checks $(DEFS) $(INCS) -ffunction-sections -fdata-sections
@@ -59,7 +59,7 @@ build/salvador: $(SALVADOR_SRCS)
 	gcc -O3 -Itools/salvador/src/libdivsufsort/include -Itools/salvador/src $(SALVADOR_SRCS) -o $@
 
 # host test build (32-bit x86)
-HOST_OBJS := $(patsubst %.c,build/host/%.o,$(ENGINE_SRCS) vb/vbsys.c vb/vbdraw.c vb/vbstubs.c vb/vbsave.c vb/vbsound.c vb/vbnet.c host/hostmain.c)
+HOST_OBJS := $(patsubst %.c,build/host/%.o,$(ENGINE_SRCS) vb/vbsys.c vb/vbdraw.c vb/vbsave.c vb/vbsound.c vb/vbnet.c host/hostmain.c)
 build/host/%.o: %.c $(HOSTSTAMP)
 	@mkdir -p $(dir $@)
 	gcc -m32 -g -O1 -MMD -std=gnu11 -w $(DEFS) -DVBHOST $(INCS) -c $< -o $@

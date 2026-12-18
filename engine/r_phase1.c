@@ -6,7 +6,6 @@
 
 #include "doomdef.h"
 #include "r_local.h"
-#include "mars.h"
 
 // may_alias: entries are moved around as ints
 typedef struct __attribute__((aligned(4), may_alias))
@@ -29,12 +28,12 @@ typedef struct
    uint32_t   colmul; /* centerX */
 } rbspWork_t;
 
-static void R_AddLine(rbspWork_t *rbsp, seg_t* line) ATTR_DATA_CACHE_ALIGN;
-static void R_ClipWallSegment(rbspWork_t *rbsp, fixed_t first, fixed_t last, boolean solid) ATTR_DATA_CACHE_ALIGN;
-static boolean R_CheckBBox(rbspWork_t *rbsp, int16_t bspcoord[4]) ATTR_DATA_CACHE_ALIGN;
-static void R_Subsector(rbspWork_t *rbsp, int num) ATTR_DATA_CACHE_ALIGN;
-static void R_StoreWallRange(rbspWork_t *rbsp, int start, int stop) ATTR_DATA_CACHE_ALIGN;
-static void R_RenderBSPNode(rbspWork_t *rbsp, int bspnum, int16_t *outerbbox) ATTR_DATA_CACHE_ALIGN;
+static void R_AddLine(rbspWork_t *rbsp, seg_t* line);
+static void R_ClipWallSegment(rbspWork_t *rbsp, fixed_t first, fixed_t last, boolean solid);
+static boolean R_CheckBBox(rbspWork_t *rbsp, int16_t bspcoord[4]);
+static void R_Subsector(rbspWork_t *rbsp, int num);
+static void R_StoreWallRange(rbspWork_t *rbsp, int start, int stop);
+static void R_RenderBSPNode(rbspWork_t *rbsp, int bspnum, int16_t *outerbbox);
 
 __attribute__((aligned(4)))
 static int8_t checkcoord[12][4] =
@@ -56,7 +55,7 @@ static int8_t checkcoord[12][4] =
 //
 // R_ProjectVertex projects a map vertex into view space.
 //
-// R_PointToColumnStart / R_PointToColumn give the screen column of a
+// R_PointToColumn gives the screen column of a
 // point inside the view frustum, counted from the right edge:
 // floor(centerX * b / tz) with b = tz + tx, 0 <= b <= 2*tz, tz > 0.
 // viewportWidth minus this is ceil(centerX - centerX * tx / tz), the first
@@ -78,11 +77,6 @@ void R_ProjectVertex(const viewtransform_t *xf, const mapvertex_t *v, int *ptz, 
 {
    *ptz = v->x * xf->cs[0] + v->y * xf->cs[1] + xf->ntz0;
    *ptx = v->x * xf->cs[2] + v->y * xf->cs[3] + xf->ntx0;
-}
-
-static ATTR_FORCE_INLINE
-void R_PointToColumnStart(const rbspWork_t *rbsp, uint32_t b, uint32_t tz)
-{
 }
 
 static int R_PointToColumnExact(uint32_t b, uint32_t tz) __attribute__((noinline));
@@ -162,11 +156,8 @@ static boolean R_CheckBBox(rbspWork_t *rbsp, int16_t bspcoord_[4])
 
    cc = checkcoord[boxpos];
 
-   // the right corner's divide runs while the left corner is projected
    R_ProjectPoint(rbsp->xf, bspcoord_[cc[2]], bspcoord_[cc[3]], &tz2, &tx2);
    a2 = tz2 - tx2, b2 = tz2 + tx2;
-
-   R_PointToColumnStart(rbsp, b2, tz2);
 
    R_ProjectPoint(rbsp->xf, bspcoord_[cc[0]], bspcoord_[cc[1]], &tz1, &tx1);
    a1 = tz1 - tx1, b1 = tz1 + tx1;
@@ -183,8 +174,6 @@ static boolean R_CheckBBox(rbspWork_t *rbsp, int16_t bspcoord_[4])
       sx2 = viewportWidth;
    sx2 = sx2 - 1;
 
-   // the left corner's divide runs during the clip list scan
-   R_PointToColumnStart(rbsp, b1, tz1);
    if (!R_InsideView(a1, b1, tz1) && (a1 > 0 || a2 < 0))
       return false;
 
@@ -217,9 +206,8 @@ static void R_StoreWallRange(rbspWork_t *rbsp, int start, int stop)
    if (rw == vd->viswalls + MAXWALLCMDS)
       return;
 
-   // One viswall, however long: the 32X cut long ranges into pieces to
-   // share them out between its two CPUs. Here a piece only costs its
-   // set-up again (some 6500 cycles).
+   // One viswall, however long: another piece would only repeat its set-up
+   // (some 6500 cycles).
    rw->seg = rbsp->curline;
    rw->start = start;
    rw->stop = stop;
@@ -229,8 +217,6 @@ static void R_StoreWallRange(rbspWork_t *rbsp, int start, int stop)
    rw->front_sector = rbsp->curfsector;
    rw->back_sector = rbsp->curbsector;
    vd->lastwallcmd = rw + 1;
-
-   Mars_R_WallNext();
 }
 
 //
@@ -357,9 +343,6 @@ static void R_AddLine(rbspWork_t *rbsp, seg_t *line)
    R_ProjectVertex(rbsp->xf, &vertexes[SEG_UNPACK_V1(line)], &tz1, &tx1);
    a1 = tz1 - tx1, b1 = tz1 + tx1;
 
-   // v1's divide runs during the tests below
-   R_PointToColumnStart(rbsp, b1, tz1);
-
    R_ProjectVertex(rbsp->xf, &vertexes[SEG_UNPACK_V2(line)], &tz2, &tx2);
    a2 = tz2 - tx2, b2 = tz2 + tx2;
 
@@ -382,7 +365,6 @@ static void R_AddLine(rbspWork_t *rbsp, seg_t *line)
    else
       x1 = 0;
 
-   R_PointToColumnStart(rbsp, b2, tz2); // runs during the backsector checks
    if (!R_InsideView(a2, b2, tz2) && (b1 < 0 || b2 > 0))
       return;
 
@@ -414,7 +396,7 @@ static void R_AddLine(rbspWork_t *rbsp, seg_t *line)
        // reject empty lines used for triggers and special events
        if (sidedef->midtexture == 0 &&
            *(int16_t *)&backsector->floorpic == *(int16_t *)&frontsector->floorpic && // compares both floorpic and ceilingpic
-           *(int8_t *)&backsector->lightlevel == *(int8_t *)&frontsector->lightlevel) // hack to get rid of the extu.w on SH-2
+           *(int8_t *)&backsector->lightlevel == *(int8_t *)&frontsector->lightlevel) // int8_t: ld.b sign-extends, no masking
            return;
    }
 

@@ -355,14 +355,8 @@ boolean		onground;
 void P_Thrust (player_t *player, angle_t angle, fixed_t move) 
 {
 	angle >>= ANGLETOFINESHIFT;
-#if 0
-	move >>= 8;
-	player->mo->momx += move*(finecosine(angle)>>8);
-	player->mo->momy += move*(finesine(angle)>>8);
-#else
 	player->mo->momx += FixedMul(move, finecosine(angle));
 	player->mo->momy += FixedMul(move, finesine(angle));
-#endif
 }
 
 

@@ -65,11 +65,9 @@ typedef struct
 	VINT		text_x;
 	VINT		text_y;
 	VINT		drawbg;
-	jagobj_t	**endobj;
+	pic_t	**endobj;
 	int 		endFlat;
-	jagobj_t	*bossback;
-	int8_t		*oldDcColormaps;
-	int8_t		*oldDcColormaps2;
+	pic_t	*bossback;
 } finale_t;
 
 finale_t *fin;
@@ -81,7 +79,7 @@ static void F_DrawBackground(void);
 =
 = BufferedDrawSprite
 =
-= Cache and draw a game sprite to the 8 bit buffered screen
+= Draw a game sprite (the cast call) on the screen
 ==================
 */
 
@@ -90,14 +88,8 @@ void BufferedDrawSprite (int sprite, int frame, int rotation, int top, int left)
 	spritedef_t	*sprdef;
 	spriteframe_t	*sprframe;
 	VINT 		*sprlump;
-	patch_t		*patch;
-	vissprite_t	vis = {0};
-	unsigned short spropening[SCREENWIDTH];
-	fixed_t 	xscale;
-	int			x, x1, x2, spriteWidth;
 	int			lump;
 	boolean		flip;
-	int 		flags;
 
 	if ((unsigned)sprite >= NUMSPRITES)
 		I_Error ("BufferedDrawSprite: invalid sprite number %i "
@@ -122,85 +114,13 @@ void BufferedDrawSprite (int sprite, int frame, int rotation, int top, int left)
    if (lump < firstsprite || lump >= firstsprite + numsprites)
       return;
 
-#ifdef VIRTUALBOY
-	/* straight to the screen: the 32X draws it in a 160-pixel-wide view
-	   at twice its size */
+	/* left, top: in half-size (160-wide) coordinates */
 	I_DrawCastSprite(lump, left * 2, top * 2,
 		flip | (mobjinfo[castorder[fin->castnum].type].flags & MF_SHADOW ? 2 : 0));
-	return;
-#endif
-
-	patch = (patch_t *)W_POINTLUMPNUM(lump);
-	flags = mobjinfo[castorder[fin->castnum].type].flags;
-
-	spriteWidth = BIGSHORT(patch->width);
-	xscale = FRACUNIT;
-	x1 = left - BIGSHORT(patch->leftoffset);
-	x2 = x1 + spriteWidth - 1;
-
-	if (x1 >= viewportWidth || x2 < 0)
-		return;
-
-	vis.patchnum = lump;
-	vis.x1 = x1 < 0 ? 0 : x1;
-	vis.x2 = x2 >= viewportWidth ? viewportWidth - 1 : x2;
-	vis.xscale = xscale;
-	vis.xiscale = flip ? -FRACUNIT : FRACUNIT;
-	vis.yscale = 2 * FRACUNIT;
-	vis.texturemid = HEIGHT16((centerYFrac -
-			((top - BIGSHORT(patch->topoffset)) * 2 * FRACUNIT)) / 2);
-	vis.startfrac = flip ? (spriteWidth << FRACBITS) - 1 : 0;
-	if (x1 < 0)
-		vis.startfrac += vis.xiscale * -x1;
-
-	vis.colormap = HWLIGHT(143);
-	vis.colormap2 = 0;
-
-	if (flags & MF_SHADOW) {
-		vis.colormap = -vis.colormap;
-	}
-	if (flags & MF_COLORMAP2) {
-		vis.colormap2 = 1;
-	}
-
-	for (x = vis.x1; x <= vis.x2; ++x)
-		spropening[x] = viewportHeight;
-
-	R_DrawVisSprite(&vis, spropening, vis.x1, vis.x2);
 }
 
 
 /*============================================================================ */
-
-#if 0
-/* '*' = newline */
-static const char	endtextstring[] =
-	"you did it! by turning*"
-	"the evil of the horrors*"
-	"of hell in upon itself*"
-	"you have destroyed the*"
-	"power of the demons.**"
-	"their dreadful invasion*"
-	"has been stopped cold!*"
-	"now you can retire to*"
-	"a lifetime of frivolity.**"
-	"  congratulations!";
-
-/* '*' = newline */
-static const char	endtextstring[] =
-	"     id software*"
-	"     salutes you!*"
-	"*"
-	"  the horrors of hell*"
-	"  could not kill you.*"
-	"  their most cunning*"
-	"  traps were no match*"
-	"  for you. you have*"
-	"  proven yourself the*"
-	"  best of all!*"
-	"*"
-	"  congratulations!";
-#endif
 
 /* the font's object for c (endobj: the small capitals, then . ! - ?) and
    how far below the line's top it is drawn: the small capitals from the
@@ -228,7 +148,7 @@ static int F_Glyph(int c, int *dy)
 /* Print a string in big font */
 /* */
 /*=============================================== */
-void F_PrintString1(const char *string)
+void F_PrintString(const char *string)
 {
 	int		index;
 	int		val, dy;
@@ -253,7 +173,7 @@ void F_PrintString1(const char *string)
 		}
 		if (val >= 0)
 		{
-			DrawJagobj(fin->endobj[val],fin->text_x,fin->text_y + dy);
+			DrawPic(fin->endobj[val],fin->text_x,fin->text_y + dy);
 			fin->text_x += BIGSHORT(fin->endobj[val]->width);
 			if (fin->text_x > 316 && string[index+1] != '*')
 			{
@@ -263,22 +183,6 @@ void F_PrintString1(const char *string)
 		}
 		index++;
 	}
-}
-
-// Prints to both framebuffers, if needed.
-static void F_PrintString2(const char* string)
-{
-	int		btext_x, btext_y;
-
-	btext_x = fin->text_x;
-	btext_y = fin->text_y;
-	F_PrintString1(string);
-
-	UpdateBuffer();
-
-	fin->text_x = btext_x;
-	fin->text_y = btext_y;
-	F_PrintString1(string);
 }
 
 /*=============================================== */
@@ -293,7 +197,7 @@ static void F_CastPrint(const char *string)
 	width = 0;
 	for (i = 0; string[i]; i++)
 	{
-		/* as F_PrintString1 advances */
+		/* as F_PrintString advances */
 		if (string[i] == ' ')
 			width += SPACEWIDTH;
 		else if ((chr = F_Glyph(string[i], &dy)) >= 0)
@@ -302,7 +206,7 @@ static void F_CastPrint(const char *string)
 
 	fin->text_x = 160 - (width >> 1);
 	fin->text_y = 10;
-	F_PrintString1(string);
+	F_PrintString(string);
 }
 
 /*
@@ -322,12 +226,6 @@ void F_Start (void)
 	fin = Z_Malloc(sizeof(*fin), PU_STATIC);
 	D_memset(fin, 0, sizeof(*fin));
 
-	fin->oldDcColormaps = dc_colormaps;
-	fin->oldDcColormaps2 = dc_colormaps2;
-	dc_colormaps = dc_lcolormaps;
-	dc_colormaps2 = dc_lcolormaps2;
-	R_SetDrawFuncs(true);
-
 	Z_FreeTags (mainzone);
 
 	if (finale)
@@ -342,9 +240,9 @@ void F_Start (void)
 	}
 
 	if (!finale || !gameinfo.victoryMus || !*gameinfo.victoryMus)
-		S_StartSongByName(gameinfo.endMus, 1, gameinfo.victoryCdTrack);
+		S_StartSongByName(gameinfo.endMus, 1);
 	else
-		S_StartSongByName(gameinfo.victoryMus, 1, gameinfo.victoryCdTrack);
+		S_StartSongByName(gameinfo.victoryMus, 1);
 
 	fin->status = fin_endtext;		/* END TEXT PRINTS FIRST */
 	fin->textdelay = TEXTTIME;
@@ -376,10 +274,6 @@ void F_Start (void)
 void F_Stop (void)
 {
 	int	i;
-
-	R_SetDrawFuncs(false);
-	dc_colormaps = fin->oldDcColormaps;
-	dc_colormaps2 = fin->oldDcColormaps2;
 
 	for (i = 0;i < NUMENDOBJ; i++)
 		Z_Free(fin->endobj[i]);
@@ -518,7 +412,6 @@ int F_Ticker (void)
 		&& castorder[fin->castnum].type == MT_CYBORG
 		&& st == S_CYBER_DIE6)
 			fin->cyberExplosionTics = 11;
-#if 1
 /*============================================== */
 /* sound hacks.... */
 {
@@ -557,7 +450,6 @@ int F_Ticker (void)
 		if (sfx)
 			S_StartSound (NULL, sfx);
 }
-#endif
 /*============================================== */
 	}
 	
@@ -641,11 +533,9 @@ static void F_DrawBackground(void)
 {
 	if (fin->bossback && (fin->status == fin_charcast || fin->status == fin_bossback))
 	{
-		DrawJagobj(fin->bossback, 0, 0);
+		DrawPic(fin->bossback, 0, 0);
 		DrawFillRect(0, BIGSHORT(fin->bossback->height), 320, 224-BIGSHORT(fin->bossback->height), 0);
 	}
-	else
-		DrawTiledBackground2(fin->endFlat);
 }
 
 /*
@@ -676,7 +566,6 @@ void F_Drawer (void)
 	switch(fin->status)
 	{
 		case fin_endtext:
-#ifdef VIRTUALBOY
 			/* the VIP clears the back buffer at every flip: all the
 			   text printed so far, every frame */
 			{
@@ -704,32 +593,7 @@ void F_Drawer (void)
 				str[n] = 0;
 				fin->text_x = STARTX;
 				fin->text_y = STARTY;
-				F_PrintString1(str);
-			}
-			break;
-#endif
-			if (!--fin->textdelay)
-			{
-				char	str[2];
-				const char *text;
-				const char *secretInterText = DMAPINFO_STRFIELD(gamemapinfo, secretInterText);
-
-				if (finale)
-					text = gameinfo.endText;
-				else if (secretexit && *secretInterText)
-					text = secretInterText;
-				else
-					text = DMAPINFO_STRFIELD(gamemapinfo, interText);
-
-				if (!text || !*text)
-					return;
-				str[1] = 0;
-				str[0] = text[fin->textindex];
-				if (!str[0])
-					return;
-				F_PrintString2(str);
-				fin->textdelay = TEXTTIME;
-				fin->textindex++;
+				F_PrintString(str);
 			}
 			break;
 			
@@ -737,21 +601,12 @@ void F_Drawer (void)
 			fin->drawbg = 2;
 			switch (castorder[fin->castnum].type) {
 				case MT_CYBORG:
-#ifdef VIRTUALBOY
 					top = 108;	/* feet near the screen's bottom (smaller pictures) */
-#else
-					top = 115;
-#endif
 					left = 80;
 					break;
 				case MT_SPIDER:
-#ifdef VIRTUALBOY
 					top = 106;	/* its feet reach 6 pixels below the origin */
 					left = 80;
-#else
-					top = 110;
-					left = 90;
-#endif
 					break;
 				case MT_UNDEAD:
 					top = 100;

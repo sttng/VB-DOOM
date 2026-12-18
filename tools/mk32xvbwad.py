@@ -571,7 +571,7 @@ PACKED_MAPLUMPS = {'THINGS', 'LINEDEFS', 'SIDEDEFS', 'SEGS', 'SSECTORS', 'SECTOR
 # once into VRAM characters) and its minus sign, percent sign and keys
 # (copied into the zone); the start-up screen and the logo (copied into
 # the zone while shown); Nightmare's picture and the menu cursor (unpacked
-# into the zone while drawn, DrawJagobjLump). Not the big numbers: the menus
+# into the zone while drawn, DrawPicLump). Not the big numbers: the menus
 # and the intermission read their widths in place (W_POINTLUMPNUM, which
 # unpacks into the back buffer)
 PACKED_GRAPHICS = {'STBAR', 'MINUS', 'PERCENT'} \
@@ -919,7 +919,7 @@ def main():
             continue
         ln, off = tplace[nm]
         struct.pack_into('<i', tex1, o + 16, ln)
-        # R_SkipJagObjHeader must not take the texels for a header
+        # R_SkipPicHeader must not take the texels for a header
         hw, hh, hd = struct.unpack('>hhh', tpool[off:off+6])
         assert not (hd in (2, 3) and ((hw, hh) == (w, h) or (hh == 128 and hw in (256, 512, 1024)))), nm
     # read once, at start-up (R_InitTextures, unpacked into the back buffer

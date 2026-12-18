@@ -137,7 +137,7 @@ def vb_shades(rows, gamma=0.75, normalize=False):
              for x, c in enumerate(r)] for y, r in enumerate(rows)]
 
 def vbobj(w_, h_, rows):
-    """VB native picture: jagobj header with depth 2, then per column
+    """VB native picture: pic_t header with depth 2, then per column
     ceil(h/16) pairs of little-endian 32-bit (pixels, mask), 2bpp, top pixel
     in the low bits. rows[y][x]: shade 0..3 or None (transparent)"""
     nw = (h_ + 15) // 16
@@ -155,7 +155,7 @@ def vbobj(w_, h_, rows):
 
 def vbpic(w_, h_, rows):
     """VB native picture without a mask (the alignment screen's pieces):
-    jagobj header with depth 4, then per column ceil(h/16) little-endian
+    pic_t header with depth 4, then per column ceil(h/16) little-endian
     32-bit words, 2bpp, top pixel in the low bits; rows[y][x] = shade 0..3"""
     nw = (h_ + 15) // 16
     out = bytearray()

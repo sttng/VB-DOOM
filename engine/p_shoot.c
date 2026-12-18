@@ -56,7 +56,7 @@ typedef struct
 
 typedef struct
 {
-   int16_t   sidec[4];
+   int16_t   sidec[2];
    fixed_t   sidek;
    fixed_t   ssx1, ssy1;
    intercept_t *intercepts;
@@ -81,13 +81,13 @@ typedef struct
    cacherow_t cacherows[ROW_CACHE_SIZE];
 } shootWork_t;
 
-static fixed_t PA_SightCrossLine(shootWork_t *sw, mapvertex_t *v1, mapvertex_t *v2) ATTR_DATA_CACHE_ALIGN;
-static boolean PA_ShootLine(shootWork_t *sw, line_t* li, fixed_t interceptfrac) ATTR_DATA_CACHE_ALIGN;
-static boolean PA_ShootThing(shootWork_t *sw, mobj_t* th, fixed_t interceptfrac) ATTR_DATA_CACHE_ALIGN;
-static void PA_CrossBlock(shootWork_t *sw, int blockx, int blocky) ATTR_DATA_CACHE_ALIGN;
-static void PA_CrossBlockmap(shootWork_t *sw) ATTR_DATA_CACHE_ALIGN;
+static fixed_t PA_SightCrossLine(shootWork_t *sw, mapvertex_t *v1, mapvertex_t *v2);
+static boolean PA_ShootLine(shootWork_t *sw, line_t* li, fixed_t interceptfrac);
+static boolean PA_ShootThing(shootWork_t *sw, mobj_t* th, fixed_t interceptfrac);
+static void PA_CrossBlock(shootWork_t *sw, int blockx, int blocky);
+static void PA_CrossBlockmap(shootWork_t *sw);
 static void PA_ClipToWall(shootWork_t *sw, int blockx, int blocky, int *nx, int *ny);
-void P_Shoot2(lineattack_t *la) ATTR_DATA_CACHE_ALIGN;
+void P_Shoot2(lineattack_t *la);
 #define PA_BlockInBlockmap(blockx,blocky) ((unsigned)(blockx) < (unsigned)bmapwidth && (unsigned)(blocky) < (unsigned)bmapheight)
 
 //
@@ -105,7 +105,7 @@ static fixed_t PA_SightCrossLine(shootWork_t *sw, mapvertex_t *v1, mapvertex_t *
 
    // a = ndy*(v->x - ssx1) - ndx*(v->y - ssy1): sign bit set when the
    // vertex is on the back side of the sight trace
-   P_VertexSides(sw->sidec, sw->sidek, &v1, &v2, &a1, &a2);
+   P_VertexSides(sw->sidec, sw->sidek, v1, v2, &a1, &a2);
 
    if ((a1 ^ a2) >= 0)
       return -1; // line isn't crossed
@@ -332,7 +332,6 @@ static void PA_CrossBlock(shootWork_t *sw, int blockx, int blocky)
    {
       ld = *list;
       list++;
-      __asm__ ("" : "+r" (list));
       if (__builtin_expect(ld == -1, 0))
          break;
 
@@ -606,8 +605,8 @@ void P_Shoot2(lineattack_t *la)
    ndx = sw.shootx2 - sw.ssx1;
    ndy = sw.shooty2 - sw.ssy1;
    sw.sidek = -(ndy * sw.ssx1 - ndx * sw.ssy1);
-   sw.sidec[0] = sw.sidec[2] = ndy;
-   sw.sidec[1] = sw.sidec[3] = -ndx;
+   sw.sidec[0] = ndy;
+   sw.sidec[1] = -ndx;
 
    sw.aimtopslope    = la->aimtopslope;
    sw.aimbottomslope = la->aimbottomslope;

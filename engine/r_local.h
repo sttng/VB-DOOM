@@ -284,9 +284,7 @@ extern const VINT numViewports;
 =
 = R_MulsW
 =
-= Signed 16x16 -> 32-bit product of the low 16 bits of a and b. GCC emits
-= mul.l for int16_t operands that are not loaded straight from memory, so
-= on MARS this forces muls.w.
+= Signed 16x16 -> 32-bit product of the low 16 bits of a and b.
 ===============================================================================
 */
 #define R_MulsW(a,b) ((int16_t)(a) * (int16_t)(b))
@@ -324,19 +322,14 @@ int R_PointOnSide (int x, int y, node_t *node)
 void	R_InitData (void);
 void	R_SetViewportSize(int num);
 int		R_DefaultViewportSize(void); // returns the viewport id for fullscreen, low detail mode
-void	R_SetDrawFuncs(boolean finale);
+void	R_SetDrawFuncs(void);
 void 	R_SetTextureData(texture_t *tex, uint8_t *start, int size, boolean skipheader);
 void 	R_SetFlatData(int f, uint8_t *start, int size);
 void	R_ClearTextures(void);
 void	R_FixupTextures(void);
-void	R_SetupLevel(int gamezonemargin);
-void 	R_EnableLowResMode(boolean enable);
+void	R_SetupLevel(void);
 
 #define PLANECOLSHIFT 2
-
-// how much memory should be left free in the main zone after allocating the texture cache
-// can be increased for the Icon of Sin
-#define DEFAULT_GAME_ZONE_MARGIN 8*1024
 
 typedef void (*drawcol_t)(int, int, int, int, fixed_t, fixed_t, inpixel_t*, int);
 typedef void (*drawspan_t)(int, int, int, int, fixed_t, fixed_t, fixed_t, fixed_t, inpixel_t*, int);
@@ -391,26 +384,6 @@ extern drawwallrun_t drawwallrun;   // NULL: every column goes through drawcol
 void I_DrawWallRun(const segcol_t *cols, int x, int count, const wallrun_t *run);
 void I_DrawWallRunLow(const segcol_t *cols, int x, int count, const wallrun_t *run);
 
-#define DRAWCODE_RAM_SIZE 1024
-
-#define DECLARE_DRAWCODERANGE(name) \
-	extern const unsigned char name##_start[]; \
-	extern const unsigned char name##_end[]
-
-DECLARE_DRAWCODERANGE(I_DrawColumnLowA);
-DECLARE_DRAWCODERANGE(I_DrawColumnNPo2LowA);
-DECLARE_DRAWCODERANGE(I_DrawFuzzColumnLowA);
-DECLARE_DRAWCODERANGE(I_DrawSpanLowA);
-DECLARE_DRAWCODERANGE(I_DrawSpanLowSwapA);
-DECLARE_DRAWCODERANGE(I_Draw4bColumnLowA);
-DECLARE_DRAWCODERANGE(I_Draw4bColumnNPo2LowA);
-DECLARE_DRAWCODERANGE(I_DrawColumnA);
-DECLARE_DRAWCODERANGE(I_DrawColumnNPo2A);
-DECLARE_DRAWCODERANGE(I_DrawFuzzColumnA);
-DECLARE_DRAWCODERANGE(I_DrawSpanA);
-DECLARE_DRAWCODERANGE(I_Draw4bColumnA);
-DECLARE_DRAWCODERANGE(I_Draw4bColumnNPo2A);
-
 /* to get a global angle from cartesian coordinates, the coordinates are */
 /* flipped until they are in the first octant of the coordinate system, then */
 /* the y (<=x) is scaled and divided by x to get a tangent (slope) value */
@@ -448,7 +421,7 @@ extern	VINT			framecount;
 /* */
 /* R_data.c */
 /* */
-extern	jagobj_t 	skytexture;
+extern	pic_t 	skytexture;
 extern	VINT		skylightofs;
 extern 	inpixel_t 	*skydata;
 
@@ -463,20 +436,11 @@ extern	uint8_t			*flattranslation;		/* for global animation */
 extern	uint8_t			*texturetranslation;	/* for global animation */
 extern	flattex_t		*flatpixels;
 
-extern	VINT		firstflat, numflats, col2flat;
+extern	VINT		firstflat, numflats;
 
 extern 	int 		*poffsets;
 extern 	uint16_t 	*plengths;
 extern	VINT		firstsprite, numsprites, numspriteframes;
-
-extern int8_t* dc_colormaps;
-extern int8_t* dc_colormaps2;
-
-extern int8_t* dc_hcolormaps;
-extern int8_t* dc_hcolormaps2;
-
-extern int8_t* dc_lcolormaps;
-extern int8_t* dc_lcolormaps2;
 
 extern uint8_t* dc_playpals, *dc_cshift_playpals;
 
@@ -488,8 +452,8 @@ extern uint8_t* dc_playpals, *dc_cshift_playpals;
 
 #define R_CheckPixels(lumpnum) (void *)(W_POINTLUMPNUM(lumpnum))
 
-// auto-detect presence of jagobj_t header
-void *R_SkipJagObjHeader(void *data, int size, int width, int height, jagobj_t **header);
+// auto-detect presence of pic_t header
+void *R_SkipPicHeader(void *data, int size, int width, int height, pic_t **header);
 
 void R_InitTextures(void);
 void R_InitFlats(void);
@@ -498,46 +462,7 @@ int	R_CheckTextureNumForName(const char* name);
 void	R_InitMathTables(void);
 void	R_InitSpriteDefs(const char** namelist);
 void R_InitColormaps(void);
-boolean R_CompositeColumn(int colnum, texture_t *tex, inpixel_t *src, inpixel_t *dst, int height, int miplevel) ATTR_DATA_CACHE_ALIGN;
-
-/*
-==============================================================================
-
-					TEXTURE CACHING
-
-==============================================================================
-*/
-typedef struct
-{
-	int reqcount_le;
-	int reqfreed;
-
-	int zonesize;
-	void* zone;
-} r_texcache_t;
-
-typedef struct
-{
-	char name[8];
-	uint16_t pixels;
-	int8_t lifecount, maxlifecount;
-	void** userp;
-	void *userpold;
-} texcacheblock_t;
-
-extern r_texcache_t r_texcache;
-
-#define CACHE_FRAMES_WALLS 3
-#define CACHE_FRAMES_FLATS 3
-
-void R_InitTexCache(r_texcache_t* c);
-void R_InitTexCacheZone(r_texcache_t* c, int zonesize);
-void R_AddToTexCache(r_texcache_t* c, int id, int pixels, void **userp, int lifecount, const char *name);
-void R_ClearTexCache(r_texcache_t* c);
-int R_InTexCache(r_texcache_t* c, void *p) ATTR_DATA_CACHE_ALIGN;
-boolean R_TouchIfInTexCache(r_texcache_t* c, void *p);
-void R_PostTexCacheFrame(r_texcache_t* c);
-int R_DebugTexCache(r_texcache_t* c, char *buf, int nume, int elemsize);
+boolean R_CompositeColumn(int colnum, texture_t *tex, inpixel_t *src, inpixel_t *dst, int height, int miplevel);
 
 /*
 ==============================================================================
@@ -557,7 +482,6 @@ int R_DebugTexCache(r_texcache_t* c, char *buf, int nume, int elemsize);
 #define	AC_BOTTOMSIL		128
 #define	AC_SOLIDSIL			256
 #define	AC_ADDSKY			512
-#define	AC_DRAWN			1024
 #define	AC_MIDTEXTURE		2048
 
 typedef struct
@@ -663,7 +587,7 @@ typedef struct vissprite_s
 
 #define	MAXVISSPRITES	MAXWALLCMDS
 
-void R_DrawVisSprite(vissprite_t *vis, unsigned short *spropening, int x, int stopx) ATTR_DATA_CACHE_ALIGN;
+void R_DrawVisSprite(vissprite_t *vis, unsigned short *spropening, int x, int stopx);
 
 #define	MAXOPENINGS		SCREENWIDTH*18
 
@@ -682,18 +606,12 @@ typedef struct visplane_s
 
 #define NUM_VISPLANES_BUCKETS 32
 
-void R_MarkOpenPlane(visplane_t* pl)
-ATTR_DATA_CACHE_ALIGN
-;
+void R_MarkOpenPlane(visplane_t* pl);
 
 visplane_t *R_FindPlane(fixed_t height, int flatandlight,
-	int start, int stop)
-ATTR_DATA_CACHE_ALIGN
-;
+	int start, int stop);
 
-void R_InitClipBounds(uint32_t *clipbounds)
-ATTR_DATA_CACHE_ALIGN
-;
+void R_InitClipBounds(uint32_t *clipbounds);
 
 #define MAX_COLUMN_LENGTH 128
 #if MIPLEVELS > 1
@@ -704,7 +622,7 @@ ATTR_DATA_CACHE_ALIGN
 
 /* view space transform, set up by R_Setup: */
 /* tz = x*cos + y*sin - tz0 (forward), tx = y*cos - x*sin - tx0 (to the left) */
-/* for map unit x, y (int16), in Q13 map units; two mac.w each in R_BSP */
+/* for map unit x, y (int16), in Q13 map units; two multiplies each */
 typedef struct
 __attribute__((aligned(16)))
 {
@@ -732,27 +650,24 @@ __attribute__((aligned(16)))
 	/* */
 	/* walls */
 	/* */
-	viswall_t * volatile viswalls/*[MAXWALLCMDS] __attribute__((aligned(16)))*/;
-	viswall_t * volatile lastwallcmd;
+	viswall_t *viswalls/*[MAXWALLCMDS] __attribute__((aligned(16)))*/;
+	viswall_t *lastwallcmd;
 
 	/* */
 	/* sprites */
 	/* */
 	__attribute__((aligned(16)))
-	viswall_t	* volatile vissprites/*[MAXVISSPRITES]*/;
-	viswall_t   * volatile vispsprite_p, * volatile vissprite_p;
-	volatile int sprscreenhalf; /* sprite draw split point, set by R_SortSprites */
-	viswall_t	* volatile vispsprites/*[NUMPSPRITES]*/;
+	viswall_t	*vissprites/*[MAXVISSPRITES]*/;
+	viswall_t   *vispsprite_p, *vissprite_p;
+	viswall_t	*vispsprites/*[NUMPSPRITES]*/;
 
-	/* sorted sprite keys, [0] = count; in the work buffer, because */
-	/* the secondary CPU keeps drawing sprites after R_RenderPlayerView */
-	/* returns. Shares memory with sortedvisplanes. */
-	int * volatile gsortedsprites/*[MAXVISSPRITES+1]*/;
+	/* sorted sprite keys, [0] = count */
+	int *gsortedsprites/*[MAXVISSPRITES+1]*/;
 
 	/* */
 	/* subsectors */
 	/* */
-	volatile sector_t		**vissectors/*[MAXVISSSEC]*/, **lastvissector;
+	sector_t		**vissectors/*[MAXVISSSEC]*/, **lastvissector;
 
 	/* per-frame {cos, sin} of each column's view angle, times distscale, */
 	/* >> PLANECOLSHIFT to fit 16 bits */
@@ -762,22 +677,16 @@ __attribute__((aligned(16)))
 	/* planes */
 	/* */
 	__attribute__((aligned(16)))
-	visplane_t		* volatile visplanes/*[MAXVISPLANES]*/;
-	visplane_t		* volatile lastvisplane;
-	int * volatile gsortedvisplanes; // becomes non-NULL when sorted
-	int * volatile sortedvisplanes;
+	visplane_t		*visplanes/*[MAXVISPLANES]*/;
+	visplane_t		*lastvisplane;
 	visplane_t **visplanes_hash;
 
 	/* */
 	/* openings / misc refresh memory */
 	/* */
-	unsigned short	* volatile segclip, * volatile lastsegclip;
+	unsigned short	*segclip, *lastsegclip;
 
-	uint8_t *columncache[2]; // composite column cache for both CPUs
-
-	__attribute__((aligned(16)))
-	volatile sector_t ** volatile pvissector;
-	volatile mobj_t * volatile psecthing;
+	uint8_t *columncache; // composite column cache
 } viewdef_t;
 
 extern	viewdef_t	*vd;

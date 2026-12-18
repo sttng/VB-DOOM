@@ -5,7 +5,7 @@
 extern uint8_t vb_wad_data[];
 uint8_t *vb_wadbase = vb_wad_data;
 
-volatile unsigned mars_vblank_count;
+volatile unsigned vb_vblank_count;
 static volatile int vb_front;      /* framebuffer pair being displayed */
 static volatile int flip_state;    /* 0 idle, 1 requested, 2 VIP clearing the new back pair */
 
@@ -40,7 +40,7 @@ void vb_vip_isr(uint32_t *frame)
 		vb_ms_acc += 6000;
 		while (vb_ms_acc >= 5027) {
 			vb_ms_acc -= 5027;
-			mars_vblank_count++;
+			vb_vblank_count++;
 		}
 		if (flip_state == 1) {
 			/* a drawing that starts now shows the pair the CPU rendered
@@ -305,21 +305,15 @@ int getpid(void) { return 1; }
 void *sbrk(int incr) { vb_hal_error("sbrk"); return (void *)-1; }
 
 /* cart SRAM: 8 bits wide, a byte at every even address */
-void Mars_ReadSRAM(uint8_t *buffer, int offset, int len)
+void I_ReadSRAM(uint8_t *buffer, int offset, int len)
 {
 	volatile uint8_t *s = (volatile uint8_t *)VB_SRAM + offset * 2;
 	while (len-- > 0) { *buffer++ = *s; s += 2; }
 }
 
-void Mars_WriteSRAM(const uint8_t *buffer, int offset, int len)
+void I_WriteSRAM(const uint8_t *buffer, int offset, int len)
 {
 	volatile uint8_t *s = (volatile uint8_t *)VB_SRAM + offset * 2;
 	while (len-- > 0) { *s = *buffer++; s += 2; }
-}
-
-void I_WriteU32SRAM(int offset, uint32_t val)
-{
-	uint8_t b[4] = { val >> 24, val >> 16, val >> 8, val };
-	Mars_WriteSRAM(b, offset, 4);
 }
 

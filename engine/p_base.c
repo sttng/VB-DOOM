@@ -30,13 +30,12 @@
 
 #include "doomdef.h"
 #include "p_local.h"
-#include "mars.h"
 
-void P_ApplyFriction(mobj_t *mo) ATTR_DATA_CACHE_ALIGN;
-static void P_FloatChange(mobj_t* mo) ATTR_DATA_CACHE_ALIGN;
-void P_ZMovement(mobj_t* mo) ATTR_DATA_CACHE_ALIGN;
-void P_MobjThinker(mobj_t* mobj) ATTR_DATA_CACHE_ALIGN;
-void P_XYMovement(mobj_t* mo) ATTR_DATA_CACHE_ALIGN;
+void P_ApplyFriction(mobj_t *mo);
+static void P_FloatChange(mobj_t* mo);
+void P_ZMovement(mobj_t* mo);
+void P_MobjThinker(mobj_t* mobj);
+void P_XYMovement(mobj_t* mo);
 
 #define STOPSPEED 0x1000
 #define FRICTION  0xd240
@@ -54,17 +53,8 @@ void P_ApplyFriction(mobj_t *mo)
    }
    else
    {
-#if 0
-		mo->momx = (mo->momx>>8)*(FRICTION>>8);
-		mo->momy = (mo->momy>>8)*(FRICTION>>8);
-#else
-		// the original code doesn't produce identical
-		// results in most cases, but is much slower on
-		// the SH-2 as it involves calling gcc's builtin
-		// functions for the >> 8's
 		mo->momx = FixedMul(mo->momx, FRICTION);
 		mo->momy = FixedMul(mo->momy, FRICTION);
-#endif      
    }
 }
 

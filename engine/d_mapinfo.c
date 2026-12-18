@@ -33,7 +33,6 @@ typedef struct
 	VINT specials;
 	VINT mapNumber;
 	uint8_t songNum;
-	uint8_t cdaNum;
 	char *sky;
 	char *name;
 	char *next;
@@ -63,20 +62,15 @@ static const struct {
 	{GI_STR_FIELD(creditsPage)},
 	{GI_INT_FIELD(creditsTime)},
 	{GI_STR_FIELD(titleMus)},
-	{GI_INT_FIELD(titleCdTrack)},
 	{GI_STR_FIELD(intermissionMus)},
-	{GI_INT_FIELD(intermissionCdTrack)},
 	{GI_STR_FIELD(victoryMus)},
-	{GI_INT_FIELD(victoryCdTrack)},
 	{GI_STR_FIELD(endMus)},
-	{GI_INT_FIELD(endCdTrack)},
 	{GI_STR_FIELD(endText)},
 	{GI_STR_FIELD(endFlat)},
 	{GI_INT_FIELD(endShowCast)},
 	{GI_INT_FIELD(noAttractDemo)},
 	{GI_INT_FIELD(stopFireTime)},
-	{GI_INT_FIELD(titleStartPos)},
-	{GI_INT_FIELD(cdTrackOffset)}
+	{GI_INT_FIELD(titleStartPos)}
 };
 
 #define MI_STR_FIELD(f) offsetof(dmapinfo_t,f),offsetof(dworkmapinfo_t,f)
@@ -353,8 +347,6 @@ static void G_AddMapinfoKey(char* key, char* value, dworkmapinfo_t* mi)
 		mi->mapNumber = D_atoi(value);
 	else if (!D_strcasecmp(key, "music"))
 		mi->songNum = S_SongForName(value);
-	else if (!D_strcasecmp(key, "cdTrack"))
-		mi->cdaNum = D_atoi(value);
 	else if (!D_strcasecmp(key, "intermissionText"))
 		mi->interText = value;
 	else if (!D_strcasecmp(key, "secretIntermissionText"))
@@ -367,46 +359,9 @@ static void G_AddMapinfoKey(char* key, char* value, dworkmapinfo_t* mi)
 		mi->secretInterPic = value;
 }
 
-static void G_FixSPCMDirList(dgameinfo_t *gi)
-{
-	int i;
-	char list[sizeof(gi->spcmDirList)+2], *p;
-
-	D_memset(list, 0, sizeof(list));
-	D_snprintf(list, sizeof(list), "%s", &gi->spcmDirList[0][0]);
-	D_memset(gi->spcmDirList, 0, sizeof(gi->spcmDirList));
-
-	return;
-
-	for (i = mystrlen(list) - 1; i > 0; i--)  {
-		if (list[i] == ',') {
-			list[i] = 0;
-		}
-	}
-
-	p = list;
-	for (i = 0; i < MAX_SPCM_PACKS; i++) {
-		if (*p == '\0') {
-			break;
-		}
-		D_snprintf(gi->spcmDirList[i], sizeof(gi->spcmDirList[i]), "%s", p);
-		p += mystrlen(p) + 1;
-	}
-}
-
 static void G_AddGameinfoKey(char* key, char* value, dgameinfo_t* gi)
 {
 	unsigned i;
-
-	if (!D_strcasecmp(key, "spcmDirs"))
-	{
-		char *p = &gi->spcmDirList[0][0];
-		D_memset(gi->spcmDirList, 0, sizeof(gi->spcmDirList));
-		D_snprintf(p, sizeof(gi->spcmDirList), "%s", value);
-		p[sizeof(gi->spcmDirList)-2] = '\0';
-		p[sizeof(gi->spcmDirList)-1] = '\0';
-		return;
-	}
 
 	for (i = 0; i < sizeof(g_gameinfo_keymap)/sizeof(g_gameinfo_keymap[0]); i++) {
 		if (!D_strcasecmp(g_gameinfo_keymap[i].key, key)) {
@@ -471,7 +426,6 @@ static dmapinfo_t *G_CompressMapInfo(dworkmapinfo_t *mi)
 	nmi->specials = mi->specials;
 	nmi->mapNumber = mi->mapNumber;
 	nmi->songNum = mi->songNum;
-	nmi->cdaNum = mi->cdaNum;
 	buf += size;
 
 	*buf = 0; // the default empty string
@@ -556,8 +510,6 @@ dmapinfo_t **G_LoadMaplist(int *pmapcount, dgameinfo_t* gi)
 				Z_Free(gi->data);
 				G_ClearGameInfo(gi);
 			}
-
-			G_FixSPCMDirList(gi);
 			continue;
 		}
 

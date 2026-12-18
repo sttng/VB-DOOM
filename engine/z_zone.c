@@ -61,7 +61,6 @@ void Z_Init (void)
 
 	mem = I_ZoneBase (&size);
 	
-/* mars doesn't have a refzone */
 	D_memset(mem, 0, size);
 	mainzone = Z_InitZone (mem,size);
 }
@@ -127,9 +126,6 @@ void *Z_Malloc2 (memzone_t *mainzone, int size, int tag, boolean err)
 	int		extra;
 	memblock_t	*start, *rover, *new, *base;
 
-#if 0
-Z_CheckHeap (mainzone);	/* DEBUG */
-#endif
 
 /* */
 /* scan through the block list looking for the first free block */
@@ -308,46 +304,6 @@ int Z_LargestFreeBlock(memzone_t *mainzone)
 		if (!block->tag)
 			if (block->size > free) free = block->size;
 	return free;
-}
-
-/*
-========================
-=
-= Z_ForEachBlock
-=
-========================
-*/
-void Z_ForEachBlock(memzone_t *mainzone, memblockcall_t cb, void *p)
-{
-	memblock_t	*block, *next;
-
-	for (block = &mainzone->blocklist ; block ; block = next)
-	{
-		next = SPTR_TO_LPTR(block->next);
-		if (block->tag)
-			cb((byte *)block + sizeof(memblock_t), p);
-	}
-}
-
-/*
-========================
-=
-= Z_FreeBlocks
-=
-========================
-*/
-int Z_FreeBlocks(memzone_t* mainzone)
-{
-	int total = 0;
-	memblock_t* block, * next;
-
-	for (block = &mainzone->blocklist; block; block = next)
-	{
-		next = SPTR_TO_LPTR(block->next);
-		if (!block->tag)
-			total += block->size;
-	}
-	return total;
 }
 
 /*

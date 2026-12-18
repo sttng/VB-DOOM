@@ -6,7 +6,7 @@
 
 #include "doomdef.h"
 #include "r_local.h"
-#include "mars.h"
+#include "vbport.h"
 
 // consecutive viswalls are often fragments of the same seg (segs cut into
 // pieces by the solid seg clipper); everything that doesn't depend on the
@@ -23,12 +23,11 @@ typedef struct
 
 static sector_t emptysector = { 0, 0, -2, -2, -2 };
 
-static void R_WallEarlyPrep(viswall_t* segl, const seg_t *prevseg) ATTR_DATA_CACHE_ALIGN;
-static void R_WallDirection(int ex, int ey, fixed_t *pcos, fixed_t *psin) ATTR_DATA_CACHE_ALIGN;
-static void R_WallLatePrep(viswall_t* wc, wallprev_t *prev) ATTR_DATA_CACHE_ALIGN;
-// the empty asm fence in R_SegLoop helps gcc produce less silly SH2 assembler code
-static void R_SegLoop(viswall_t* segl, unsigned short *restrict clipbounds) ATTR_DATA_CACHE_ALIGN;
-void R_WallPrep(void) ATTR_DATA_CACHE_ALIGN __attribute__((noinline));
+static void R_WallEarlyPrep(viswall_t* segl, const seg_t *prevseg);
+static void R_WallDirection(int ex, int ey, fixed_t *pcos, fixed_t *psin);
+static void R_WallLatePrep(viswall_t* wc, wallprev_t *prev);
+static void R_SegLoop(viswall_t* segl, unsigned short *restrict clipbounds);
+void R_WallPrep(void) __attribute__((noinline));
 
 //
 // Get distance to point in 3D projection
@@ -103,7 +102,7 @@ static void R_WallEarlyPrep(viswall_t* segl, const seg_t *prevseg)
     segl->b_topheight      = prevsegl->b_topheight;
     segl->b_bottomheight   = prevsegl->b_bottomheight;
     segl->b_texturemid     = prevsegl->b_texturemid;
-    segl->actionbits       = prevsegl->actionbits & ~AC_DRAWN;
+    segl->actionbits       = prevsegl->actionbits;
     segl->seglightlevel    = prevsegl->seglightlevel;
     return;
    }
@@ -414,8 +413,7 @@ static void R_WallLatePrep(viswall_t* wc, wallprev_t *prev)
         vd->lastsegclip += width;
     }
 
-    // invdist = FixedDiv(stretchX, rw_distance), saturated as the 32X's
-    // divide unit gave it: one or two divides
+    // invdist = FixedDiv(stretchX, rw_distance), saturating: one or two divides
     invdist = vb_divu64(stretchX>>FRACBITS, (uint32_t)stretchX<<FRACBITS, rw_distance);
 
     // the divide saturates when rw_distance is ~0 (standing on the line);
@@ -489,9 +487,6 @@ static void R_SegLoop(viswall_t* segl, unsigned short * restrict clipbounds)
 
         scale2 = scalefrac;
         scalefrac += scalestep;
-        // keep GCC from turning the FixedMul()s below into 64-bit running sums
-        // (strength reduction), which the SH-2 has to keep on the stack
-        __asm volatile ("" : "+r" (scale2));
 
         //
         // get ceilingclipx and floorclipx from clipbounds
@@ -572,20 +567,17 @@ static void R_SegLoop(viswall_t* segl, unsigned short * restrict clipbounds)
 }
 
 
-void Mars_Sec_R_WallPrep(void)
+void R_WallPrep(void)
 {
     int i;
     uint16_t *vp0open;
-    viswall_t *segl;
-    viswall_t *first, *last, *verylast;
+    viswall_t *wc, *last;
     uint32_t clipbounds_[SCREENWIDTH/2+1];
     __attribute__((aligned(16)))
 		visplane_t *visplanes_hash_[NUM_VISPLANES_BUCKETS];
     uint16_t *clipbounds = (uint16_t *)clipbounds_;
     wallprev_t prev = { NULL, 0, 0, 0 };
     const seg_t *earlyseg = NULL;
-    volatile uint8_t *addedsegs = (volatile uint8_t *)&MARS_SYS_COMM6;
-    volatile uint8_t *readysegs = addedsegs + 1;
 
     // clear visplane 0
     vp0open = vd->visplanes[0].open - 1;
@@ -598,55 +590,25 @@ void Mars_Sec_R_WallPrep(void)
 
     R_InitClipBounds(clipbounds_);
 
-    first = last = vd->viswalls;
-    verylast = NULL;
-
     I_SetBankPage(segspage);
 
-    for (segl = first; segl != verylast; )
+    // One phase at a time over all walls, not all three per wall: together
+    // they are 3.5 KB of code, which would go through the 1 KB instruction
+    // cache for every wall. The phases only pass data forward:
+    // R_WallLatePrep needs the seg (it overwrites it, hence earlyseg),
+    // R_SegLoop the clip bounds R_WallLatePrep allocates, both in wall order.
+    last = vd->lastwallcmd;
+    for (wc = vd->viswalls; wc < last; wc++)
     {
-        int8_t nextsegs = *addedsegs;
-
-        // check if master CPU finished exec'ing R_BSP()
-        if (nextsegs == -2)
-        {
-            Mars_ClearCacheLine(&vd->lastwallcmd);
-            verylast = vd->lastwallcmd;
-            last = verylast;
-        }
-        else
-        {
-            last = first + (uint8_t)nextsegs;
-        }
-
-        // One phase at a time over all walls, not all three per wall:
-        // together they are 3.5 KB of code, which would go through the
-        // 1 KB instruction cache for every wall. The phases only pass data
-        // forward: R_WallLatePrep needs the seg (it overwrites it, hence
-        // earlyseg), R_SegLoop the clip bounds R_WallLatePrep allocates,
-        // both in wall order.
-        {
-            viswall_t *wc;
-
-            for (wc = segl; wc < last; wc++)
-            {
-                R_WallEarlyPrep(wc, earlyseg);
-                earlyseg = wc->seg;
-            }
-
-            for (wc = segl; wc < last; wc++)
-                R_WallLatePrep(wc, &prev);
-
-            for (; segl < last; segl++)
-            {
-                R_SegLoop(segl, clipbounds);
-
-                *readysegs = *readysegs + 1;
-            }
-        }
-
-        SH2_Delay64();
+        R_WallEarlyPrep(wc, earlyseg);
+        earlyseg = wc->seg;
     }
+
+    for (wc = vd->viswalls; wc < last; wc++)
+        R_WallLatePrep(wc, &prev);
+
+    for (wc = vd->viswalls; wc < last; wc++)
+        R_SegLoop(wc, clipbounds);
 }
 
 

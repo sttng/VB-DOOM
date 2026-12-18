@@ -43,7 +43,7 @@ extern uint8_t *vb_back_l, *vb_back_r;
 #define VB_SCREEN_W   384
 
 #define VB_SCREEN_H   224
-#define VB_UI_XOFS    32      /* 320-wide 32X coordinates, centred on 384 */
+#define VB_UI_XOFS    32      /* 320-wide UI coordinates, centred on 384 */
 
 /* the 3D view's image in WRAM (vbdraw.c); the title screen keeps its fire
    there (engine/m_fire.c) */
@@ -65,7 +65,47 @@ extern volatile vb_irq_t vb_irq;
 #define vb_ms (vb_irq.ms)
 
 extern uint8_t *vb_wadbase;
-extern volatile unsigned mars_vblank_count;
+extern volatile unsigned vb_vblank_count;
+
+/* the save RAM, a byte per byte (vbhal.c, host/hostmain.c) */
+void I_ReadSRAM(uint8_t *buffer, int offset, int len);
+void I_WriteSRAM(const uint8_t *buffer, int offset, int len);
+
+/* 64/32 divide */
+int32_t vb_div64(int32_t hi, uint32_t lo, int32_t d);
+extern const uint8_t vb_bitlen8[256];
+
+/* (hi:lo) / dvsr, saturating. The renderer's dividends are below 2^40: one
+   or two 32-bit divides; anything else takes vb_div64 (vbsys.c, some 400
+   cycles). */
+static inline int32_t vb_divu64(int32_t hi, uint32_t lo, int32_t dvsr)
+{
+	const uint32_t h = hi, d = dvsr;
+	if (dvsr > 0) {
+		if (h == 0) {
+			const uint32_t q = lo / d;
+			return q > 0x7fffffffu ? 0x7fffffff : q;
+		}
+		if (h < 256 && h < (d >> 17)) {
+			/* 40/32 bits in one divide: drop the low sh bits of both (the
+			   divisor keeps 16 or more, so the quotient is good to about
+			   1/65536). Deterministic: shared vertices project alike. */
+			const int sh = vb_bitlen8[h];
+			const uint32_t q = ((h << (32 - sh)) | (lo >> sh)) / (d >> sh);
+			return q > 0x7fffffffu ? 0x7fffffff : q;
+		}
+		if (h < 128) {
+			/* a divisor below 2^24 here: exact, by long division, the
+			   dividend's top 32 bits first, then its last 7 */
+			const uint32_t n = (h << 25) | (lo >> 7);
+			const uint32_t q = n / d, r = n - q * d;
+			if (q >= (1u << 24))
+				return 0x7fffffff;
+			return (q << 7) | (((r << 7) | (lo & 127)) / d);
+		}
+	}
+	return vb_div64(hi, lo, dvsr);
+}
 
 /* HAL (vbhal.c on the VB, host/hostmain.c on the PC) */
 void vb_hal_init(void);

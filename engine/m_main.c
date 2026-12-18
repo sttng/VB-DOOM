@@ -2,7 +2,7 @@
 
 #include "doomdef.h"
 
-#define MOVEWAIT		(I_IsPAL() ? TICVBLS*5 : TICVBLS*6)
+#define MOVEWAIT		(TICVBLS*6)
 #define CURSORX		(80)
 #define CURSORWIDTH	24
 #define ITEMX		(CURSORX+CURSORWIDTH)
@@ -63,7 +63,7 @@ static mainitem_t mainitem[NUMMAINITEMS];
 static mainscreen_t mainscreen[NUMMAINSCREENS];
 
 static const char* const playmodes[NUMMODES] = { "Single", "Coop", "Deathmatch" };
-jagobj_t* m_doom;
+pic_t* m_doom;
 
 static VINT m_skull1lump, m_skull2lump;
 static VINT m_skilllump;	/* Nightmare!'s picture */
@@ -71,12 +71,14 @@ static VINT m_skilllump;	/* Nightmare!'s picture */
 /* the skill names: words in the menu font, Nightmare! a picture */
 static const char *const skillnames[] = { "I'm a wimp.", "Not too rough.", "Hurt me plenty.", "Ultra-Violence." };
 
+extern void print(int x, int y, const char* string);
+
 static void M_DrawSkill(int skill, int x, int y)
 {
 	if (skill < sk_nightmare)
 		print(x, y, skillnames[skill]);
 	else
-		DrawJagobjLump(m_skilllump, x, y, NULL, NULL);
+		DrawPicLump(m_skilllump, x, y, NULL, NULL);
 }
 static VINT numslump;
 
@@ -97,14 +99,11 @@ static VINT prevsaveslot;
 static VINT saveslotmap;
 static VINT saveslotskill;
 static VINT saveslotmode;
-static char savewadname[32];
 static char savemapname[32];
-static char savewadmismatch;
 
 static boolean startup;
 
 extern VINT	uchar;
-extern void print(int x, int y, const char* string);
 
 void M_Start2 (boolean startup_)
 {
@@ -149,7 +148,6 @@ void M_Start2 (boolean startup_)
 	saveslot = 0;
 	savecount = SaveCount();
 	prevsaveslot = -1;
-	savewadmismatch = 0;
 
 	D_memset(mainscreen, 0, sizeof(mainscreen));
 	D_memset(mainitem, 0, sizeof(mainitem));
@@ -264,8 +262,7 @@ static void M_UpdateSaveInfo(void)
 		saveslotmap = -1;
 		saveslotskill = -1;
 		saveslotmode = gt_single;
-		GetSaveInfo(saveslot, &saveslotmap, &saveslotskill, &saveslotmode, savewadname, savemapname);
-		savewadmismatch = D_strcasecmp(savewadname, cd_pwad_name);
+		GetSaveInfo(saveslot, &saveslotmap, &saveslotskill, &saveslotmode, savemapname);
 	}
 }
 
@@ -335,7 +332,6 @@ int M_Ticker (void)
 					break;
 			}
 			screenpos = nextscreen;
-			clearscreen = 2;
 			prevsaveslot = -1;
 			saveslot = screenpos == ms_save;
 			S_StartSound(NULL, sfx_pistol);
@@ -368,7 +364,6 @@ int M_Ticker (void)
 			}
 
 			movecount = 0;
-			clearscreen = 2;
 			S_StartSound(NULL, sfx_swtchx);
 			return 0;
 		}
@@ -391,11 +386,6 @@ int M_Ticker (void)
 			startmap = gamemaplist[playermap - 1]->mapNumber; /*set map number */
 			startskill = playerskill;	/* set skill level */
 			starttype = currentplaymode;	/* set play type */
-			if ((ticrealbuttons & (BT_Y|BT_MODE)) == (BT_Y|BT_MODE))
-			{
-				// hold Y and MODE to begin recording a demo
-				demorecording = true;
-			}
 			return ga_startnew;		/* done with menu */
 		}
 
@@ -408,14 +398,13 @@ int M_Ticker (void)
 				I_NetSetup();
 				if (starttype != gt_single)
 					return ga_startnew;
-				clearscreen = 2;
 				return ga_nothing;
 			}
 		}
 
 		if (screenpos == ms_load)
 		{
-			if (savecount > 0 && !savewadmismatch)
+			if (savecount > 0)
 			{
 				startsave = saveslot;
 				return ga_startnew;
@@ -551,11 +540,7 @@ int M_Ticker (void)
 		S_StartSound(NULL, sound);
 
 	if (newcursor || sound != sfx_None)
-	{
-		/* long menu item names can spill onto the screen border */
-		clearscreen = 2;
 		oldplayermap = playermap;
-	}
 
 	return ga_nothing;
 }
@@ -581,7 +566,7 @@ void M_Drawer (void)
 /* Draw main menu */
 	if (m_doom && (scrpos == ms_main || scrpos == ms_gametype))
 	{
-		DrawJagobj(m_doom, 100, 4);
+		DrawPic(m_doom, 100, 4);
 		y_offset = BIGSHORT(m_doom->height) + 4 - STARTY;
 	}
 
@@ -589,9 +574,9 @@ void M_Drawer (void)
 
 /* draw new skull */
 	if (cursorframe)
-		DrawJagobjLump(m_skull2lump, CURSORX, y_offset+items[cursorpos].y - 2, NULL, NULL);
+		DrawPicLump(m_skull2lump, CURSORX, y_offset+items[cursorpos].y - 2, NULL, NULL);
 	else
-		DrawJagobjLump(m_skull1lump, CURSORX, y_offset+items[cursorpos].y - 2, NULL, NULL);
+		DrawPicLump(m_skull1lump, CURSORX, y_offset+items[cursorpos].y - 2, NULL, NULL);
 
 /* draw menu items */
 	for (i = 0; i < menuscr->numitems; i++)
@@ -620,11 +605,11 @@ void M_Drawer (void)
 
 		if (leveltens)
 		{
-			DrawJagobjLump(numslump + leveltens, item->x + 76, y, NULL, NULL);
-			DrawJagobjLump(numslump + levelones, item->x + 90, y, NULL, NULL);
+			DrawPicLump(numslump + leveltens, item->x + 76, y, NULL, NULL);
+			DrawPicLump(numslump + levelones, item->x + 90, y, NULL, NULL);
 		}
 		else
-			DrawJagobjLump(numslump + levelones, item->x + 76, y, NULL, NULL);
+			DrawPicLump(numslump + levelones, item->x + 76, y, NULL, NULL);
 
 		print((320 - (tmplen * 14)) >> 1, y + ITEMSPACE + 2, tmp);
 
@@ -650,7 +635,7 @@ void M_Drawer (void)
 			else
 			{
 				print(item->x + 10, y + 20, "Slot ");
-				DrawJagobjLump(numslump + saveslot % 10, item->x + 70, y + ITEMSPACE + 1, NULL, NULL);
+				DrawPicLump(numslump + saveslot % 10, item->x + 70, y + ITEMSPACE + 1, NULL, NULL);
 			}
 
 			if (saveslotmap != -1)
@@ -667,20 +652,13 @@ void M_Drawer (void)
 
 				if (leveltens)
 				{
-					DrawJagobjLump(numslump + leveltens, item->x + 86, y + ITEMSPACE*2 + 3, NULL, NULL);
-					DrawJagobjLump(numslump + levelones, item->x + 100, y + ITEMSPACE*2 + 3, NULL, NULL);
+					DrawPicLump(numslump + leveltens, item->x + 86, y + ITEMSPACE*2 + 3, NULL, NULL);
+					DrawPicLump(numslump + levelones, item->x + 100, y + ITEMSPACE*2 + 3, NULL, NULL);
 				}
 				else
-					DrawJagobjLump(numslump + levelones, item->x + 86, y + ITEMSPACE*2 + 3, NULL, NULL);
+					DrawPicLump(numslump + levelones, item->x + 86, y + ITEMSPACE*2 + 3, NULL, NULL);
 
 				print((320 - (mapnamelen * 14)) >> 1, y + ITEMSPACE*3 + 3, mapname);
-
-				if (scrpos == ms_load && savewadmismatch)
-				{
-					print(item->x + 10, y + ITEMSPACE*4 + 2, "WAD Mismatch");
-					print(item->x + 10, y + ITEMSPACE*5 + 2, savewadname);
-					return;
-				}
 			}
 			else
 			{

@@ -122,9 +122,9 @@ Join Game. Start cancels the wait.
 - `vb/`: the Virtual Boy layer: video (`vbdraw.c`), flips, timers and error
   screens (`vbhal.c`), the display's column table (`vbcoltab.c`), sound and
   music (`vbsound.c`), link play and Rumble Pack (`vbnet.c`), saves
-  (`vbsave.c`), system glue (`vbsys.c`), stubs (`vbstubs.c`), start-up
-  (`crt0.s`), the WAD in the ROM (`wad.s`), code placement (`vb.ld`), and
-  stand-ins for the 32X's headers (`mars.h`, `marshw.h`, `stdatomic.h`).
+  (`vbsave.c`), system glue (`vbsys.c`), start-up (`crt0.s`), the WAD in
+  the ROM (`wad.s`), code placement (`vb.ld`), and the port's interface
+  (`vbport.h`).
 - `tools/`: the WAD builder (`mk32xvbwad.py`, with `jagwad.py`, `vbwad.py`,
   `pngfile.py`, and the ZX0 packer salvador in `salvador/`), the converters
   that made `data/` (`mksprites.py`; `mkres.py` with `imaadpcm.py`) and the
@@ -207,8 +207,8 @@ Join Game. Start cancels the wait.
 
 Runs on hardware, in VUEPort, Lemur (also with two linked systems),
 Mednafen and the MiSTer core. In VUEPort, with 3D on, the MAP01 benchmark
-averages 17.0 fps in full detail and 20.6 fps in Low detail; 13.7 fps from
-a busier place (`-DBENCH_AT=-224,-3232,0`) and 8.5 fps among the monsters
+averages 17.4 fps in full detail and 21.2 fps in Low detail; 14.0 fps from
+a busier place (`-DBENCH_AT=-224,-3232,0`) and 8.8 fps among the monsters
 of Military Base (`-DVB_STARTMAP=25 -DBENCH_AT=-576,64,0`). Options > Video
 > Show fps shows the average fps, then the frame's time, game logic (L), 3D
 view (R) and wait for the display (W) in ms.

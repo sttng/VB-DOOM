@@ -21,7 +21,7 @@ static short	spclfaceSprite[NUMSPCLFACES] =
 VINT		sbar_height;
 
 static short		faces;
-static jagobj_t	*sbobj[NUMSBOBJ];
+static pic_t	*sbobj[NUMSBOBJ];
 
 #define ST_EraseBlock EraseBlock
 
@@ -45,7 +45,7 @@ void ST_Init (void)
 	l = W_CheckNumForName("STBAR");
 	if (l != -1)
 	{
-		jagobj_t *sbar = W_CacheLumpNum(l, PU_STATIC);
+		pic_t *sbar = W_CacheLumpNum(l, PU_STATIC);
 		sbar_height = BIGSHORT(sbar->height);
 		I_InitSbar(sbar);
 		Z_Free(sbar);
@@ -159,7 +159,7 @@ static void ST_Ticker_(stbar_t* sb)
 	short		drawface;
 	stbarcmd_t* cmd;
 
-	// double-buffered renderer on MARS
+	// every other run only counts the timers down
 	if ((stbarframe & 1) == 1)
 	{
 		--sb->facetics;
@@ -606,7 +606,7 @@ static void ST_Drawer_ (stbar_t* sb)
 				break;
 			// CALICO: Fixed EraseBlock call to have proper width
 			ST_EraseBlock(HEALTHX - 14 * 3 - 4, HEALTHY, 14 * 3 + 4, BIGSHORT(sbobj[0]->height));
-			DrawJagobj(sbobj[sb_percent], HEALTHX, stbar_y + HEALTHY);
+			DrawPic(sbobj[sb_percent], HEALTHX, stbar_y + HEALTHY);
 			ST_DrawValue(HEALTHX, HEALTHY, cmd->value);
 			break;
 		case stc_drawarmor:
@@ -614,7 +614,7 @@ static void ST_Drawer_ (stbar_t* sb)
 				break;
 			// CALICO: Fixed EraseBlock call to have proper width
 			ST_EraseBlock(ARMORX - 14 * 3 - 4, ARMORY, 14 * 3 + 4, BIGSHORT(sbobj[0]->height));
-			DrawJagobj(sbobj[sb_percent], ARMORX, stbar_y + ARMORY);
+			DrawPic(sbobj[sb_percent], ARMORX, stbar_y + ARMORY);
 			ST_DrawValue(ARMORX, ARMORY, cmd->value);
 			break;
 		case stc_drawcard:
@@ -633,9 +633,9 @@ static void ST_Drawer_ (stbar_t* sb)
 				x = STATSX - 32;
 				y = STATSY + ammoorder[ind] * 7;
 				ST_EraseBlock(x, y, 38, 7);
-				DrawJagobjLump(micronums + ammochars[ind], x, stbar_y + y, NULL, NULL);
+				DrawPicLump(micronums + ammochars[ind], x, stbar_y + y, NULL, NULL);
 				ST_DrawMicroValue(x + 18, y, sb->ammocount[ind]);
-				DrawJagobjLump(micronums + 13, x + 20, stbar_y + y, NULL, NULL);
+				DrawPicLump(micronums + 13, x + 20, stbar_y + y, NULL, NULL);
 				ST_DrawMicroValue(x + 20 + 18, y, sb->maxammocount[ind]);
 			}
 			break;
@@ -646,7 +646,7 @@ static void ST_Drawer_ (stbar_t* sb)
 				if (VBSB_SAME(vbsb_micro[ind], cmd->value))
 					break;
 				if (cmd->value)
-					DrawJagobjLump(micronums + ind + 2,
+					DrawPicLump(micronums + ind + 2,
 						micronums_x[ind], stbar_y + micronums_y[ind], NULL, NULL);
 				else
 					ST_EraseBlock(micronums_x[ind], micronums_y[ind], 4, 6);
@@ -664,7 +664,7 @@ static void ST_Drawer_ (stbar_t* sb)
 				break;
 			ST_EraseBlock(FACEX + 2, FACEY, FACEW, FACEH);
 			if (cmd->value != -1)
-				DrawJagobjLump(faces + cmd->value, FACEX + 2, stbar_y + FACEY, NULL, NULL);
+				DrawPicLump(faces + cmd->value, FACEX + 2, stbar_y + FACEY, NULL, NULL);
 			break;
 		}
 	}
@@ -681,7 +681,7 @@ static void ST_Drawer_ (stbar_t* sb)
 			for (i = 0; i < NUMCARDS; i++) {
 				ind = i;
 				if (have_cards[ind])
-					DrawJagobj(sbobj[sb_card_b + ind], card_x[ind], stbar_y + card_y[ind]);
+					DrawPic(sbobj[sb_card_b + ind], card_x[ind], stbar_y + card_y[ind]);
 			}
 		}
 	}
@@ -693,9 +693,6 @@ void ST_Drawer(void)
 	int	p = consoleplayer;
 	int e = consoleplayer + 1;
 	int y[MAXPLAYERS];
-
-	if (debugmode == DEBUGMODE_NODRAW)
-		return;
 
 	y[consoleplayer] = I_FrameBufferHeight() - sbar_height;
 	y[consoleplayer^1] = 0;
@@ -774,7 +771,7 @@ void ST_DrawValue(int x,int y,int value)
 		index = sb_0 + (v[j--] - '0');
 		w = BIGSHORT(sbobj[index]->width);
 		x -= w + 1;
-		DrawJagobj(sbobj[index], x, y);
+		DrawPic(sbobj[index], x, y);
 	}
 }
 
@@ -803,7 +800,7 @@ void ST_DrawMicroValue(int x,int y,int value)
 		index = micronums + (v[j--] - '0');
 		w = 4;
 		x -= w;
-		DrawJagobjLump(index, x, y, NULL, NULL);
+		DrawPicLump(index, x, y, NULL, NULL);
 	}
 }
 

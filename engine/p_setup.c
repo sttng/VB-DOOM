@@ -9,7 +9,6 @@ static void *VB_ROMLUMP(int lump)
 		I_Error("ROM lump %d compressed", lump);
 	return W_GetLumpData(lump);
 }
-#include "mars.h"
 
 /* a map lump the level keeps in the zone (segs, blockmap, reject): stored
    ZX0-packed where that is smaller */
@@ -393,7 +392,7 @@ void P_LoadNodes (int lump)
 =================
 */
 
-void P_LoadThings (int lump, boolean *havebossspit)
+void P_LoadThings (int lump)
 {
 	byte			*data;
 	int				i;
@@ -406,7 +405,6 @@ void P_LoadThings (int lump, boolean *havebossspit)
 	W_ReadLump(lump, data);
 	numthingsreal = 0;
 	numstaticthings = 0;
-	*havebossspit = false;
 
 	I_SetBankPage(segspage);
 
@@ -442,8 +440,6 @@ void P_LoadThings (int lump, boolean *havebossspit)
 			case 0:
 				break;
 			case 1:
-				if (mt->type == mobjinfo[MT_BOSSSPIT].doomednum)
-					*havebossspit = true;
 				numthingsreal++;
 				break;
 			case 2:
@@ -657,7 +653,6 @@ void P_LoadRejectMatrix (int lump)
 
 void P_LoadBlockMap (int lump)
 {
-	int		i;
 	int		count;
 
 	/* little endian, read only */
@@ -777,18 +772,6 @@ void P_GroupLines (void)
 /*============================================================================= */
 
 
-/*
-=================
-=
-= P_LoadingPlaque
-=
-=================
-*/
-
-void P_LoadingPlaque (void)
-{
-}	
-
 /*============================================================================= */
 
 static void P_isortsegs(seg_t * segs, int len)
@@ -841,16 +824,12 @@ void P_SetupLevel (const char *lumpname, skill_t skill, const char *sky)
 	extern VINT	cy;
 	VINT lumpnum, lumps[ML_BLOCKMAP+1+MAX_AUX_TEXTURES];
 	lumpinfo_t li[ML_BLOCKMAP+1+MAX_AUX_TEXTURES];
-	boolean havebossspit = false;
-	int gamezonemargin;
 	inpixel_t *skytexturep;
-	jagobj_t *skyheader;
+	pic_t *skyheader;
 	boolean havesky;
 	const int maxskywidth = 1024;
 
 	M_ClearRandom ();
-
-	P_LoadingPlaque ();
 	
 D_printf ("P_SetupLevel(%s,%i)\n",lumpname,skill);
 
@@ -922,9 +901,9 @@ D_printf ("P_SetupLevel(%s,%i)\n",lumpname,skill);
 
 	bodyqueslot = 0;
 	deathmatch_p = deathmatchstarts;
-	P_LoadThings (lumpnum+ML_THINGS, &havebossspit);
+	P_LoadThings (lumpnum+ML_THINGS);
 
-	// load custom replacement textures from CD to RAM
+	// the map's own replacement textures: lumps after its BLOCKMAP
 	{
 		boolean istexture = false;
 		boolean isflat = false;
@@ -997,7 +976,7 @@ D_printf ("P_SetupLevel(%s,%i)\n",lumpname,skill);
 				W_ReadLump(lumpnum + k, data);
 
 				for (sw = 256; sw <= maxskywidth; sw <<= 1) {
-					skytexturep = R_SkipJagObjHeader(data, l->size, sw, 128, &skyheader);
+					skytexturep = R_SkipPicHeader(data, l->size, sw, 128, &skyheader);
 					if (skyheader) {
 						break;
 					}
@@ -1030,7 +1009,7 @@ D_printf ("P_SetupLevel(%s,%i)\n",lumpname,skill);
 
 			ls = W_LumpLength(skytexture);
 			for (sw = 256; sw <= maxskywidth; sw <<= 1) {
-				skytexturep = R_SkipJagObjHeader(skytexturep, ls, sw, 128, &skyheader);
+				skytexturep = R_SkipPicHeader(skytexturep, ls, sw, 128, &skyheader);
 				if (skyheader) {
 					break;
 				}
@@ -1085,12 +1064,7 @@ D_printf ("P_SetupLevel(%s,%i)\n",lumpname,skill);
 	iquehead = iquetail = 0;
 	gamepaused = false;
 
-	gamezonemargin = DEFAULT_GAME_ZONE_MARGIN;
-	if (havebossspit)
-		gamezonemargin *= 2;
-	R_SetupLevel(gamezonemargin);
-
-	Mars_CommSlaveClearCache();
+	R_SetupLevel();
 }
 
 

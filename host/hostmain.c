@@ -8,7 +8,7 @@
 
 uint8_t vb_vram_sim[0x40000] __attribute__((aligned(16)));
 uint8_t *vb_wadbase;
-volatile unsigned mars_vblank_count;
+volatile unsigned vb_vblank_count;
 static int front = 0;
 static int frame = 0;
 static int maxframes = 100;
@@ -153,7 +153,7 @@ void vb_hal_flip_request(void)
 	if (melt_steps)
 		check_melt();
 	front ^= 1;
-	mars_vblank_count += 4;
+	vb_vblank_count += 4;
 	if (frame % dumpevery == 0)
 		dump(frame);
 	frame++;
@@ -191,6 +191,5 @@ int main(int argc, char **argv)
 }
 
 static uint8_t sram[8192];
-void Mars_ReadSRAM(uint8_t *buffer, int offset, int len) { memcpy(buffer, sram + offset, len); }
-void Mars_WriteSRAM(const uint8_t *buffer, int offset, int len) { memcpy(sram + offset, buffer, len); }
-void I_WriteU32SRAM(int offset, uint32_t val) { memcpy(sram + offset, &val, 4); }
+void I_ReadSRAM(uint8_t *buffer, int offset, int len) { memcpy(buffer, sram + offset, len); }
+void I_WriteSRAM(const uint8_t *buffer, int offset, int len) { memcpy(sram + offset, buffer, len); }

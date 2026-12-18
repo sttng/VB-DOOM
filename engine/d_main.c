@@ -17,13 +17,12 @@ VINT	vblsinframe;		/* range from ticrate to ticrate*2 */
 VINT		ticsperframe = MINTICSPERFRAME;
 
 int			maxlevel;			/* highest level selectable in menu (1-25) */
-jagobj_t	*backgroundpic;
+pic_t	*backgroundpic;
 
 unsigned	*demo_p, *demobuffer;
 
 boolean canwipe = false;
 
-char 		cd_pwad_name[64] = { '\0' };
 
 int 		ticstart;
 
@@ -184,22 +183,6 @@ void M_AddToBox (fixed_t *box, fixed_t x, fixed_t y)
 		box[BOXTOP] = y;
 }
 
-  
-/*=============================================================================  */
- 
-static inline unsigned LocalToNet (unsigned cmd)
-{
-	return cmd;
-}
-
-static inline unsigned NetToLocal (unsigned cmd)
-{
-	return cmd;
-}
-
- 
-/*=============================================================================  */
-
 VINT	ticrate = 4;
 VINT	ticsinframe;	/* how many tics since last drawer */
 int		ticon;
@@ -305,7 +288,6 @@ ATTR_LATE_CODE int MiniLoop ( void (*start)(void),  void (*stop)(void)
 	wipe = false;	/* the benchmark starts counting at a fixed frame either way */
 #endif
 	HUD_Init();
-	I_LoadFonts();
 	if (wipe)
 		I_MeltStart();
 
@@ -343,17 +325,13 @@ ATTR_LATE_CODE int MiniLoop ( void (*start)(void),  void (*stop)(void)
 /* */
 /* adaptive timing based on previous frame */
 /* */
-		if (demoplayback || demorecording)
+		if (demoplayback)
 			vblsinframe = TICVBLS;
 		else
 		{
 			vblsinframe = lasttics;
 			if (vblsinframe > TICVBLS*2)
 				vblsinframe = TICVBLS*2;
-#if 0
-			else if (vblsinframe < TICVBLS)
-				vblsinframe = TICVBLS;
-#endif
 		}
 #ifdef VB_BENCH
 		vblsinframe = TICVBLS;
@@ -394,21 +372,11 @@ ATTR_LATE_CODE int MiniLoop ( void (*start)(void),  void (*stop)(void)
 
 		if (netgame)	/* may also change vblsinframe */
 			players[consoleplayer ^ 1].ticbuttons
-				= NetToLocal(I_NetTransfer(LocalToNet(players[consoleplayer].ticbuttons)));
+				= I_NetTransfer(players[consoleplayer].ticbuttons);
 
 		gamevbls += vblsinframe;
 
-		if (demorecording)
-		{
-#ifdef MARS_USE_SRAM_DEMO
-			I_WriteU32SRAM((intptr_t)demo_p, buttons);
-#else
-			*demo_p = buttons;
-#endif
-			demo_p++;
-		}
-		
-		if ((demorecording || demoplayback) && (buttons & BT_PAUSE) )
+		if (demoplayback && (buttons & BT_PAUSE) )
 		{
 			exit = ga_exitdemo; // Demo finished by choice, not by death
 			break;
@@ -451,12 +419,6 @@ ATTR_LATE_CODE int MiniLoop ( void (*start)(void),  void (*stop)(void)
 
 		S_UpdateSounds();
 
-		/* */
-		/* sync up with the refresh */
-		/* */
-		while (!I_RefreshCompleted())
-			;
-
 		drawer();
 #ifdef VB_BENCH
 		if (vb_bench_done)
@@ -475,10 +437,6 @@ ATTR_LATE_CODE int MiniLoop ( void (*start)(void),  void (*stop)(void)
 
 		prevgametic = gametic;
 
-#if 0
-while (!I_RefreshCompleted ())
-;	/* DEBUG */
-#endif
 
 	} while (!exit);
 
@@ -495,9 +453,9 @@ while (!I_RefreshCompleted ())
 /*=============================================================================  */
 
 void ClearEEProm (void);
-void DrawSinglePlaque (jagobj_t *pl);
+void DrawSinglePlaque (pic_t *pl);
 
-jagobj_t	*titlepic;
+pic_t	*titlepic;
 
 static char* credits[2];
 static short creditspage;
@@ -544,7 +502,7 @@ int TIC_Abortable (void)
 #define ALIGN_WAIT		84
 
 static int startup_t0, startup_out;
-static jagobj_t *alignpic, *markpic;
+static pic_t *alignpic, *markpic;
 
 static ATTR_LATE_CODE void START_Startup(void)
 {
@@ -730,7 +688,7 @@ ATTR_LATE_CODE void START_Title(void)
 			titlepic = W_CacheLumpNum(titlelump, PU_STATIC);	/* stored packed */
 	}
 
-	S_StartSongByName(gameinfo.titleMus, 0, gameinfo.titleCdTrack);
+	S_StartSongByName(gameinfo.titleMus, 0);
 
 	I_InitMenuFire(titlepic);
 }
@@ -883,11 +841,6 @@ static unsigned *LoadDemoNum(const char *demoname)
 	int l;
 	unsigned *demo;
 
-	// loading demo from CD is going to write some data into
-	// the framebuffer, so store a copy of the framebuffer,
-	// and blit the stored copy after we finished loading the demo
-	I_StoreScreenCopy();
-
 	// avoid zone memory fragmentation which is due to happen
 	// if the demo lump cache is tucked after the level zone.
 	// this will cause shrinking of the zone area available
@@ -904,8 +857,6 @@ static unsigned *LoadDemoNum(const char *demoname)
 		demo = W_CacheLumpNum(l, PU_STATIC);
 
 	W_LoadPWAD(PWAD_NONE);
-
-	I_RestoreScreenCopy();
 
 	return demo;
 }
@@ -947,12 +898,7 @@ static void RunAttractDemos (void)
 __attribute((noinline))
 static void PrepMenu (void)
 {
-	I_StoreScreenCopy();
-
 	M_Start();
-
-	I_RestoreScreenCopy();
-
 }
 
 void RunMenu (void)
@@ -1002,21 +948,6 @@ VINT		startsave = -1;
 
 void D_DoomMain (void)
 {
-	byte	*mem;
-	int		size;
-	int     cin_allowpause = 0;
-
-
-start:
-	mem = I_ZoneBase (&size);
-
-	if (cd_pwad_name[0] != '\0') {
-		gameaction = ga_cinematic;
-		I_PlayCinematic(cd_pwad_name, mem, size, cin_allowpause);
-		cd_pwad_name[0] = '\0';
-		gameaction = ga_nothing;
-	}
-
 D_printf ("C_Init\n");
 	C_Init ();		/* set up object list / etc	  */
 D_printf ("Z_Init\n");
@@ -1039,12 +970,6 @@ D_printf("O_Init\n");
 gameselect:
 	G_DeInit();
 
-	S_DeInitMusic();
-
-
-
-D_printf ("S_InitMusic\n");
-	S_InitMusic();
 D_printf("G_Init\n");
 	G_Init();
 

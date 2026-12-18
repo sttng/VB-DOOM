@@ -3,11 +3,10 @@
 #include "doomdef.h"
 #include "r_local.h"
 #include "p_local.h"
-#include "mars.h"
 
 boolean	spr_rotations;
 
-VINT		firstflat, numflats, col2flat;
+VINT		firstflat, numflats;
 
 int 		*poffsets;
 uint16_t 	*plengths;
@@ -29,7 +28,7 @@ uint8_t			*texturetranslation;	/* for global animation */
 
 flattex_t		*flatpixels;
 
-jagobj_t	skytexture;
+pic_t	skytexture;
 inpixel_t 	*skydata;
 VINT		skylightofs;
 
@@ -47,9 +46,9 @@ uint8_t		*dc_playpals, *dc_cshift_playpals;
 ==================
 */
 
-void *R_SkipJagObjHeader(void *data, int size, int width, int height, jagobj_t **pheader)
+void *R_SkipPicHeader(void *data, int size, int width, int height, pic_t **pheader)
 {
-	jagobj_t *header = data;
+	pic_t *header = data;
 
 	if (pheader) {
 		*pheader = NULL;
@@ -57,7 +56,7 @@ void *R_SkipJagObjHeader(void *data, int size, int width, int height, jagobj_t *
 	if (!data) {
 		return NULL;
 	}
-	if ((int)sizeof(jagobj_t) > size) {
+	if ((int)sizeof(pic_t) > size) {
 		return data;
 	}
 	if (BIGSHORT(header->width) != width) {
@@ -72,7 +71,7 @@ void *R_SkipJagObjHeader(void *data, int size, int width, int height, jagobj_t *
 	if (pheader) {
 		*pheader = header;
 	}
-	return (char *)data + sizeof(jagobj_t) - sizeof(header->data);
+	return (char *)data + sizeof(pic_t) - sizeof(header->data);
 }
 
 
@@ -260,8 +259,8 @@ void R_InitTextures (void)
 		uint8_t *start = R_CheckPixels(texture->lumpnum);
 		int size = W_LumpLength(texture->lumpnum);
 		uint8_t *end = start + size;
-		jagobj_t *header;
-		uint8_t *data = R_SkipJagObjHeader(start, size, w, h, &header);
+		pic_t *header;
+		uint8_t *data = R_SkipPicHeader(start, size, w, h, &header);
 		int bpp = header && BIGSHORT(header->depth) == 2 ? 2 : 3;
 
 		if (texture->decals != 0)
@@ -362,10 +361,6 @@ void R_InitFlats (void)
 		flattranslation[i] = i;
 
 	flatpixels = Z_Malloc(numflats * sizeof(*flatpixels), PU_STATIC);
-
-	col2flat = R_FlatNumForName ("F_STCOL2");
-	if (col2flat < 0)
-		col2flat = numflats + 1;
 
 #if MIPLEVELS > 1
 	// detect mip-maps
@@ -606,11 +601,6 @@ void R_InitMathTables(void)
 		cosang = D_abs(cosang);
 		distscale[i] = FixedDiv(FRACUNIT, cosang)>>1;
 	}
-
-	// enable caching for LUTs
-	distscale = (void *)(((intptr_t)distscale) & ~CACHE_THROUGH);
-	yslope = (void *)(((intptr_t)yslope) & ~CACHE_THROUGH);
-	xtoviewangle = (void *)(((intptr_t)xtoviewangle) & ~CACHE_THROUGH);
 }
 
 
@@ -822,32 +812,6 @@ ATTR_LATE_CODE void R_InitSpriteDefs(const char** namelist)
 	}
 }
 
-static void *R_LoadColormap(int l, int off)
-{
-	void *doomcolormap;
-
-	doomcolormap = W_GetLumpData(l);
-	return (void *)((int8_t*)doomcolormap + off);
-}
-
-
-void R_EnableLowResMode(boolean enable)
-{
-	lowres = enable;
-	if (enable) {
-		dc_colormaps = dc_lcolormaps;
-		dc_colormaps2 = dc_lcolormaps2;
-	} else {
-		dc_colormaps = dc_hcolormaps;
-		dc_colormaps2 = dc_hcolormaps2;
-	}
-
-	R_ClearTexCache(&r_texcache);
-
-	Mars_ClearCache();
-	Mars_CommSlaveClearCache();
-}
-
 boolean R_CompositeColumn(int colnum, texture_t *tex, inpixel_t *src, inpixel_t *dst, int height, int miplevel)
 {
 	int i;
@@ -880,9 +844,6 @@ boolean R_CompositeColumn(int colnum, texture_t *tex, inpixel_t *src, inpixel_t 
 		skip = colnum - decal->mincol;
 		decalheight = decaltex->height;
 		count = decal->maxrow - decal->minrow + 1;
-		if (R_InTexCache(&r_texcache, src) == 1) {
-			bpp = 3;
-		}
 
 #if MIPLEVELS > 1
 		for (j = 0; j < miplevel; j++)

@@ -6,28 +6,15 @@
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <stdatomic.h>
+
 /* stereo: the view is rendered from the left eye, VB_EYE_SEP left of the player */
 #ifndef VB_EYE_SEP
 #define VB_EYE_SEP    (9 << 15)   /* half of VB_STEREO_B */
 #endif
 
-/* JAGUAR should be defined on the compiler command line for console builds */
-/* if MARS isn't defined, assume jaguar version */
-
-/*define	MARS */
-
-#define CINEMATIC_INTRO "VIDEO/IDLOGO.ROQ"
-
 /* if rangecheck is undefined, most parameter validation debugging code */
 /* will not be compiled */
 #define	RANGECHECK
-
-/* if SIMULATOR is defined, compile in extra code for things like console */
-/* debugging aids */
-
-#define MARS_USE_SRAM_DEMO
-#define MARS_SRAM_DEMO_OFS 0x800
 
 typedef unsigned short pixel_t;
 
@@ -38,26 +25,19 @@ enum {false, true};
 typedef char boolean;
 typedef unsigned char byte;
 
-#if defined(VIRTUALBOY) && defined(VBHOST)
+#ifdef VBHOST
 extern unsigned char vb_vram_sim[];
 #define DATA_START_ADDRESS ((uintptr_t)vb_vram_sim)
 #else
 #define DATA_START_ADDRESS 0
 #endif
 
-/* the structure sizes are frozen at ints for jaguar asm code, but shrunk */
-/* down for mars memory cramming */
+/* the small integer most structures use */
 #define	VINT	short
 
-#define ATTR_DATA_OPTIMIZE_NONE
-#define ATTR_DATA_CACHE_ALIGN
-#define ATTR_OPTIMIZE_SIZE
-#define ATTR_OPTIMIZE_EXTREME
-
-#define ATTR_NO_INLINE __attribute__((noinline))
 /* rarely run code (title, set-up, frame loop): vb.ld puts it last, so
    changing it doesn't move the rest in the instruction cache */
-#if defined(VIRTUALBOY) && !defined(VBHOST)
+#ifndef VBHOST
 #define ATTR_LATE_CODE __attribute__((section(".latetext"), noinline))
 #else
 #define ATTR_LATE_CODE
@@ -96,7 +76,7 @@ int D_vsnprintf(char *str, size_t nmax, const char *format, va_list ap) __attrib
 int D_snprintf(char *buf, size_t nsize, const char *fmt, ...) __attribute__((nonnull));
 void D_printf (char *str, ...) __attribute__((nonnull));
 
-void D_isort(int* a, int len) __attribute__((nonnull)) ATTR_DATA_CACHE_ALIGN;
+void D_isort(int* a, int len) __attribute__((nonnull));
 
 /*
 ===============================================================================
@@ -125,8 +105,6 @@ typedef int fixed_t;
 #define THINKERS_TICS 4
 #endif
 
-#define CACHE_THROUGH 0
-
 #define	ANG45	0x20000000
 #define	ANG90	0x40000000
 #define	ANG180	0x80000000
@@ -138,7 +116,7 @@ typedef unsigned angle_t;
 #define	ANGLETOFINESHIFT	19	/* 0x100000000 to 0x2000 */
 
 
-fixed_t finesine(angle_t angle) ATTR_DATA_CACHE_ALIGN;
+fixed_t finesine(angle_t angle);
 #define finecosine(angle) finesine((angle) + FINEANGLES / 4)
 
 
@@ -161,8 +139,7 @@ typedef enum
 	ga_warped,
 	ga_exitdemo,
 	ga_startnew,
-	ga_quit,
-	ga_cinematic
+	ga_quit
 } gameaction_t;
 
 
@@ -593,7 +570,7 @@ extern 	boolean		finale, secretexit;
 */
 
 
-#if defined(VIRTUALBOY) && defined(__v810__)
+#ifdef __v810__
 /* the V810's mul leaves the product's high word in r30; gcc doesn't use it
    (it calls __muldi3), so these do */
 static inline fixed_t FixedMul(fixed_t a, fixed_t b)
@@ -704,7 +681,6 @@ typedef struct
 	memblock_t	blocklist;		/* start / end cap for linked list */
 } memzone_t;
 
-typedef void (*memblockcall_t) (void *, void*);
 
 extern VINT framecount;
 
@@ -725,8 +701,6 @@ void	Z_CheckHeap (memzone_t *mainzone);
 void	Z_ChangeTag (void *ptr, int tag);
 int 	Z_FreeMemory (memzone_t *mainzone);
 int 	Z_LargestFreeBlock(memzone_t *mainzone);
-void 	Z_ForEachBlock(memzone_t *mainzone, memblockcall_t cb, void *userp);
-int		Z_FreeBlocks(memzone_t* mainzone);
 
 /*=============== */
 /*   TYPES */
@@ -738,7 +712,7 @@ int		Z_FreeBlocks(memzone_t* mainzone);
 void D_DoomMain (void);
 void D_DoomLoop (void);
 
-extern	boolean	demoplayback, demorecording;
+extern	boolean	demoplayback;
 extern	unsigned *demo_p, *demobuffer;
 
 extern	VINT		startskill;
@@ -780,16 +754,13 @@ byte *I_AllocWorkBuffer(int size);
 int I_WorkBufferFree(void);
 
 pixel_t *I_FrameBuffer (void);
-pixel_t* I_OverwriteBuffer(void);
 
 pixel_t *I_ViewportBuffer (void);
 int I_ViewportYPos(void);
 int I_FrameBufferHeight(void);
-int I_IsPAL(void);
 
 void I_ClearFrameBuffer(void);
 void I_ClearWorkBuffer(int len);
-void I_ResetLineTable(void);
 
 void I_SetPalette (const byte *palette);
 
@@ -802,8 +773,6 @@ void I_NetStop(void);
 void I_NetReady(void);
 void I_Rumble(int player, int damage);
 
-boolean	I_RefreshCompleted (void);
-boolean	I_RefreshLatched (void);
 int	I_GetTime (void);
 int     I_GetFRTCounter (void);
 extern VINT vb_showfps;  /* Options > Video > Show fps */
@@ -813,9 +782,6 @@ void I_Update (void);
 
 void I_Error (char *error, ...) __attribute__((noreturn));
 
-void I_StoreScreenCopy(void);
-void I_RestoreScreenCopy(void);
-void I_SwapScreenCopy(void);
 
 void HUD_AddMessage(const char *msg);
 void HUD_Ticker(void);
@@ -863,24 +829,16 @@ void I_Draw4bColumnNPo2(int dc_x, int dc_yl, int dc_yh, int light, fixed_t dc_is
 	fixed_t dc_texturemid, inpixel_t* dc_source, int dc_texheight);
 
 void I_DrawSpanPotato(int ds_y, int ds_x1, int ds_x2, int light, fixed_t ds_xfrac,
-	fixed_t ds_yfrac, fixed_t ds_xstep, fixed_t ds_ystep, inpixel_t* ds_source, int dc_texheight)
-	ATTR_DATA_CACHE_ALIGN;
+	fixed_t ds_yfrac, fixed_t ds_xstep, fixed_t ds_ystep, inpixel_t* ds_source, int dc_texheight);
 
 void I_DrawSpanPotatoLow(int ds_y, int ds_x1, int ds_x2, int light, fixed_t ds_xfrac,
-	fixed_t ds_yfrac, fixed_t ds_xstep, fixed_t ds_ystep, inpixel_t* ds_source, int dc_texheight)
-	ATTR_DATA_CACHE_ALIGN;
+	fixed_t ds_yfrac, fixed_t ds_xstep, fixed_t ds_ystep, inpixel_t* ds_source, int dc_texheight);
 
 void I_DrawFuzzColumn(int dc_x, int dc_yl, int dc_yh, int light, fixed_t frac_,
 	fixed_t fracstep, inpixel_t* dc_source, int dc_texheight);
 
 void I_DrawFuzzColumnLow(int dc_x, int dc_yl, int dc_yh, int light, fixed_t frac_,
 	fixed_t fracstep, inpixel_t* dc_source, int dc_texheight);
-
-void I_DrawColumnNoDraw(int dc_x, int dc_yl, int dc_yh, int light, fixed_t frac_,
-	fixed_t fracstep, inpixel_t* dc_source, int dc_texheight);
-
-void I_DrawSpanNoDraw(int ds_y, int ds_x1, int ds_x2, int light, fixed_t ds_xfrac,
-	fixed_t ds_yfrac, fixed_t ds_xstep, fixed_t ds_ystep, inpixel_t* ds_source, int dc_texheight);
 
 void I_DrawSpriteCols(struct drawsprargs_s *drawargs, int x, int stopx, unsigned short *spropening);
 void I_DrawMaskedCols(struct drawsprargs_s *drawargs, int x, int stopx, unsigned short *spropening);
@@ -890,7 +848,6 @@ void I_SetFade (int n, int d);
 void I_Print8Outline (int x, int y, const char *string);	/* x, y in pixels */
 int I_Print8Len(const char* string);
 
-void I_DebugScreen (void);
 
 /*------- */
 /*WADFILE */
@@ -914,21 +871,14 @@ typedef struct
 typedef struct
 {
 	byte		*fileptr;
-	int 		cdlength, cdoffset;
-
 	lumpinfo_t	*lumpinfo;			/* points directly to rom image */
 	int 		firstlump;
 	int			numlumps;
-	int 		infotableofs;
 } wadfile_t;
 
 extern wadfile_t wadfile[MAXWADS];
-extern char cd_pwad_name[64];
-#define SOUNDS_PWAD_NAME "SOUNDS.WAD"
-#define MAPDEV_PWAD_NAME "MAPDEV.WAD"
 
 void	W_Init (void);
-void 	W_InitCDPWAD(int wawdnum, const char *name);
 
 void 	W_LoadPWAD(int wadnum);
 int 	W_CacheWADLumps (lumpinfo_t *li, int numlumps, VINT *lumps, boolean setpwad);
@@ -944,7 +894,6 @@ int 	W_ReadLump (int lump, void *dest);
 void	*W_CacheLumpNum (int lump, int tag);
 void	*W_CacheLumpName (const char *name, int tag);
 
-boolean W_IsIWad(int lump);
 boolean W_IsCompressed_(int lump, const char *func);
 
 const char *W_GetNameForNum (int lump);
@@ -978,7 +927,6 @@ void G_ExitLevel (void);
 void G_SecretExitLevel (void);
 void G_WorldDone (void);
 
-void G_RecordDemo (void);
 int G_PlayDemoPtr (unsigned *demo);
 
 dmapinfo_t *G_MapInfoForLumpName(const char *lumpName);
@@ -1057,14 +1005,14 @@ void R_Init (void);
 int	R_FlatNumForName (const char *name);
 int	R_TextureNumForName (const char *name);
 int	R_CheckTextureNumForName (const char *name);
-angle_t R_PointToAngle (fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2) ATTR_DATA_CACHE_ALIGN;
-struct subsector_s *R_PointInSubsector (fixed_t x, fixed_t y) ATTR_DATA_CACHE_ALIGN;
+angle_t R_PointToAngle (fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2);
+struct subsector_s *R_PointInSubsector (fixed_t x, fixed_t y);
 
 /*---- */
 /*MISC */
 /*---- */
-int M_Random (void) ATTR_DATA_CACHE_ALIGN;
-int P_Random (void) ATTR_DATA_CACHE_ALIGN;
+int M_Random (void);
+int P_Random (void);
 void M_ClearRandom (void);
 void P_RandomSeed(int seed);
 void M_ClearBox (fixed_t *box);
@@ -1087,7 +1035,7 @@ void I_ClearBackBuffer(void);
 
 /*============================================================================ */
 /* */
-/* jag additions */
+/* controls, screens, drawing */
 /* */
 /*============================================================================ */
 
@@ -1145,7 +1093,6 @@ extern	VINT 	handedness;
 extern	VINT	rumble;		/* a Rumble Pack on the link port: 0 off, 1 on */
 
 extern	VINT	sfxvolume, musicvolume;		/* range from 0 to 255 */
-extern	VINT 	sfxdriver;
 
 /* */
 /* comnjag.c */
@@ -1172,15 +1119,15 @@ typedef struct
 	short	index;		/* location in palette of color 0 */
 	short	flags,pad2,pad3,pad4;	/* future expansion, flag & 1 == column major, & 2 == add 1 to index, & 4 == mul index by 2, & 8 = has colormap appended */
 	byte	data[8];		/* as much as needed */
-} jagobj_t;
+} pic_t;
 
 void DoubleBufferSetup (void);
 void EraseBlock (int x, int y, int width, int height);
-void DrawJagobj (jagobj_t *jo, int x, int y);
-void I_DrawPicEyes (jagobj_t *jo, int x, int y, int eyes);
+void DrawPic (pic_t *jo, int x, int y);
+void I_DrawPicEyes (pic_t *jo, int x, int y, int eyes);
 void I_DrawCastSprite (int lump, int x, int y, int flags);
-void DrawJagobjLump(int lumpnum, int x, int y, int* ow, int* oh);
-void DrawJagobj2(jagobj_t* jo, int x, int y, 
+void DrawPicLump(int lumpnum, int x, int y, int* ow, int* oh);
+void DrawPic2(pic_t* jo, int x, int y, 
 	int src_x, int src_y, int src_w, int src_h, pixel_t* fb);
 void DrawFillRect(int x, int y, int w, int h, int c);
 void UpdateBuffer (void);
@@ -1190,7 +1137,6 @@ void UpdateBuffer (void);
 
 
 extern	boolean		gamepaused;
-extern	jagobj_t	*pausepic;
 
 
 void WriteEEProm (void);
@@ -1199,12 +1145,9 @@ void ReadGame(int slotnum);
 void QuickSave(int nextmap, const char *mapname);
 int SaveCount(void);
 int MaxSaveCount(void);
-boolean GetSaveInfo(int slotnumber, VINT* mapnum, VINT* skill, VINT *mode, char *wadname, char *mapname);
+boolean GetSaveInfo(int slotnumber, VINT* mapnum, VINT* skill, VINT *mode, char *mapname);
 
 void PrintHex (int x, int y, unsigned num);
-void DrawPlaque (jagobj_t *pl);
-void DrawTiledBackground2(int flat);
-void DrawTiledBackground(void);
 extern	int		maxlevel;			/* highest level selectable in menu (1-25) */
 
 extern	int		gamevbls;			/* may not really be vbls in multiplayer */
@@ -1216,71 +1159,26 @@ extern	VINT	ticsperframe;		/* 2 - 4 */
 
 extern boolean	spr_rotations;
 
-typedef enum
-{
-	DEBUGMODE_NONE,
-
-	DEBUGMODE_FPSCOUNT,
-	DEBUGMODE_ALLCOUNT,
-	DEBUGMODE_NOTEXCACHE,
-	DEBUGMODE_NODRAW,
-	DEBUGMODE_TEXCACHE,
-
-	DEBUGMODE_NUM_MODES
-} debugmode_t;
-
-extern VINT debugmode;
-extern char clearscreen;
 extern VINT initmathtables;
 
 extern VINT COLOR_BLACK;
 extern VINT COLOR_WHITE;
 
-void I_InitMenuFire(jagobj_t* titlepic);
+void I_InitMenuFire(pic_t* titlepic);
 void I_StopMenuFire(void);
 void I_DrawMenuFire(void);
-void I_InitSbar(jagobj_t *jo);
+void I_InitSbar(pic_t *jo);
 void I_PrintMsg(int x, int y, const char *string);
 int I_PrintMsgLen(const char *string);
 void I_DrawSbar(void);
 int S_SongForName(const char *str);
-void S_StartSong(int musiclump, int looping, int cdtrack);
-void S_StartSongByName(const char *name, int looping, int cdtrack);
+void S_StartSong(int musiclump, int looping);
+void S_StartSongByName(const char *name, int looping);
 int S_SongForMapnum(int mapnum);
 void S_StopSong(void);
 void S_RestartSounds (void);
-void S_SetSoundDriver (int newdrv);
 
-int I_OpenCDFileByName(const char *name, int *poffset);
-void I_OpenCDFileByOffset(int length, int offset);
-void *I_GetCDFileBuffer(void);
-int I_SeekCDFile(int offset, int whence);
-int I_ReadCDFile(int length);
-void I_SetCDFileCache(int length);
-void *I_GetCDFileCache(int length);
-int I_ReadCDDirectory(const char *path, char **pbuf);
 
-uint8_t I_ReadSRAM(int offset);
-void I_WriteSRAM(int offset, int val);
-uint32_t I_ReadU32SRAM(int offset);
-void I_WriteU32SRAM(int offset, uint32_t val);
 
-int I_PlayCinematic(const char *fn, void *mem, size_t size, int allowpause);
-void I_LoadFonts(void);
-
-/*================= */
-/*TLS */
-/*================= */
-
-// offsets into vb_tls (vbsys.c's vb_tls_t)
-#define DOOMTLS_BANKPAGE 		0
-#define DOOMTLS_SETBANKPAGEPTR 	4
-#define DOOMTLS_COLUMNCACHE		8
-#define DOOMTLS_COLORMAP		12
-#define DOOMTLS_FRAMEBUFFER		20
-
-extern uint32_t *vb_tls;
-# define I_SetThreadLocalVar(offs,val) (vb_tls[(offs)/4] = (uint32_t)(uintptr_t)(val))
-# define I_GetThreadLocalVar(offs,val) ((val) = (__typeof__(val))(uintptr_t)vb_tls[(offs)/4])
 
 #endif

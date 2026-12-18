@@ -25,7 +25,7 @@
 */
 
 /* The title screen: the title picture (DMAPINFO's titlePage) at twice its
-   size and, in front of it in 3D, PSX Doom's fire (as the 32X draws it)
+   size and, in front of it in 3D, PSX Doom's fire
    along the bottom until gameinfo.stopFireTime (60 Hz tics; 0: no fire).
 
    The fire is a grid of 2x2-pixel cells of heat 0..FIRE_COLS-1, the bottom
@@ -34,7 +34,6 @@
    so each frame draws it all. Grid and tables are in vb_img, idle here. */
 
 #include "doomdef.h"
-#include "mars.h"
 #include "vbport.h"
 
 #define FIRE_W		(VB_SCREEN_W / 2)		/* cells: the screen's width */
@@ -45,7 +44,7 @@
 #define PIC_Y		16				/* the picture's top screen row (a multiple of 16) */
 
 typedef struct {
-	jagobj_t *pic;
+	pic_t *pic;
 	int start, stop;
 	uint32_t rnd;
 	uint16_t dbl[256];		/* 4 pixels of a column byte -> 8, each twice */
@@ -61,18 +60,12 @@ _Static_assert(sizeof(m_fire_t) <= VB_IMG_SIZE, "m_fire_t");
 
 static m_fire_t *m_fire;
 
-/* the 32X's second CPU job; here I_DrawMenuFire moves the fire */
-void Mars_Sec_M_AnimateFire(void)
-{
-}
-
-ATTR_LATE_CODE void I_InitMenuFire(jagobj_t *titlepic)
+ATTR_LATE_CODE void I_InitMenuFire(pic_t *titlepic)
 {
 	m_fire_t *f = (m_fire_t *)vb_img_;
 	uint8_t blk[FIRE_COLS][2];
 	int i, j;
 
-	Mars_SetVDPPri(1);
 	I_SetPalette(W_POINTLUMPNUM(W_GetNumForName("PLAYPALS")));
 
 	m_fire = f;
@@ -99,7 +92,7 @@ ATTR_LATE_CODE void I_InitMenuFire(jagobj_t *titlepic)
 		f->cool[i] = ((i >> 2) & 1) + (i >> 3);
 	}
 
-	/* brightness n (0..12) in proportion to the heat (the 32X's colours
+	/* brightness n (0..12) in proportion to the heat (its palette's colours
 	   hardly change in brightness from red to yellow): n/4 in each pixel,
 	   the rest top left, bottom right, top right */
 	for (i = 0; i < FIRE_COLS; i++)
@@ -188,7 +181,7 @@ static ATTR_LATE_CODE void fire_spread(m_fire_t *f, int cooling)
 ATTR_LATE_CODE void I_DrawMenuFire(void)
 {
 	m_fire_t *f = m_fire;
-	jagobj_t *pic;
+	pic_t *pic;
 	int e, i, j;
 
 	if (!f)

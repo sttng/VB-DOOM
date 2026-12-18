@@ -15,14 +15,14 @@ Most monsters are spawned unaware of all players, but some can be made preaware
 ===============================================================================
 */
 
-boolean P_CheckMeleeRange (mobj_t *actor) ATTR_DATA_CACHE_ALIGN;
-boolean P_CheckMissileRange (mobj_t *actor) ATTR_DATA_CACHE_ALIGN;
-boolean P_Move (mobj_t *actor) ATTR_DATA_CACHE_ALIGN;
-boolean P_TryWalk (mobj_t *actor) ATTR_DATA_CACHE_ALIGN;
-void P_NewChaseDir (mobj_t *actor) ATTR_DATA_CACHE_ALIGN;
-boolean P_LookForPlayers (mobj_t *actor, boolean allaround) ATTR_DATA_CACHE_ALIGN;
-void A_Look (mobj_t *actor) ATTR_DATA_CACHE_ALIGN;
-void A_Chase (mobj_t *actor) ATTR_DATA_CACHE_ALIGN;
+boolean P_CheckMeleeRange (mobj_t *actor);
+boolean P_CheckMissileRange (mobj_t *actor);
+boolean P_Move (mobj_t *actor);
+boolean P_TryWalk (mobj_t *actor);
+void P_NewChaseDir (mobj_t *actor);
+boolean P_LookForPlayers (mobj_t *actor, boolean allaround);
+void A_Look (mobj_t *actor);
+void A_Chase (mobj_t *actor);
 void A_SpawnFly(mobj_t *mo);
 void P_Telefrag (mobj_t *thing, fixed_t x, fixed_t y);
 void A_Fall (mobj_t *actor);
