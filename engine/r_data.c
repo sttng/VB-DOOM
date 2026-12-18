@@ -808,47 +808,6 @@ ATTR_LATE_CODE void R_InitSpriteDefs(const char** namelist)
 					: view[1 + 2 * (((l + 2) >> 2) % 4)];
 			lumps += SPR_SECTORS;
 		}
-#if 0
-		int j;
-		for (j = 0; j < 8; j++)
-		{
-			int x;
-			int lump = sprtemp[i].lump[j];
-			if (lump < 0)
-				break;
-
-			lump = lump < 0 ? -(lump + 1) : lump;
-			if (!D_strncasecmp(W_GetNameForNum(lump) + 1, "KEY", 3))
-				continue;
-			if (!D_strncasecmp(W_GetNameForNum(lump), "CANDA0", 6))
-				continue;
-			if (!D_strncasecmp(W_GetNameForNum(lump), "CBRAA0", 6))
-				continue;
-
-			patch_t *patch = (patch_t*)W_POINTLUMPNUM(lump);
-			uint8_t *pixels = R_CheckPixels(lump + 1);
-			for (x = 0; x < patch->width; x++)
-			{
-				column_t* column = (column_t*)((byte*)patch +
-					BIGSHORT(patch->columnofs[x]));
-
-				/* */
-				/* draw a masked column */
-				/* */
-				for (; column->topdelta != 0xff; column++)
-				{
-					int count = column->length;
-					uint8_t* src = pixels + column->dataofs;
-					while (count--)
-					{
-						uint8_t pix = *src++;
-						if (pix == 248 || pix == 249)
-							I_Error("%d %d", pix & 0xff, lump);
-					}
-				}
-			}
-		}
-#endif
 	}
 
 	l = 0;

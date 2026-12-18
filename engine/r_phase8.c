@@ -38,6 +38,54 @@ void I_DrawSpriteColsC(drawsprargs_t *drawargs, int x, int stopx, unsigned short
 void I_DrawMaskedColsC(drawsprargs_t *drawargs, int x, int stopx, unsigned short *spropening) ATTR_DATA_CACHE_ALIGN;
 
 //
+// A patch column cursor: column col's first post and pixels. The posts and
+// pixels run on from column to column, so the cursor steps to a column
+// nearby, or else starts from the column's checkpoint
+//
+typedef struct
+{
+   int           col;
+   const post_t *post;
+   int           pix;
+} colcursor_t;
+
+static inline __attribute__((always_inline)) void R_SeekColumn(const patch_t *patch, colcursor_t *cur, int col)
+{
+   const int groupmask = (1 << SPR_GROUPSHIFT) - 1;
+   int n = col - cur->col;
+   int p;
+
+   if (!n)
+      return;
+   // forward into another group, or back past the column's checkpoint
+   if (n > 0 ? (col ^ cur->col) >> SPR_GROUPSHIFT : -n > (col & groupmask))
+   {
+      const unsigned short *g = patch->groups + 2 * (col >> SPR_GROUPSHIFT);
+      cur->post = (const post_t *)((const byte *)patch + g[0]);
+      cur->pix = g[1];
+      n = col & groupmask;
+   }
+   cur->col = col;
+   for (; n > 0; n--)   // forward past a column's posts
+   {
+      do {
+         p = *cur->post++;
+         cur->pix += POST_LENGTH(p);
+      } while (!POST_LAST(p));
+   }
+   for (; n < 0; n++)   // back over the previous column's, to the last post before them
+   {
+      const post_t *e = cur->post - 1;
+      p = *e;
+      do {
+         cur->pix -= POST_LENGTH(p);
+         p = *--e;
+      } while (!POST_LAST(p));
+      cur->post = e + 1;
+   }
+}
+
+//
 // For each column x in [x, stopx) not yet drawn (maskedcol[x] !=
 // OPENMARK): mark it drawn, read the opening, walk the patch posts and call
 // dcol(x, top, bottom, light, frac, iscale, src, 128); the scale changes
@@ -54,7 +102,9 @@ void I_DrawMaskedColsC(drawsprargs_t *drawargs, int x, int stopx, unsigned short
    const int     widthmask  = drawargs->widthmask;
    uint16_t     *maskedcol  = drawargs->maskedcol;
    const int     lightofs   = drawargs->lightofs;
+   colcursor_t   cur;
 
+   cur.col = -1;
    do
    {
       const int masked       = maskedcol[x];
@@ -64,10 +114,9 @@ void I_DrawMaskedColsC(drawsprargs_t *drawargs, int x, int stopx, unsigned short
       const unsigned open    = spropening[x];
       const int topclip      = open >> 8;
       const int bottomclip   = (open & 0xff) - 1;
-      const column_t *column;
-      const unsigned short *more;
+      const post_t *posts;
       inpixel_t *src;
-      unsigned post;
+      int post;
       fixed_t sprtop, iscale, fracbase;
       int light;
 
@@ -83,31 +132,21 @@ void I_DrawMaskedColsC(drawsprargs_t *drawargs, int x, int stopx, unsigned short
 
       light = (masked & OPENMARK) + lightofs;
 
-      // the column's first post and, for a column of one post, its pixels
-      column = &patch->columns[masked & widthmask];
-      post = column->post;
-      if (COLUMN_EMPTY(post))
+      // the column's posts and pixels
+      R_SeekColumn(patch, &cur, masked & widthmask);
+      posts = cur.post;
+      post = *posts;
+      if (POST_EMPTY(post))
          continue;
+      src = pixels + cur.pix;
 
       sprtop   = centerYFrac - FixedMul(texturemid, spryscale);
       iscale   = 0xffffffffu / spryscale;
       fracbase = FixedMul(-sprtop, iscale);
 
-      // one post: its pixels at ofs; several: ofs locates them and the rest
-      if (post & COLUMN_LAST)
-      {
-         src = pixels + column->ofs;
-         more = NULL;
-      }
-      else
-      {
-         more = (const unsigned short *)((const byte *)patch + column->ofs);
-         src = pixels + *more++;
-      }
-
       do {
          const int topdelta = post & 0xff;
-         const int count    = ((post >> 8) & 0x7f) + 1;
+         const int count    = POST_LENGTH(post);
          int top    = topdelta * spryscale + sprtop;
          int bottom = count * spryscale + top;
          fixed_t frac;
@@ -142,10 +181,10 @@ void I_DrawMaskedColsC(drawsprargs_t *drawargs, int x, int stopx, unsigned short
             dcol(x, top, bottom, light, frac, iscale, src, 128);
          }
 
-         if (post & COLUMN_LAST)
+         if (POST_LAST(post))
             break;
          src += count;
-         post = *more++;
+         post = *++posts;
       } while (1);
    } while (++x < stopx);
 }
@@ -165,17 +204,18 @@ void I_DrawSpriteColsC(drawsprargs_t *drawargs, int x, int stopx, unsigned short
    unsigned short *opening = spropening + x;
    const drawcollist_t list = dcol == drawcol ? drawcollist : NULL;
    colitem_t items[MAXCOLITEMS], *item = items;
+   colcursor_t cur;
 
+   cur.col = -1;
    do
    {
       const unsigned open    = *opening++;
       const int topclip      = open >> 8;
       const int bottomclip   = (open & 0xff) - 1;
       const int colnum       = xfrac >> FRACBITS;
-      const column_t *column;
-      const unsigned short *more;
+      const post_t *posts;
       inpixel_t *src;
-      unsigned post;
+      int post;
 
       xfrac += fracstep;
 
@@ -183,27 +223,17 @@ void I_DrawSpriteColsC(drawsprargs_t *drawargs, int x, int stopx, unsigned short
       if (topclip > bottomclip)
          continue;
 
-      // the column's first post and, for a column of one post, its pixels
-      column = &patch->columns[colnum];
-      post = column->post;
-      if (COLUMN_EMPTY(post))
+      // the column's posts and pixels
+      R_SeekColumn(patch, &cur, colnum);
+      posts = cur.post;
+      post = *posts;
+      if (POST_EMPTY(post))
          continue;
-
-      // one post: its pixels at ofs; several: ofs locates them and the rest
-      if (post & COLUMN_LAST)
-      {
-         src = pixels + column->ofs;
-         more = NULL;
-      }
-      else
-      {
-         more = (const unsigned short *)((const byte *)patch + column->ofs);
-         src = pixels + *more++;
-      }
+      src = pixels + cur.pix;
 
       do {
          const int topdelta = post & 0xff;
-         const int count    = ((post >> 8) & 0x7f) + 1;
+         const int count    = POST_LENGTH(post);
          int top    = topdelta * spryscale + sprtop;
          int bottom = count * spryscale + top;
          fixed_t frac;
@@ -246,10 +276,10 @@ void I_DrawSpriteColsC(drawsprargs_t *drawargs, int x, int stopx, unsigned short
                dcol(x, top, bottom, light, frac, iscale, src, 128);
          }
 
-         if (post & COLUMN_LAST)
+         if (POST_LAST(post))
             break;
          src += count;
-         post = *more++;
+         post = *++posts;
       } while (1);
    } while (++x < stopx);
 

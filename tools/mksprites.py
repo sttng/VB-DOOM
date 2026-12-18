@@ -9,23 +9,24 @@ the Doom 32X ROM and the Doom 32X Resurrection ROM:
   * data/palette.png: the 32X palette, 16 x 16 pixels (flashes, automap;
     the other PLAYPALS palettes are not read)
   * data/greys.json: the 16 grey levels (luminance ranges) and each one's
-    dither level per light row, chosen for Resurrection's textures and flats
-    and these sprites together
+    dither level per light row, chosen for Resurrection's textures, flats
+    and sprite front views and the 32X's weapons together
 
-The sprites are the 32X's, with from Resurrection:
-  * the player's and the item respawn fog's frames (the 32X, without
-    multiplayer, has an 8 x 8 dot for each), front views only, as the 32X's
+The sprites are those the 32X has, from Resurrection, except the weapons
+and their muzzle flashes (WEAPONS), which stay the 32X's; one Resurrection
+lacks is left out. From Resurrection:
+  * the front views, named with rotation 0 (TROOA0, SARGA0C0)
   * the other views of VIEWS (the monsters in DIAGONALS all eight, the
     player sides and back), named as Doom names them (TROOA3A7, TROOA5); of
     a mirrored pair (2/8, 3/7, 4/6) the first is kept. They take the grey
     levels as they are (they don't weigh in)
-  * the Cyberdemon, which the 32X lacks, at 0.85 of its size (CYBER_SCALE,
-    as SNES Doom's bosses): frames A-G in four views, death frames H-P;
-    scaled in luminance, each pixel averaged over the area it covers, shown
-    where half covered or more
+  * the Cyberdemon and the Spider Mastermind, which the 32X lacks, at 0.85
+    of their size (BOSS_SCALE): the frames before the death in four views,
+    the death frames from the front; scaled in luminance, each pixel
+    averaged over the area it covers, shown where half covered or more
 
-content.json's entries between S_START and S_END that this does not make
-(SNES Doom's Spider Mastermind) are kept.
+content.json's entries between S_START and S_END are these sprites; the
+PNGs of sprites no longer made are removed.
 
 usage: mksprites.py doom32x.32x resurrection.32x [data/content.json]
 """
@@ -52,16 +53,23 @@ def jag_sprites(w, before=None):
             k += 1
     return out
 
-def res_frames(r, sprite, frames):
-    """Resurrection's frames of a sprite, front view: [(name, header,
-    pixels)] named as single-view frames (PLAYB0); d32xr's sprite format"""
+WEAPONS = ('PUNG', 'SAWG', 'PISG', 'PISF', 'SHTG', 'SHTF', 'CHGG', 'CHGF',
+           'MISG', 'MISF', 'PLSG', 'PLSF', 'BFGG', 'BFGF')
+
+def res_fronts(r, sprite):
+    """Resurrection's front views of a sprite: [(name, header, pixels)], its
+    lumps of rotation 0 or 1, named by those with rotation 0 (SARGA1C1 as
+    SARGA0C0, BAL7A1A5 as BAL7A0); d32xr's sprite format"""
     s0, s1 = r.num('S_START'), r.num('S_END')
-    k, out = s0 + 1, []
-    while k < s1:
+    out = []
+    for k in range(s0 + 1, s1 - 1):
         nm = r.lumps[k][0]
-        if nm[:4] == sprite and nm[4] in frames and nm[5] in '01' and r.lumps[k + 1][0] == '.':
-            out.append((sprite + nm[4] + '0', r.data(k), r.data(k + 1)))
-        k += 1
+        if nm[:4] != sprite or r.lumps[k + 1][0] != '.':
+            continue
+        v = [(nm[i], nm[i + 1]) for i in range(4, len(nm) - 1, 2)]
+        front = [f for f, rot in v if rot in '01']
+        if front:
+            out.append((sprite + ''.join(f + '0' for f in front), r.data(k), r.data(k + 1)))
     return out
 
 VIEWS = ('POSS', 'SPOS', 'TROO', 'SARG', 'HEAD', 'BOSS', 'SKUL', 'PLAY')
@@ -95,12 +103,14 @@ def res_views(r, sprite, rots='357'):
         out.append((nm, r.data(k), r.data(k + 1)))
     return out
 
-CYBER_SCALE = 0.85
+BOSSES = ('CYBR', 'SPID')
+BOSS_SCALE = 0.85
 
-def res_cyber(r, rpal, scale, f=CYBER_SCALE):
-    """Resurrection's Cyberdemon at f of its size: [(name, w, h, left, top,
-    rows)], frames A-G from the front (CYBRA1), the side (CYBRA3A7) and the
-    back (CYBRA5), and the death frames (CYBRH0-P0)"""
+def res_boss(r, rpal, scale, sprite, f=BOSS_SCALE):
+    """Resurrection's Cyberdemon or Spider Mastermind at f of its size:
+    [(name, w, h, left, top, rows)], the frames before the death from the
+    front (CYBRA1), the side (CYBRA3A7) and the back (CYBRA5), and the death
+    frames (CYBRH0-P0)"""
     from PIL import Image
     lum, lv = m.pal_lum(rpal), scale['levels']
     def grey(x):
@@ -108,8 +118,8 @@ def res_cyber(r, rpal, scale, f=CYBER_SCALE):
                    else min(abs(x - lv[g][0]), abs(x - lv[g][1])))
     s0, s1 = r.num('S_START'), r.num('S_END')
     front = [(r.lumps[k][0], r.data(k), r.data(k + 1)) for k in range(s0 + 1, s1 - 1)
-             if r.lumps[k][0][:4] == 'CYBR' and r.lumps[k + 1][0] == '.' and r.lumps[k][0][5] in '01']
-    lumps = sorted(front + res_views(r, 'CYBR'), key=lambda x: (x[0][4], x[0][5]))
+             if r.lumps[k][0][:4] == sprite and r.lumps[k + 1][0] == '.' and r.lumps[k][0][5] in '01']
+    lumps = sorted(front + res_views(r, sprite), key=lambda x: (x[0][4], x[0][5]))
     out = []
     ident = list(range(256))
     for nm, hdr, pix in lumps:
@@ -125,9 +135,9 @@ def res_cyber(r, rpal, scale, f=CYBER_SCALE):
                       for x in range(W)] for y in range(H)]))
     return out
 
-def scale_weights(r, sprites32, pal32, players, rpal):
-    """texel count per luminance: Resurrection's textures and flats, the
-    sprites"""
+def scale_weights(r, weapons, pal32, fronts, rpal):
+    """texel count per luminance: Resurrection's textures, flats and sprite
+    front views, the 32X's weapons"""
     weight = collections.defaultdict(int)
     def add(data, lum):
         for i, c in collections.Counter(data).items():
@@ -140,9 +150,9 @@ def scale_weights(r, sprites32, pal32, players, rpal):
         add(d, rlum)
     ident = list(range(256))
     shown = lambda rows: bytes(c for r in rows for c in r if c is not None)
-    for _, hdr, pix in sprites32:
+    for _, hdr, pix in weapons:
         add(shown(m.jag_sprite_greys(hdr, pix, ident)[4]), lum32)
-    for _, hdr, pix in players:
+    for _, hdr, pix in fronts:
         add(shown(m.d32xr_sprite_greys(hdr, pix, ident)[4]), rlum)
     return weight
 
@@ -165,19 +175,18 @@ def write_data(datadir, content_path, pal32, scale, sprites):
     for nm, w, h, left, top, rows in sprites:
         write_sprite(os.path.join(datadir, 'sprites', nm.lower() + '.png'), w, h, left, top, rows)
         names.append(nm)
-    # the S_START..S_END part of content.json: these sprites, then the
-    # entries made elsewhere (SNES Doom's Spider Mastermind and its "same"
-    # frames); old entries of the sprites made here are dropped
-    ents, keep = json.load(open(content_path)), []
-    made = {nm[:4] for nm in names}
+    for fn in os.listdir(os.path.join(datadir, 'sprites')):
+        if fn.endswith('.png') and fn[:-4].upper() not in names:
+            os.remove(os.path.join(datadir, 'sprites', fn))
+    # the S_START..S_END part of content.json: these sprites
+    ents = json.load(open(content_path))
     if any(e.get('name') == 'S_START' for e in ents):
         a = [e.get('name') for e in ents].index('S_START')
         b = [e.get('name') for e in ents].index('S_END')
-        keep = [e for e in ents[a + 1:b] if e.get('name')[:4] not in made]
         ents = ents[:a] + ents[b + 1:]
     ents += [{'name': 'S_START', 'virtual': True}]
     ents += [{'filename': 'sprites/%s.png' % nm.lower(), 'name': nm} for nm in names]
-    ents += keep + [{'name': 'S_END', 'virtual': True}]
+    ents += [{'name': 'S_END', 'virtual': True}]
     with open(content_path, 'w') as f:
         f.write('[\n' + ',\n'.join('    ' + json.dumps(e) for e in ents) + '\n]\n')
 
@@ -192,39 +201,39 @@ def main():
     pal32 = j.data(j.num('PLAYPALS'))[:768]
     rpal = r.data(r.num('PLAYPALS'))[:768]
     sprnames = m.engine_names()[1]
-    all32 = [x for x in jag_sprites(j) if x[0][:4] in sprnames]
-    # the dots go; Resurrection's frames take their places
-    at = [x[0] for x in all32].index('PLAYA0')
-    sprites32 = all32[:at] + all32[at + 1:]
-    f = [x[0] for x in sprites32].index('IFOGA0')
-    sprites32 = sprites32[:f] + sprites32[f + 1:]
-    players = res_frames(r, 'PLAY', 'ABCDEFGHIJKLMNOPQRSTUVW')
-    fog = res_frames(r, 'IFOG', 'ABCDE')
-    scale, moved = m.grey_scale(scale_weights(r, sprites32, pal32, players + fog, rpal))
+    # the 32X's sprites: its weapons, and which sprites Resurrection's
+    # replace (the 32X's order)
+    sprites32 = [x for x in jag_sprites(j) if x[0][:4] in sprnames]
+    order = list(dict.fromkeys(x[0][:4] for x in sprites32))
+    weapons = [x for x in sprites32 if x[0][:4] in WEAPONS]
+    fronts = {spr: res_fronts(r, spr) for spr in order if spr not in WEAPONS}
+    missing = [spr for spr, f in fronts.items() if not f]
+    scale, moved = m.grey_scale(scale_weights(r, weapons, pal32, [x for f in fronts.values() for x in f], rpal))
     g32, gres = m.grey_map(pal32, scale), m.grey_map(rpal, scale)
-    sprites = [(nm,) + m.jag_sprite_greys(hdr, pix, g32) for nm, hdr, pix in sprites32]
-    # the player's frames where the 32X's dot was
-    sprites[at:at] = [(nm,) + m.d32xr_sprite_greys(hdr, pix, gres) for nm, hdr, pix in players]
-    f += len(players) if f >= at else 0
-    sprites[f:f] = [(nm,) + m.d32xr_sprite_greys(hdr, pix, gres) for nm, hdr, pix in fog]
-    # the other views, each sprite's after its front views
-    nviews = 0
-    for spr in VIEWS:
-        rots = '2345678' if spr in DIAGONALS else '357'
-        v = [(nm,) + m.d32xr_sprite_greys(hdr, pix, gres) for nm, hdr, pix in res_views(r, spr, rots)]
-        at = max(i for i, x in enumerate(sprites) if x[0][:4] == spr) + 1
-        sprites[at:at] = v
-        nviews += len(v)
-    # the Cyberdemon, at the end
-    cyber = res_cyber(r, rpal, scale)
-    sprites += cyber
+    # each sprite's front views, then its other views
+    sprites, nviews = [], 0
+    for spr in order:
+        if spr in WEAPONS:
+            sprites += [(nm,) + m.jag_sprite_greys(hdr, pix, g32) for nm, hdr, pix in weapons if nm[:4] == spr]
+            continue
+        sprites += [(nm,) + m.d32xr_sprite_greys(hdr, pix, gres) for nm, hdr, pix in fronts[spr]]
+        if spr in VIEWS:
+            rots = '2345678' if spr in DIAGONALS else '357'
+            v = [(nm,) + m.d32xr_sprite_greys(hdr, pix, gres) for nm, hdr, pix in res_views(r, spr, rots)]
+            sprites += v
+            nviews += len(v)
+    # the bosses, at the end
+    bosses = [x for spr in BOSSES for x in res_boss(r, rpal, scale, spr)]
+    sprites += bosses
     # frames no state shows (the pistol's D and E, the BFG's C) are not
     # written; they still weigh in the grey levels
     shown = m.engine_frames()
     sprites = [x for x in sprites if any(f in shown.get(x[0][:4], '') for f in x[0][4::2])]
     write_data(os.path.dirname(os.path.abspath(a.content)), a.content, pal32, scale, sprites)
-    print('%d sprites (%d frames, %d other views and %d Cyberdemon sprites from Resurrection); 16 grey levels: %.1f%% of texel x light pairs one dither step off'
-          % (len(sprites), len(players) + len(fog), nviews, len(cyber), 100 * moved))
+    print('%d sprites (%d the 32X weapons; from Resurrection %d other views, %d boss sprites; '
+          'not in Resurrection: %s); 16 grey levels: %.1f%% of texel x light pairs one dither step off'
+          % (len(sprites), sum(x[0][:4] in WEAPONS for x in sprites), nviews, len(bosses),
+             ' '.join(missing) or 'none', 100 * moved))
 
 if __name__ == '__main__':
     main()

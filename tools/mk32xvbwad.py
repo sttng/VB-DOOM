@@ -189,44 +189,46 @@ def d32xr_sprite_greys(hdr, pix, grey_of):
                 break
     return w, h, left, top, rows
 
+SPR_GROUP = 8    # columns a checkpoint covers (the engine's SPR_GROUPSHIFT)
+
 def sprite_lumps(w, h, left, top, rows):
     """a sprite (rows[y][x]: grey level or None) as the engine's header lump
-    and its pixels, one grey level a byte, a column's posts one after the
-    other. Header: width, left and top offset (big-endian), then 4 bytes per
-    column: its first post's top delta and length - 1 (bit 7: the column
-    has no other post), and 16 bits (little-endian): that post's pixel
-    offset, or for a column of several posts the header offset of the
-    rest: the column's pixel offset (16 bits), then top delta and
-    length - 1 of each further post, bit 7 on the last. ff ff 00 00 is an
-    empty column"""
-    hdr = bytearray(vw.be16(w) + vw.be16(left) + vw.be16(top))
-    ents, rest, base = bytearray(), bytearray(), 6 + 4 * w
-    pix = bytearray()
+    and its pixels, one grey level a byte, the columns' posts one after the
+    other. Header: width, left and top offset (big-endian), then (16 bits
+    little-endian from here on) for each SPR_GROUP columns a checkpoint:
+    the header offset of its first column's posts and that column's pixel
+    offset; a word with bit 15 set; then each column's posts in turn: top
+    delta (low byte), length 1-127 (bits 8-14), bit 15 on the column's
+    last. 0x80ff is an empty column. A column's pixels follow the previous
+    column's, so the engine finds them from the nearest checkpoint"""
+    posts, pix = [], bytearray()
     for x in range(w):
-        posts = []
+        col = []
         y = 0
         while y < h:
             if rows[y][x] is None:
                 y += 1; continue
             y0 = y
-            while y < h and rows[y][x] is not None and y - y0 < 128:
+            while y < h and rows[y][x] is not None and y - y0 < 127:
                 y += 1
-            posts.append((y0, y - y0 - 1, len(pix)))
+            assert y0 < 255
+            col.append((y0, y - y0))
             pix += bytes(rows[q][x] for q in range(y0, y))
-        if not posts:
-            ents += b'\xff\xff\0\0'
-            continue
-        assert all(td < 255 for td, _, _ in posts)
-        td, ln, dofs = posts[0]
-        if len(posts) == 1:
-            ents += struct.pack('<BBH', td, ln | 0x80, dofs)
-            continue
-        ents += struct.pack('<BBH', td, ln, base + len(rest))
-        rest += struct.pack('<H', dofs)
-        for k, (td, ln, _) in enumerate(posts[1:]):
-            rest += bytes([td, ln | (0x80 if k == len(posts) - 2 else 0)])
-    assert base + len(rest) < 0x10000 and len(pix) < 0x10000
-    return bytes(hdr + ents + rest), bytes(pix)
+        posts.append(col)
+    groups = (w + SPR_GROUP - 1) // SPR_GROUP
+    base = 6 + 4 * groups + 2
+    ckpt, ents, p = bytearray(), bytearray(), 0
+    for x, col in enumerate(posts):
+        if x % SPR_GROUP == 0:
+            ckpt += struct.pack('<HH', base + len(ents), p)
+        if not col:
+            ents += struct.pack('<H', 0x80ff)
+        for k, (td, ln) in enumerate(col):
+            ents += struct.pack('<H', td | ln << 8 | (0x8000 if k == len(col) - 1 else 0))
+            p += ln
+    assert base + len(ents) < 0x10000 and len(pix) < 0x8000
+    return (vw.be16(w) + vw.be16(left) + vw.be16(top) + bytes(ckpt)
+            + struct.pack('<H', 0x8000) + bytes(ents)), bytes(pix)
 
 def vbcmap(lev):
     """Shade tables: 2 planes x 33 light rows x 256 16-bit entries, one per
@@ -946,8 +948,8 @@ def main():
         out.add(nm, vw.Ref('FLATPOOL', fplace[n][1], 4096) if n in fplace else vw.Ref('FLATPOOL', 0, 0))
     out.add('F_END')
 
-    # sprites: POFFSETS gives each header and pixel lump its pixels' place
-    # in the pool and length, with the lane in bit 15 of the length
+    # sprites: POFFSETS gives each sprite's pixels' place in the pool, then
+    # (after all the places) their length, with the lane in bit 15
     simg = {n: p for n, (_, _, p, same) in enumerate(sprites) if same is None}
     splace = place_in_lanes(simg)
     index = {s[0]: n for n, s in enumerate(sprites)}
@@ -955,12 +957,11 @@ def main():
         if same is not None:
             splace[n] = splace[index[same]]
     out.add('SPRPOOL', nibble_pool(simg, {n: splace[n] for n in simg}))
-    out.add('POFFSETS', b'\0' * (12 * len(sprites)))
+    out.add('POFFSETS', b'\0' * (6 * len(sprites)))
     pidx = len(out.lumps) - 1
     out.add('S_START')
     for n, (nm, hdr, p, _) in enumerate(sprites):
         out.add(nm, hdr)
-        out.add('.' + nm[:7].lower(), vw.Ref('SPRPOOL', splace[n][1], len(p)))
     out.add('S_END')
     nspr = len(sprites)
 
@@ -1039,8 +1040,8 @@ def main():
     for n, (_, _, p, _) in enumerate(sprites):
         ln, off = splace[n]
         assert len(p) < 0x8000
-        poff += vw.be32(pool + off) * 2
-        lens += vw.ube16(len(p) | (ln << 15)) * 2
+        poff += vw.be32(pool + off)
+        lens += vw.ube16(len(p) | (ln << 15))
     out.lumps[pidx] = ('POFFSETS', bytes(poff + lens))
     size = out.write(a.outwad)
     print('%s: %d lumps, %d bytes, maps %s, %d sprites' % (a.outwad, len(out.lumps), size, maps, nspr))

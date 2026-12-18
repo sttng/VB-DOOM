@@ -1129,31 +1129,25 @@ void DrawJagobjLump(int lumpnum, int x, int y, int *ow, int *oh)
 ATTR_LATE_CODE void I_DrawCastSprite(int lump, int x, int y, int flags)
 {
 	int flip = flags & 1, shadow = flags & 2;
-	const uint8_t *h = W_POINTLUMPNUM(lump);
-	const uint8_t *pix = R_CheckSpritePixels(lump);
+	const patch_t *patch = W_POINTLUMPNUM(lump);
+	const uint8_t *p = R_CheckSpritePixels(lump);
 	int sh = (BIGSHORT(plengths[lump - firstsprite]) & 0x8000) ? 4 : 0;
-	int w = (int16_t)(h[0] << 8 | h[1]);
-	int left = (int16_t)(h[2] << 8 | h[3]), top = (int16_t)(h[4] << 8 | h[5]);
+	int w = BIGSHORT(patch->width);
+	int left = BIGSHORT(patch->leftoffset), top = BIGSHORT(patch->topoffset);
+	/* the first column's posts: those of every column follow, as do their pixels */
+	const post_t *e = (const post_t *)((const uint8_t *)patch + patch->groups[0]);
 	int c, i, j;
 
 	vb_wait_back();
 	x += VB_UI_XOFS;
 	for (c = 0; c < w; c++) {
 		int sx = flip ? x + 2 * (left - 1 - c) : x + 2 * (c - left);
-		/* the column's entry: first post, then its pixels or the rest's place */
-		const uint8_t *e = h + 6 + 4 * c, *post = e;
-		const uint8_t *p = pix + (e[2] | e[3] << 8);
-		if (e[0] == 0xff)
-			continue;
-		if (!(e[1] & 0x80)) {
-			const uint8_t *rest = h + (e[2] | e[3] << 8);
-			p = pix + (rest[0] | rest[1] << 8);
-			e = rest;           /* the further posts follow the pixel offset */
-		}
-		for (;;) {
-			int td = post[0], len = post[1];
-			int q;
-			for (q = 0; q <= (len & 0x7f); q++) {
+		int post;
+		do {
+			int td, len, q;
+			post = *e++;
+			td = post & 0xff, len = POST_LENGTH(post);
+			for (q = 0; q < len; q++) {
 				int sy = y + 2 * (td + q - top), g = ((p[q] >> sh) & 15) * 12 / 15;
 				for (i = 0; i < 2; i++)
 					for (j = 0; j < 2; j++)
@@ -1161,11 +1155,8 @@ ATTR_LATE_CODE void I_DrawCastSprite(int lump, int x, int y, int flags)
 						 && !(shadow && ((sx + i + sy + j) & 1)))
 							pset(sx + i, sy + j, dither2(g, sx + i, sy + j));
 			}
-			if (len & 0x80)
-				break;
-			p += (len & 0x7f) + 1;
-			post = e += 2;
-		}
+			p += len;
+		} while (!POST_LAST(post));
 	}
 }
 

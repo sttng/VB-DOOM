@@ -153,31 +153,26 @@ typedef struct
 /* shorts are stored BIG ENDIAN */
 
 
-/* a column of a patch (tools/mk32xvbwad.py's sprite_lumps): its posts are
-   runs of non masked source pixels, stored one after the other.
-   post: the first post's top delta (low byte; 0xff: the column is empty)
-   and length - 1 (high byte, bit 7: the column's only post).
-   ofs: that post's pixels, from the start of the pixel lump; or, for a
-   column of several posts, where the rest is, from the start of the patch:
-   the pixels' offset, then a post (as above, bit 7 on the last) for each
-   further one. Little endian, the patch at an even address */
-typedef struct
-{
-	unsigned short	post;
-	unsigned short	ofs;
-} column_t;
+/* a patch (tools/mk32xvbwad.py's sprite_lumps): each column's posts, runs
+   of non masked pixels, one after the other; a post (little endian) is its
+   top delta (low byte; 0xff: the column is empty), length 1-127 (bits 8-14)
+   and, on a column's last post, bit 15. A column's pixels follow the
+   previous column's: a checkpoint for each 1 << SPR_GROUPSHIFT columns gives
+   its first column's posts (offset from the patch) and pixels. A word with
+   bit 15 set precedes the posts. The patch is at an even address */
+#define SPR_GROUPSHIFT	3
+typedef short post_t;			/* signed: the last post is negative */
+#define POST_EMPTY(p)	(((p) & 0xff) == 0xff)
+#define POST_LENGTH(p)	(((p) >> 8) & 0x7f)
+#define POST_LAST(p)	((p) < 0)
 
-#define COLUMN_EMPTY(p)	(((p) & 0xff) == 0xff)
-#define COLUMN_LAST		0x8000
-
-/* a patch holds one or more columns */
 /* patches are used for sprites and all masked pictures */
 typedef struct 
 { 
 	short		width;				/* bounding box size  */
 	short		leftoffset;			/* pixels to the left of origin  */
 	short		topoffset;			/* pixels below the origin  */
-	column_t	columns[8];			/* only [width] used */
+	unsigned short	groups[2];		/* checkpoints: posts, pixels */
 } patch_t; 
 
 

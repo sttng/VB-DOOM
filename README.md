@@ -64,15 +64,13 @@ Rebuild the WAD after updating the source: its format changes with it.
   where the wall shows, or one Resurrection lacks) are taken from a
   neighbour. Door specials on one-sided lines (four door frames in Unholy
   Cathedral, as on the PC) are dropped: using one stopped the game.
-- **Sprites**: the 32X's, which show monsters from the front only, with from
-  Resurrection the player's and the item respawn fog's frames (the 32X has
-  no multiplayer), the other views and the Cyberdemon (at 0.85 of its
-  size). Eight views for the Zombieman, Shotgun Guy, Imp, Demon and Spectre,
-  Cacodemon, Lost Soul and Baron of Hell; four (front, sides, back) for the
-  player and the Cyberdemon, which show the nearest. The Spider Mastermind
-  is like the SNES Doom cartridge's: front views, about 0.85 of the PC's
-  size, 10 frames (a missing frame shows one it has). As in Resurrection,
-  monsters with views fight each other.
+- **Sprites**: Resurrection's, except the weapons and their muzzle flashes,
+  which are the 32X's; the Cyberdemon and the Spider Mastermind at 0.85 of
+  their size. Eight views for the Zombieman, Shotgun Guy, Imp, Demon and
+  Spectre, Cacodemon, Lost Soul and Baron of Hell; four (front, sides,
+  back) for the player, the Cyberdemon and the Spider Mastermind, which
+  show the nearest. As in Resurrection, monsters with views fight each
+  other.
 - **Sounds**: Resurrection's (the PC version's), without NOWAY and SKLDTH:
   the game plays OOF, as on the 32X.
 - **Music**: Impulse Tracker versions of the tunes (`data/music`); a level
@@ -148,7 +146,9 @@ Join Game. Start cancels the wait.
   `w_wad.c` unpacks them.
 - **Images**: textures, flats and sprites hold 16 grey levels, two images
   per byte. The shade tables give each grey level's 2x2 dither block per
-  light level.
+  light level. A sprite's columns are 2 bytes a post, each column's posts
+  and pixels following the previous column's; a checkpoint every 8 columns
+  gives where they are, and the drawers step from column to column.
 - **Display**: the view is rendered at up to 192x96 (Options > Video >
   Resolution), a pixel per 2x2 block (4x2 in Low detail), into an 18 KB
   WRAM image in framebuffer format: drawing never reads display memory and
@@ -206,8 +206,8 @@ Join Game. Start cancels the wait.
 
 Runs on hardware, in VUEPort, Lemur (also with two linked systems),
 Mednafen and the MiSTer core. In VUEPort, with 3D on, the MAP01 benchmark
-averages 17.0 fps in full detail and 20.7 fps in Low detail; 13.7 fps from
-a busier place (`-DBENCH_AT=-224,-3232,0`) and 8.6 fps among the monsters
+averages 17.0 fps in full detail and 20.6 fps in Low detail; 13.7 fps from
+a busier place (`-DBENCH_AT=-224,-3232,0`) and 8.5 fps among the monsters
 of Military Base (`-DVB_STARTMAP=25 -DBENCH_AT=-576,64,0`). Options > Video
 > Show fps shows the average fps, then the frame's time, game logic (L), 3D
 view (R) and wait for the display (W) in ms.

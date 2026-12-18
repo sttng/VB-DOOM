@@ -746,7 +746,7 @@ void F_Drawer (void)
 					break;
 				case MT_SPIDER:
 #ifdef VIRTUALBOY
-					top = 108;
+					top = 106;	/* its feet reach 6 pixels below the origin */
 					left = 80;
 #else
 					top = 110;
