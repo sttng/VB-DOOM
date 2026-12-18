@@ -1,6 +1,6 @@
 # DOOM for Virtual Boy
 
-viciious/d32xr (the Doom 32X Resurrection engine) ported to the Nintendo
+[viciious/d32xr](https://github.com/viciious/d32xr/) (Doom 32X Resurrection engine) ported to the Nintendo
 Virtual Boy, built with sttng/v810-gcc. Ported with heavy support from
 Claude.ai.
 
