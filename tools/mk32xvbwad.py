@@ -919,9 +919,6 @@ def main():
             continue
         ln, off = tplace[nm]
         struct.pack_into('<i', tex1, o + 16, ln)
-        # R_SkipPicHeader must not take the texels for a header
-        hw, hh, hd = struct.unpack('>hhh', tpool[off:off+6])
-        assert not (hd in (2, 3) and ((hw, hh) == (w, h) or (hh == 128 and hw in (256, 512, 1024)))), nm
     # read once, at start-up (R_InitTextures, unpacked into the back buffer
     # by W_GetLumpData): stored ZX0-packed
     out.add('TEXTURE1', vw.Packed(bytes(tex1)))

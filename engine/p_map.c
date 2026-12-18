@@ -328,13 +328,10 @@ void P_RadiusAttack (mobj_t *spot, mobj_t *source, int damage)
 	ra.bombsource = source;
 	ra.bombdamage = damage;
 	
-	if (blocklinksadjust)
-	{
-		xl >>= 1;
-		xh >>= 1;
-		yl >>= 1;
-		yh >>= 1;
-	}
+	xl >>= 1;
+	xh >>= 1;
+	yl >>= 1;
+	yh >>= 1;
 
 	for (y=yl ; y<=yh ; y++)
 		for (x=xl ; x<=xh ; x++)

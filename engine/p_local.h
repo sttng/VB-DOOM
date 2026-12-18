@@ -353,8 +353,9 @@ extern	byte		*rejectmatrix;			/* for fast sight rejection */
 extern	short		*blockmaplump;		/* offsets in blockmap are from here */
 extern	VINT		bmapwidth, bmapheight;	/* in mapblocks */
 extern	fixed_t		bmaporgx, bmaporgy;		/* origin of block map */
-extern	SPTR		*blocklinks;			/* for thing chains */
-extern	const boolean		blocklinksadjust;		/* use larger blocks if 1 */
+/* thing chains, in cells twice the blockmap's each way: */
+/* (bmapwidth+1)/2 by (bmapheight+1)/2 */
+extern	SPTR		*blocklinks;
 
 extern	VINT		numthings;
 extern	spawnthing_t* spawnthings;

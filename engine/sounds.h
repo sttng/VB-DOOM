@@ -126,7 +126,6 @@ extern musicinfo_t *S_music;
 extern const VINT mus_none;
 extern VINT num_music;
 
-extern sfxinfo_t   S_sfx[]; 
 extern const char* const S_sfxnames[];
 
 #endif 

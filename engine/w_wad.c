@@ -16,8 +16,7 @@ typedef struct
 	int			infotableofs;
 } wadinfo_t;
 
-wadfile_t wadfile[MAXWADS];
-static VINT wadnum = 0;
+wadfile_t wadfile;
 
 void strupr (char *s)
 {
@@ -66,109 +65,16 @@ void decode(unsigned char* input, unsigned char* output)
 void W_Init (void)
 {
 	int				infotableofs;
-	wadfile_t 		*wad;
 
-	wadnum = 0;
-	D_memset(wadfile, 0, sizeof(wadfile));
+	wadfile.fileptr = I_WadBase ();
 
-	wad = &wadfile[0];
-	wad->fileptr = I_WadBase ();
-
-	if (D_strncasecmp(((wadinfo_t*)wad->fileptr)->identification,"IWAD",4))
+	if (D_strncasecmp(((wadinfo_t*)wadfile.fileptr)->identification,"IWAD",4))
 		I_Error ("Wad file doesn't have IWAD id\n");
 	
-	wad->numlumps = BIGLONG(((wadinfo_t*)wad->fileptr)->numlumps);
+	wadfile.numlumps = BIGLONG(((wadinfo_t*)wadfile.fileptr)->numlumps);
 
-	infotableofs = BIGLONG(((wadinfo_t*)wad->fileptr)->infotableofs);
-	wad->lumpinfo = (lumpinfo_t *) (wad->fileptr + infotableofs);
-
-	/* PWAD_CD: a map's lumps (W_CacheWADLumps), numbered after the IWAD's */
-	wadfile[PWAD_CD].firstlump = wad->numlumps;
-	wadfile[PWAD_CD].fileptr = wad->fileptr;
-}
-
-/*
-====================
-=
-= W_GetWadForLump
-=
-====================
-*/
-static wadfile_t *W_GetWadForLump (int lumpnum)
-{
-	int i;
-
-	if (lumpnum < 0)
-		return &wadfile[0];
-
-	for (i = wadnum; i > 0; i--) {
-		if (lumpnum >= wadfile[i].firstlump && lumpnum < wadfile[i].firstlump+wadfile[i].numlumps)
-			break;
-	}
-	return &wadfile[i];
-}
-
-/*
-====================
-=
-= W_CacheWADLumps
-=
-====================
-*/
-int W_CacheWADLumps (lumpinfo_t *li, int numlumps, VINT *lumps, boolean setpwad)
-{
-	int n;
-	wadfile_t *rwad = NULL;
-	wadfile_t *wad;
-
-	D_memset(li, 0, numlumps*sizeof(*li));
-
-	n = 0;
-	if (numlumps > 0)
-	{
-		int i, l;
-		for (i = 0; i < numlumps; i++) {
-			l = lumps[i];
-			if (l < 0)
-				continue;
-			wad = W_GetWadForLump(lumps[i]);
-			if (setpwad)
-			{
-				if (rwad == NULL)
-					rwad = wad;
-				else if (wad != rwad)
-					break; // only allow lumps from the same WAD
-			}
-			D_memcpy(&li[n], &wad->lumpinfo[l - wad->firstlump], sizeof(lumpinfo_t));
-			n++;
-		}
-	}
-
-	if (!setpwad)
-		return n;
-
-	wad = &wadfile[wadnum];
-	wad->numlumps = n;
-	wad->lumpinfo = li;
-	return n;
-}
-
-/*
-====================
-=
-= W_LoadPWAD
-=
-====================
-*/
-void W_LoadPWAD (int wadnum_)
-{
-	if (wadnum_ == PWAD_NONE) {
-		wadnum = PWAD_NONE;
-		return;
-	}
-
-	wadnum = wadnum_;
-	wadfile[wadnum].numlumps = 0;
+	infotableofs = BIGLONG(((wadinfo_t*)wadfile.fileptr)->infotableofs);
+	wadfile.lumpinfo = (lumpinfo_t *) (wadfile.fileptr + infotableofs);
 }
 
 /*
@@ -181,7 +87,7 @@ void W_LoadPWAD (int wadnum_)
 ====================
 */
 
-static int	W_CheckWadForName (wadfile_t *wad, const char *name, int start, int end)
+static int	W_CheckWadForName (const char *name, int start, int end)
 {
 	char	name8[12];
 	int		v1,v2;
@@ -198,7 +104,7 @@ static int	W_CheckWadForName (wadfile_t *wad, const char *name, int start, int e
 
 
 /* scan backwards so patch lump files take precedence */
-	lump_p = wad->lumpinfo + end;
+	lump_p = wadfile.lumpinfo + end;
 
 	/* used for stripping out the hi bit of the first character of the */
 	/* name of the lump */
@@ -209,10 +115,10 @@ static int	W_CheckWadForName (wadfile_t *wad, const char *name, int start, int e
 #define HIBIT (1<<31)
 #endif
 
-	while (lump_p-- != wad->lumpinfo + start)
+	while (lump_p-- != wadfile.lumpinfo + start)
 		if (*(int *)&lump_p->name[4] == v2
 		&&  (*(int *)lump_p->name & ~HIBIT) == v1)
-			return lump_p - wad->lumpinfo;
+			return lump_p - wadfile.lumpinfo;
 
 
 	return -1;
@@ -220,31 +126,16 @@ static int	W_CheckWadForName (wadfile_t *wad, const char *name, int start, int e
 
 int	W_CheckRangeForName (const char *name, int start, int end)
 {
-	int l;
-	wadfile_t *wad;
-
-	wad = W_GetWadForLump(start);
 	if (start < 0 || end < 0)
 		return -1;
-	if (end > wad->numlumps + wad->firstlump)
-		end = wad->numlumps + wad->firstlump;
-
-	l = W_CheckWadForName(wad, name, start - wad->firstlump, end - wad->firstlump);
-	if (l < 0)
-		return l;
-	return wad->firstlump + l;
+	if (end > wadfile.numlumps)
+		end = wadfile.numlumps;
+	return W_CheckWadForName(name, start, end);
 }
 
 int	W_CheckNumForName (const char *name)
 {
-	int i;
-	for (i = wadnum; i >= 0; i--) {
-		int l = W_CheckWadForName(&wadfile[i], name, 0, wadfile[i].numlumps);
-		if (l >= 0) {
-			return wadfile[i].firstlump + l;
-		}
-	}
-	return -1;
+	return W_CheckWadForName(name, 0, wadfile.numlumps);
 }
 
 
@@ -283,15 +174,13 @@ int	W_GetNumForName_ (const char *name, const char *func)
 
 int W_LumpLength (int lump)
 {
-	wadfile_t *wad;
 
 	if (lump < 0)
 		I_Error("W_LumpLength: %i < 0", lump);
 
-	wad = W_GetWadForLump(lump);
-	if (lump >= wad->firstlump+wad->numlumps)
+	if (lump >= wadfile.numlumps)
 		I_Error ("W_LumpLength: %i >= numlumps",lump);
-	return BIGLONG(wad->lumpinfo[lump-wad->firstlump].size);
+	return BIGLONG(wadfile.lumpinfo[lump].size);
 }
 
 
@@ -309,16 +198,14 @@ int W_ReadLump (int lump, void *dest)
 {
 	lumpinfo_t	*l;
 	volatile int size;
-	wadfile_t 	*wad;
 	volatile boolean compressed;
 
 	if (lump < 0)
 		I_Error("W_ReadLump: %i < 0", lump);
-	wad = W_GetWadForLump(lump);
-	if (lump >= wad->firstlump+wad->numlumps)
+	if (lump >= wadfile.numlumps)
 		I_Error ("W_ReadLump: %i >= numlumps",lump);
 
-	l = &wad->lumpinfo[lump-wad->firstlump];
+	l = &wadfile.lumpinfo[lump];
 	// cache the file size because W_GetLumpData can overwrite 
 	// the memory region that stores the lump info - the l pointer
 	size = BIGLONG(l->size);
@@ -344,18 +231,16 @@ void	*W_CacheLumpNum (int lump, int tag)
 	void* cache;
 	volatile int len;
 	volatile boolean compressed;
-	wadfile_t *wad;
 	lumpinfo_t	*l;
 
 	if (lump < 0)
 		I_Error("W_CacheLumpNum: %i < 0", lump);
-	wad = W_GetWadForLump(lump);
-	if (lump >= wad->firstlump+wad->numlumps)
+	if (lump >= wadfile.numlumps)
 		I_Error ("W_CacheLumpNum: %i >= numlumps",lump);
 	if (tag != PU_STATIC)
 		I_Error("W_CacheLumpNum: %i tag != PU_STATIC", lump);
 
-	l = &wad->lumpinfo[lump-wad->firstlump];
+	l = &wadfile.lumpinfo[lump];
 	// cache the file size because W_GetLumpData can overwrite 
 	// the memory region that stores the lump info - the l pointer
 	len = BIGLONG(l->size);
@@ -394,15 +279,13 @@ void	*W_CacheLumpName (const char *name, int tag)
 
 const char *W_GetNameForNum (int lump)
 {
-	wadfile_t *wad;
 
 	if (lump < 0)
 		I_Error("W_GetNameForNum: %i < 0", lump);
-	wad = W_GetWadForLump(lump);
-	if (lump >= wad->firstlump+wad->numlumps)
+	if (lump >= wadfile.numlumps)
 		I_Error ("W_GetNameForNum: %i >= numlumps",lump);
 
-	return wad->lumpinfo[lump-wad->firstlump].name;
+	return wadfile.lumpinfo[lump].name;
 }
 
 /*
@@ -414,18 +297,16 @@ const char *W_GetNameForNum (int lump)
 
 void * W_GetRawLumpData_(int lump, const char *func)
 {
-	wadfile_t *wad;
 	lumpinfo_t* l;
 
 	if (lump < 0)
 		I_Error("%s: %i < 0", func, lump);
 
-	wad = W_GetWadForLump(lump);
-	if (lump >= wad->firstlump+wad->numlumps)
+	if (lump >= wadfile.numlumps)
 		I_Error ("%s: %i >= numlumps", func, lump);
 
-	l = &wad->lumpinfo[lump-wad->firstlump];
-	return I_RemapPtr((void*)(wad->fileptr + BIGLONG(l->filepos)));
+	l = &wadfile.lumpinfo[lump];
+	return (void*)(wadfile.fileptr + BIGLONG(l->filepos));
 }
 
 /*
@@ -437,25 +318,23 @@ void * W_GetRawLumpData_(int lump, const char *func)
 
 void * W_GetLumpData_(int lump, const char *func)
 {
-	wadfile_t *wad;
 	lumpinfo_t* l;
 	volatile int pos;
 
 	if (lump < 0)
 		I_Error("%s: %i < 0", func, lump);
 
-	wad = W_GetWadForLump(lump);
-	if (lump >= wad->firstlump+wad->numlumps)
+	if (lump >= wadfile.numlumps)
 		I_Error ("%s: %i >= numlumps", func, lump);
 
-	l = &wad->lumpinfo[lump-wad->firstlump];
+	l = &wadfile.lumpinfo[lump];
 	pos = BIGLONG(l->filepos);
 	if (l->name[0] & 0x80)
 	{
 		// compressed
 		volatile int len = BIGLONG(l->size);
 
-		byte *src = I_RemapPtr((void*)(wad->fileptr + pos));
+		byte *src = (void*)(wadfile.fileptr + pos);
 		byte *dest = I_TempBuffer(len);
 
 		decode(src, dest);
@@ -464,25 +343,23 @@ void * W_GetLumpData_(int lump, const char *func)
 	}
 	else 
 	{
-		return I_RemapPtr((void*)(wad->fileptr + pos));
+		return (void*)(wadfile.fileptr + pos);
 	}
 }
 
 void * W_ReadLumpData_(int lump, const char *func, void *dest, boolean compressed)
 {
-	wadfile_t *wad;
 	lumpinfo_t* l;
 	void *src;
 
 	if (lump < 0)
 		I_Error("%s: %i < 0", func, lump);
 
-	wad = W_GetWadForLump(lump);
-	if (lump >= wad->firstlump+wad->numlumps)
+	if (lump >= wadfile.numlumps)
 		I_Error ("%s: %i >= numlumps", func, lump);
 
-	l = &wad->lumpinfo[lump-wad->firstlump];
-	src = I_RemapPtr((void*)(wad->fileptr + BIGLONG(l->filepos)));
+	l = &wadfile.lumpinfo[lump];
+	src = (void*)(wadfile.fileptr + BIGLONG(l->filepos));
 	if (compressed)
 		decode(src, dest);
 	else
@@ -492,16 +369,14 @@ void * W_ReadLumpData_(int lump, const char *func, void *dest, boolean compresse
 
 boolean W_IsCompressed_(int lump, const char *func)
 {
-	wadfile_t *wad;
 	lumpinfo_t* l;
 
 	if (lump < 0)
 		I_Error("%s: %i < 0", func, lump);
 
-	wad = W_GetWadForLump(lump);
-	if (lump >= wad->firstlump+wad->numlumps)
+	if (lump >= wadfile.numlumps)
 		I_Error ("%s: %i >= numlumps", func, lump);
 
-	l = &wad->lumpinfo[lump-wad->firstlump];
+	l = &wadfile.lumpinfo[lump];
 	return ( l->name[0] & 0x80 ) != 0;
 }

@@ -263,7 +263,6 @@ reconnect:
 	gameaction = starttype == gt_single ? ga_startnew : ga_warped;
 	for (i = 0; i < MAXPLAYERS; i++) {
 		players[i].ticbuttons = players[i].oldticbuttons = 0;
-		players[i].ticmousex = players[i].ticmousey = 0;
 	}
 	return 0;
 }

@@ -188,13 +188,10 @@ static boolean P_ChangeSector (sector_t *sector, boolean crunch, fixed_t *secbbo
 
 /* recheck heights for all things near the moving sector */
 
-	if (blocklinksadjust)
-	{
-		blockbox[BOXLEFT] >>= 1;
-		blockbox[BOXRIGHT] >>= 1;
-		blockbox[BOXBOTTOM] >>= 1;
-		blockbox[BOXTOP] >>= 1;
-	}
+	blockbox[BOXLEFT] >>= 1;
+	blockbox[BOXRIGHT] >>= 1;
+	blockbox[BOXBOTTOM] >>= 1;
+	blockbox[BOXTOP] >>= 1;
 
 	for (x=blockbox[BOXLEFT] ; x<= blockbox[BOXRIGHT] ; x++)
 		for (y=blockbox[BOXBOTTOM];y<= blockbox[BOXTOP] ; y++)

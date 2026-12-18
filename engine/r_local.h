@@ -190,7 +190,6 @@ typedef struct
 	VINT		mipcount;
 #endif
 	inpixel_t 	*data[MIPLEVELS];
-	int8_t 		*colormaps;
 	VINT		lightofs;		/* PLANE_LIGHT if the texels are the high nibbles */
 } texture_t;
 
@@ -270,7 +269,6 @@ extern 	VINT 		*sectortags;
 extern	VINT		numsides;
 extern	side_t		*sides;
 
-extern 	VINT 		segspage;
 
 extern 	int16_t 	worldbbox[4];
 
@@ -323,7 +321,7 @@ void	R_InitData (void);
 void	R_SetViewportSize(int num);
 int		R_DefaultViewportSize(void); // returns the viewport id for fullscreen, low detail mode
 void	R_SetDrawFuncs(void);
-void 	R_SetTextureData(texture_t *tex, uint8_t *start, int size, boolean skipheader);
+void 	R_SetTextureData(texture_t *tex, uint8_t *start, int size);
 void 	R_SetFlatData(int f, uint8_t *start, int size);
 void	R_ClearTextures(void);
 void	R_FixupTextures(void);
@@ -338,8 +336,6 @@ extern drawcol_t drawcol;
 extern drawcol_t drawfuzzcol;
 extern drawcol_t drawcolnpo2;
 extern drawspan_t drawspan[2];
-extern drawcol_t draw4bcol;
-extern drawcol_t draw4bcolnpo2;
 extern boolean drawspan_lowres;
 
 // Columns of one picture (a sprite's posts, a wall's sky), 128 texels high,
@@ -421,7 +417,6 @@ extern	VINT			framecount;
 /* */
 /* R_data.c */
 /* */
-extern	pic_t 	skytexture;
 extern	VINT		skylightofs;
 extern 	inpixel_t 	*skydata;
 
@@ -448,12 +443,11 @@ extern uint8_t* dc_playpals, *dc_cshift_playpals;
 #define R_SpritePixelsLength(lumpnum) (BIGSHORT(plengths[(lumpnum)-firstsprite]) & 0x7fff)
 #define R_SpriteLightOfs(lumpnum) ((BIGSHORT(plengths[(lumpnum)-firstsprite]) & 0x8000) ? PLANE_LIGHT : 0)
 
-#define R_CheckSpritePixels(lumpnum) I_RemapPtr((void *)(wadfile[PWAD_NONE].fileptr + BIGLONG(poffsets[(lumpnum)-firstsprite])))
+#define R_CheckSpritePixels(lumpnum) ((void *)(wadfile.fileptr + BIGLONG(poffsets[(lumpnum)-firstsprite])))
 
 #define R_CheckPixels(lumpnum) (void *)(W_POINTLUMPNUM(lumpnum))
 
 // auto-detect presence of pic_t header
-void *R_SkipPicHeader(void *data, int size, int width, int height, pic_t **header);
 
 void R_InitTextures(void);
 void R_InitFlats(void);

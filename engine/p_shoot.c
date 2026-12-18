@@ -353,16 +353,10 @@ static void PA_CrossBlock(shootWork_t *sw, int blockx, int blocky)
       }
    }
 
-   thingwidth = bmapwidth;
-   thingheight = bmapheight;
-
-   if (blocklinksadjust)
-   {
-      blockx >>= 1;
-      blocky >>= 1;
-      thingwidth = (bmapwidth + 1) >> 1;
-      thingheight = (bmapheight + 1) >> 1;
-   }
+   blockx >>= 1;
+   blocky >>= 1;
+   thingwidth = (bmapwidth + 1) >> 1;
+   thingheight = (bmapheight + 1) >> 1;
 
    thingx = blockx - 1;
    thingy = blocky - 1;

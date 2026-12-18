@@ -236,11 +236,6 @@ int P_Ticker (void)
 			return ga_exitdemo;
 	}
 
-
-
-    // bank-switch to the page with map data
-	I_SetBankPage(segspage);
-
 	gameaction = ga_nothing;
 
 /* */

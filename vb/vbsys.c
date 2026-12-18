@@ -304,7 +304,6 @@ int I_ReadControls(void)
 	return b;
 }
 
-int I_ReadMouse(int *pmx, int *pmy) { *pmx = *pmy = 0; return 0; }
 
 /* ------------------------------------------------------------------------ */
 /* frame pacing */

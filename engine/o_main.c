@@ -382,7 +382,7 @@ void O_Control (player_t *player)
 	buttons = ticrealbuttons & MENU_BTNMASK;
 	oldbuttons = oldticrealbuttons & MENU_BTNMASK;
 
-	if (buttons & (BT_A | BT_LMBTN) && !(oldbuttons & (BT_A | BT_LMBTN)))
+	if (buttons & BT_A && !(oldbuttons & BT_A))
 	{
 		int itemno = menuscr->firstitem + cursorpos;
 
@@ -424,7 +424,7 @@ void O_Control (player_t *player)
 		}
 	}
 
-	if (buttons & (BT_B | BT_RMBTN) && !(oldbuttons & (BT_B | BT_RMBTN)))
+	if (buttons & BT_B && !(oldbuttons & BT_B))
 	{
 goback:
 		if (screenpos != ms_main)

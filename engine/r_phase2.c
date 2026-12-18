@@ -590,8 +590,6 @@ void R_WallPrep(void)
 
     R_InitClipBounds(clipbounds_);
 
-    I_SetBankPage(segspage);
-
     // One phase at a time over all walls, not all three per wall: together
     // they are 3.5 KB of code, which would go through the 1 KB instruction
     // cache for every wall. The phases only pass data forward:

@@ -230,13 +230,9 @@ void F_Start (void)
 
 	if (finale)
 	{
-		W_LoadPWAD(PWAD_CD);
-
 		l = W_CheckNumForName("BOSSBACK");
 		if (l >= 0)
 			fin->bossback = W_CacheLumpNum(l, PU_STATIC);
-
-		W_LoadPWAD(PWAD_NONE);
 	}
 
 	if (!finale || !gameinfo.victoryMus || !*gameinfo.victoryMus)

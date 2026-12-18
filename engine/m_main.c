@@ -113,12 +113,8 @@ void M_Start2 (boolean startup_)
 	startup = startup_;
 	if (startup)
 	{
-		W_LoadPWAD(PWAD_CD);
-
 		i = W_CheckNumForName("M_DOOM");
 		m_doom = i != -1 ? W_CacheLumpNum(i, PU_STATIC) : NULL;
-
-		W_LoadPWAD(PWAD_NONE);
 	}
 	else
 	{
@@ -307,7 +303,7 @@ int M_Ticker (void)
 	buttons = ticrealbuttons & MENU_BTNMASK;
 	oldbuttons = oldticrealbuttons & MENU_BTNMASK;
 
-	if ((buttons & (BT_A | BT_LMBTN)) && !(oldbuttons & (BT_A | BT_LMBTN)))
+	if ((buttons & BT_A) && !(oldbuttons & BT_A))
 	{
 		int itemno = menuscr->firstitem + cursorpos;
 
@@ -339,7 +335,7 @@ int M_Ticker (void)
 		}
 	}
 
-	if ((buttons & (BT_B | BT_RMBTN)) && !(oldbuttons & (BT_B | BT_RMBTN)))
+	if ((buttons & BT_B) && !(oldbuttons & BT_B))
 	{
 		if (screenpos != ms_main)
 		{
@@ -377,7 +373,7 @@ int M_Ticker (void)
 	}
 
 	/* exit menu if button press */
-	if ((buttons & (BT_A | BT_LMBTN | BT_START)) && !(oldbuttons & (BT_A | BT_LMBTN | BT_START)))
+	if ((buttons & (BT_A | BT_START)) && !(oldbuttons & (BT_A | BT_START)))
 	{
 		if (screenpos == ms_new)
 		{

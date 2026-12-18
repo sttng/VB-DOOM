@@ -231,88 +231,53 @@ void P_BuildMove (player_t *player)
 	oldbuttons = player->oldticbuttons;
 	vbls = vblsinframe;
 
-	if (mousepresent && !demoplayback)
-	{
-		int mx = player->ticmousex;
-		int my = player->ticmousey;
+	speed = (buttons & BT_SPEED) > 0;
 
-		if ((buttons & BT_RMBTN) && (oldbuttons & BT_RMBTN))
-		{
-			// holding RMB - mouse dodge mode
-			player->sidemove = (mx * 0x1000 * vbls) / TICVBLS;
-			player->forwardmove = (my * 0x1000 * vbls) / TICVBLS;
-			player->angleturn = 0;
-		}
+	/*  */
+	/* use two stage accelerative turning on the joypad  */
+	/*  */
+	if ((buttons & BT_MOVELEFT) && (oldbuttons & BT_MOVELEFT))
+		player->turnheld++;
+	else
+		if ((buttons & BT_MOVERIGHT) && (oldbuttons & BT_MOVERIGHT))
+			player->turnheld++;
 		else
-		{
-			// normal mouse mode - mouse turns, dpad moves forward/back/sideways
-			player->angleturn = (-mx * 0x200000 * vbls) / TICVBLS;
+			player->turnheld = 0;
+	if (player->turnheld >= SLOWTURNTICS)
+		player->turnheld = SLOWTURNTICS - 1;
 
-			speed = (buttons & BT_SPEED) > 0;
- 
-			player->forwardmove = player->sidemove = 0;
-	
-			if (buttons & BT_MOVERIGHT) 
-				player->sidemove += (sidemove[speed] * vbls) / TICVBLS;
-			if (buttons & BT_MOVELEFT) 
-				player->sidemove += (-sidemove[speed] * vbls) / TICVBLS;
- 
-			if (buttons & BT_MOVEUP) 
-				player->forwardmove += (forwardmove[speed] * vbls) / TICVBLS;
-			if (buttons & BT_MOVEDOWN) 
-				player->forwardmove += (-forwardmove[speed] * vbls) / TICVBLS;
-		}
+	player->forwardmove = player->sidemove = player->angleturn = 0;
+
+	if (buttons & BT_STRAFE)
+	{
+		if (buttons & BT_MOVERIGHT)
+			player->sidemove += (sidemove[speed] * vbls) / TICVBLS;
+		if (buttons & BT_MOVELEFT)
+			player->sidemove += (-sidemove[speed] * vbls) / TICVBLS;
 	}
 	else
 	{
-		speed = (buttons & BT_SPEED) > 0;
+		fixed_t *turnspeed;
 
-		/*  */
-		/* use two stage accelerative turning on the joypad  */
-		/*  */
-		if ((buttons & BT_MOVELEFT) && (oldbuttons & BT_MOVELEFT))
-			player->turnheld++;
-		else
-			if ((buttons & BT_MOVERIGHT) && (oldbuttons & BT_MOVERIGHT))
-				player->turnheld++;
-			else
-				player->turnheld = 0;
-		if (player->turnheld >= SLOWTURNTICS)
-			player->turnheld = SLOWTURNTICS - 1;
+		if (buttons & BT_STRAFERIGHT)
+			player->sidemove += (sidemove[speed] * vbls) / TICVBLS;
+		if (buttons & BT_STRAFELEFT)
+			player->sidemove += (-sidemove[speed] * vbls) / TICVBLS;
 
-		player->forwardmove = player->sidemove = player->angleturn = 0;
+		turnspeed = angleturn;
+		if (buttons & BT_FASTTURN)
+			turnspeed = fastangleturn;
 
-		if (buttons & BT_STRAFE)
-		{
-			if (buttons & BT_MOVERIGHT)
-				player->sidemove += (sidemove[speed] * vbls) / TICVBLS;
-			if (buttons & BT_MOVELEFT)
-				player->sidemove += (-sidemove[speed] * vbls) / TICVBLS;
-		}
-		else
-		{
-			fixed_t *turnspeed;
-
-			if (buttons & BT_STRAFERIGHT)
-				player->sidemove += (sidemove[speed] * vbls) / TICVBLS;
-			if (buttons & BT_STRAFELEFT)
-				player->sidemove += (-sidemove[speed] * vbls) / TICVBLS;
-
-			turnspeed = angleturn;
-			if (buttons & BT_FASTTURN)
-				turnspeed = fastangleturn;
-
-			if (buttons & BT_MOVERIGHT)
-				player->angleturn = ((-turnspeed[player->turnheld] * vbls) / TICVBLS) << 17;
-			if (buttons & BT_MOVELEFT)
-				player->angleturn = ((turnspeed[player->turnheld] * vbls) / TICVBLS) << 17;
-		}
-
-		if (buttons & BT_MOVEUP)
-			player->forwardmove += (forwardmove[speed] * vbls) / TICVBLS;
-		if (buttons & BT_MOVEDOWN)
-			player->forwardmove += (-forwardmove[speed] * vbls) / TICVBLS;
+		if (buttons & BT_MOVERIGHT)
+			player->angleturn = ((-turnspeed[player->turnheld] * vbls) / TICVBLS) << 17;
+		if (buttons & BT_MOVELEFT)
+			player->angleturn = ((turnspeed[player->turnheld] * vbls) / TICVBLS) << 17;
 	}
+
+	if (buttons & BT_MOVEUP)
+		player->forwardmove += (forwardmove[speed] * vbls) / TICVBLS;
+	if (buttons & BT_MOVEDOWN)
+		player->forwardmove += (-forwardmove[speed] * vbls) / TICVBLS;
 
 /* */
 /* if slowed down to a stop, change to a standing frame */
@@ -629,8 +594,6 @@ ticphase = 22;
 ticphase = 23;
 	if (player->pendingweapon == wp_nochange)
 	{
-		int oldbuttons = player->oldticbuttons;
-
 		if ((buttons & (BT_MODE | BT_START)) == (BT_MODE | BT_START))
 		{
 			if (P_CanSelectWeapon(player, wp_fist))
@@ -655,15 +618,6 @@ ticphase = 23;
 			player->pendingweapon = wp_plasma;
 		if ((buttons & (BT_MODE | BT_Z)) == (BT_MODE | BT_Z) && player->weaponowned[wp_bfg])
 			player->pendingweapon = wp_bfg;
-
-		if ((buttons & BT_RMBTN) && (oldbuttons & BT_RMBTN))
-		{
-			// holding the RMB - swap the next and previous weapon actions
-			if (buttons & BT_NWEAPN)
-			{
-				buttons = (buttons ^ BT_NWEAPN) | BT_PWEAPN;
-			}
-		}
 
 		// CALICO: added support for explicit next weapon and previous weapon actions
 		if (buttons & BT_PWEAPN)

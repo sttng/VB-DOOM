@@ -52,11 +52,9 @@ short		*blockmaplump;			/* offsets in blockmap are from here */
 VINT		bmapwidth, bmapheight;	/* in mapblocks */
 fixed_t		bmaporgx, bmaporgy;		/* origin of block map */
 SPTR		*blocklinks;			/* for thing chains */
-const boolean		blocklinksadjust = 1;
 
 byte		*rejectmatrix;			/* for fast sight rejection */
 
-VINT 		segspage = -1;
 
 mapthing_t	*deathmatchstarts, *deathmatch_p;
 
@@ -406,8 +404,6 @@ void P_LoadThings (int lump)
 	numthingsreal = 0;
 	numstaticthings = 0;
 
-	I_SetBankPage(segspage);
-
 	mt = (mapthing_t *)data;
 	for (i=0 ; i<numthings ; i++, mt++)
 	{
@@ -664,10 +660,7 @@ void P_LoadBlockMap (int lump)
 	bmapheight = blockmaplump[3];
 
 /* clear out mobj chains */
-	if (blocklinksadjust)
-		count = ((bmapwidth+1)/2) * ((bmapheight+1)/2);
-	else
-		count = bmapwidth * bmapheight;
+	count = ((bmapwidth+1)/2) * ((bmapheight+1)/2);
 	count *= sizeof(*blocklinks);
 	blocklinks = Z_Malloc (count,PU_LEVEL);
 	D_memset (blocklinks, 0, count);
@@ -694,8 +687,6 @@ void P_GroupLines (void)
 	subsector_t	*ss;
 	seg_t		*seg;
 	line_t		*li;
-
-	I_SetBankPage(segspage);
 
 /* look up sector number for each subsector */
 	ss = subsectors;
@@ -822,12 +813,9 @@ void P_SetupLevel (const char *lumpname, skill_t skill, const char *sky)
 {
 	int i;
 	extern VINT	cy;
-	VINT lumpnum, lumps[ML_BLOCKMAP+1+MAX_AUX_TEXTURES];
-	lumpinfo_t li[ML_BLOCKMAP+1+MAX_AUX_TEXTURES];
+	VINT lumpnum;
 	inpixel_t *skytexturep;
-	pic_t *skyheader;
 	boolean havesky;
-	const int maxskywidth = 1024;
 
 	M_ClearRandom ();
 	
@@ -841,23 +829,11 @@ D_printf ("P_SetupLevel(%s,%i)\n",lumpname,skill);
 		sky = "SKY1";
 	}
 
-	skyheader = NULL;
 	skytexturep = NULL;
-
-	W_LoadPWAD(PWAD_CD);
 
 	lumpnum = W_CheckNumForName(lumpname);
 	if (lumpnum < 0)
 		I_Error("Map %s not found!", lumpname);
-
-	/* build a temp in-memory PWAD */
-	for (i = 0; i < ML_BLOCKMAP+1+MAX_AUX_TEXTURES; i++)
-		lumps[i] = lumpnum+i;
-
-	W_CacheWADLumps(li, ML_BLOCKMAP+1+MAX_AUX_TEXTURES, lumps, true);
-
-	lumpnum = W_GetNumForName(lumpname);
-
 
 /* note: most of this ordering is important	 */
 	P_LoadLineDefs (lumpnum+ML_LINEDEFS);
@@ -910,21 +886,21 @@ D_printf ("P_SetupLevel(%s,%i)\n",lumpname,skill);
 
 		for (i = 0; i < MAX_AUX_TEXTURES; i++)
 		{
-			int j, k;
+			int j, k, size;
 			uint8_t *data;
-			lumpinfo_t *l;
 			char name[9];
 
 			k = ML_BLOCKMAP + 1 + i;
-			l = &li[k];
-			if (!l->name[0])
+			if (lumpnum + k >= wadfile.numlumps)
 				break;
-
-			D_memcpy(name, l->name, 8);
+			D_memcpy(name, W_GetNameForNum(lumpnum + k), 8);
+			if (!name[0])
+				break;
 			name[0] = name[0] & ~0x80;
 			name[8] = 0;
+			size = W_LumpLength(lumpnum + k);
 
-			if (!l->size)
+			if (!size)
 			{
 				if (!istexture && !D_strcasecmp(name, "T_START"))
 					istexture = true;
@@ -946,12 +922,12 @@ D_printf ("P_SetupLevel(%s,%i)\n",lumpname,skill);
 				{
 					int n;
 					int lumpnum2 = textures[j].lumpnum;
-					data = Z_Malloc (l->size, PU_LEVEL);
+					data = Z_Malloc (size, PU_LEVEL);
 					W_ReadLump(lumpnum+k, data);
 					for (n = 0; n < numtextures; n++)
 					{
 						if (textures[n].lumpnum == lumpnum2)
-							R_SetTextureData(&textures[n], data, l->size, true);
+							R_SetTextureData(&textures[n], data, size);
 					}
 				}
 				continue;
@@ -961,32 +937,23 @@ D_printf ("P_SetupLevel(%s,%i)\n",lumpname,skill);
 			if (isflat) {
 				j = R_FlatNumForName(name);
 				if (j >= 0) {
-					data = Z_Malloc (l->size, PU_LEVEL);
+					data = Z_Malloc (size, PU_LEVEL);
 					W_ReadLump(lumpnum + k, data);
-					R_SetFlatData(j, data, l->size);
+					R_SetFlatData(j, data, size);
 					continue;
 				}
 			}
 
 			// a sky?
 			if (havesky && !D_strcasecmp(name, sky)) {
-				int sw;
-
-				data = Z_Malloc (l->size, PU_LEVEL);
+				data = Z_Malloc (size, PU_LEVEL);
 				W_ReadLump(lumpnum + k, data);
-
-				for (sw = 256; sw <= maxskywidth; sw <<= 1) {
-					skytexturep = R_SkipPicHeader(data, l->size, sw, 128, &skyheader);
-					if (skyheader) {
-						break;
-					}
-				}
+				skytexturep = data;
 				continue;
 			}
 		}
 	}
 
-	W_LoadPWAD(PWAD_NONE);
 
 	if (havesky && !skytexturep) {
 		int skytexture = W_CheckNumForName(sky);
@@ -996,9 +963,6 @@ D_printf ("P_SetupLevel(%s,%i)\n",lumpname,skill);
 		}
 
 		if (skytexture != -1) {
-			int ls;
-			int sw;
-
 			if (W_IsCompressed(skytexture))
 			{
 				skytexturep = Z_Malloc (W_LumpLength(skytexture),PU_LEVEL);
@@ -1006,27 +970,12 @@ D_printf ("P_SetupLevel(%s,%i)\n",lumpname,skill);
 			}
 			else
 				skytexturep = W_GetRawLumpData(skytexture);
-
-			ls = W_LumpLength(skytexture);
-			for (sw = 256; sw <= maxskywidth; sw <<= 1) {
-				skytexturep = R_SkipPicHeader(skytexturep, ls, sw, 128, &skyheader);
-				if (skyheader) {
-					break;
-				}
-			}
 		}
 	}
 
-	skytexture.width = 256;
-	skytexture.height = 128;
-	skytexture.depth = 3;
 	{
 		int t = R_CheckTextureNumForName(sky);
 		skylightofs = t >= 0 ? textures[t].lightofs : 0;
-	}
-	if (skyheader) {
-		skytexture.width = BIGSHORT(skyheader->width);
-		skytexture.depth = BIGSHORT(skyheader->depth);
 	}
 	skydata = (inpixel_t *)skytexturep;
 

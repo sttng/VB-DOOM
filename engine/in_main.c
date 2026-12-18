@@ -353,8 +353,6 @@ void IN_SingleDrawer(void)
 void IN_Start (void)
 {	
 	int	i,l;
-	VINT lumps[2];
-	lumpinfo_t li[2];
 
 	// wait max 1s for sound playback to stop (exit switches, yay!)
 	for (i = 0; i < 30; i++)
@@ -413,24 +411,6 @@ void IN_Start (void)
 
 	Z_FreeTags (mainzone);
 
-	W_LoadPWAD(PWAD_CD);
-
-	/* build a temp in-memory PWAD */
-	lumps[0] = - 1;
-	if (netgame != gt_deathmatch)
-	{
-		if (gameaction == ga_secretexit && gamemapinfo->secretInterPic)
-			lumps[0] = W_CheckNumForName(DMAPINFO_STRFIELD(gamemapinfo, secretInterPic));
-		else if (gamemapinfo->interPic)
-			lumps[0] = W_CheckNumForName(DMAPINFO_STRFIELD(gamemapinfo, interPic));
-	}
-
-	if (lumps[0] == -1)
-		lumps[0] = W_CheckNumForName("INTERPIC");
-	lumps[1] = W_CheckNumForName("PERCENT");
-
-	W_CacheWADLumps(li, 2, lumps, true);
-
 	l = -1;
 	if (netgame != gt_deathmatch)
 	{
@@ -449,8 +429,6 @@ void IN_Start (void)
 
 /* cache all needed graphics */
 	interm->i_percent = W_CacheLumpName("PERCENT", PU_STATIC);
-
-	W_LoadPWAD(PWAD_NONE);
 
 	snums = W_CheckNumForName("NUM_0");
 

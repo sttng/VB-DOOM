@@ -464,7 +464,7 @@ seeyou:
 		case sfx_posit1:
 		case sfx_posit2:
 		case sfx_posit3:
-			if (S_sfx[sfx_posit3].lump > 0)
+			if (S_HasSound(sfx_posit3))
 				sound = sfx_posit1+(P_Random()%3);
 			else
 				sound = sfx_posit1+(P_Random()&1);
@@ -1079,13 +1079,10 @@ void A_VileChase (mobj_t* actor)
 		if(yh >= bmapheight)
 			yh = bmapheight - 1;
 
-		if (blocklinksadjust)
-		{
-			xl /= 2;
-			xh /= 2;
-			yl /= 2;
-			yh /= 2;
-		}
+		xl /= 2;
+		xh /= 2;
+		yl /= 2;
+		yh /= 2;
 
 		for (bx=xl ; bx<=xh ; bx++)
 		{
@@ -1448,7 +1445,7 @@ void A_Scream (mobj_t *actor)
 	case sfx_podth1:
 	case sfx_podth2:
 	case sfx_podth3:
-		if (S_sfx[sfx_podth3].lump > 0)
+		if (S_HasSound(sfx_podth3))
 			sound = sfx_podth1 + (P_Random()%3);
 		else
 			sound = sfx_podth1 + (P_Random()&1);

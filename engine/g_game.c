@@ -386,10 +386,8 @@ void G_Init(void)
 	players = Z_Malloc(sizeof(player_t) * MAXPLAYERS, PU_STATIC);
 	playersresp = Z_Malloc(sizeof(playerresp_t) * MAXPLAYERS, PU_STATIC);
 
-	// copy mapnumbers to a temp buffer, then free, then allocate againccccbbgbdcfhk
+	// copy mapnumbers to a temp buffer, then free, then allocate again
 	// to avoid zone memory fragmentation
-	W_LoadPWAD(PWAD_CD);
-
 	maplist = G_LoadMaplist(&mapcount, &gameinfo);
 	if (mapcount > 99)
 		mapcount = 99;
@@ -457,8 +455,6 @@ void G_Init(void)
 		gamemaplist = maplist;
 		gamemapcount = mapcount;
 	}
-
-	W_LoadPWAD(PWAD_NONE);
 
 	G_InitPlayerResp();
 

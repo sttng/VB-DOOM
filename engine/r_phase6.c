@@ -50,18 +50,15 @@ typedef struct
     int lightmin, lightmax, lightsub, lightcoef;
     fixed_t scalestep;
     fixed_t uoffset, uzstep, uz;
-    drawcol_t drawskycol;
 #if MIPLEVELS > 1
     // keep within the mov.l @(disp,Rn) range (60 bytes)
     VINT minmip, maxmip;
 #endif
     drawtex_t tex[2];
 
-    int skypitch;
     int skylight;
     uint16_t skyangle;
-    VINT skywidthmask;
-   inpixel_t *skydata;
+    inpixel_t *skydata;
 } seglocal_t;
 
 static void R_DrawSeg(seglocal_t *lseg, unsigned short *restrict clipbounds) __attribute__((noinline));
@@ -443,7 +440,7 @@ static void R_DrawSegSky(seglocal_t *lseg, unsigned short *restrict clipbounds)
     scalefrac = FixedMul(scalefrac, ceilingheight);
     scalestep = FixedMul(segl->scalestep, ceilingheight);
 
-    const drawcollist_t list = lseg->drawskycol == drawcol ? drawcollist : NULL;
+    const drawcollist_t list = drawcollist;
     colitem_t items[MAXCOLITEMS], *item = items;
 
     x = start;
@@ -469,9 +466,10 @@ static void R_DrawSegSky(seglocal_t *lseg, unsigned short *restrict clipbounds)
         {
             unsigned colnum;
 
-            colnum = ((uint16_t)(lseg->skyangle + xtoviewangle[x]) >> (ANGLETOSKYSHIFT-FRACBITS)) & lseg->skywidthmask;
+            // skies are 256 x 128, column by column
+            colnum = ((uint16_t)(lseg->skyangle + xtoviewangle[x]) >> (ANGLETOSKYSHIFT-FRACBITS)) & 255;
 
-            inpixel_t* data = lseg->skydata + colnum * lseg->skypitch;
+            inpixel_t* data = lseg->skydata + colnum * 128;
             if (list)
             {
                 item->src = data, item->frac = (top * 18204) << 2;
@@ -480,7 +478,7 @@ static void R_DrawSegSky(seglocal_t *lseg, unsigned short *restrict clipbounds)
                     list(items, MAXCOLITEMS, lseg->skylight, FRACUNIT + 7281), item = items;
             }
             else
-                lseg->drawskycol(x, top, --bottom, lseg->skylight, (top * 18204) << 2, FRACUNIT + 7281, data, 128);
+                drawcol(x, top, --bottom, lseg->skylight, (top * 18204) << 2, FRACUNIT + 7281, data, 128);
         }
     } while (++x <= stop);
 
@@ -535,13 +533,6 @@ static void R_SetupDrawTexture(drawtex_t *drawtex, texture_t *tex,
         columncache += mip->height;
 
         numdecals = tex->decals & 0x3;
-        if (!numdecals && tex->colormaps != NULL) {
-            mip->drawcol = (mipheight & (mipheight - 1)) ? draw4bcolnpo2 : draw4bcol;
-            mip->pitch /= 2;
-            if (mip->pitch < 1)
-                mip->pitch = 1;
-        }
-
         if (numdecals > 0) {
             // composite the columns first, see R_DrawDecalColumn
             mip->decaldrawcol = mip->drawcol;
@@ -581,16 +572,9 @@ void R_SegCommands(void)
     bottomtex = &lseg.tex[1];
 
     // sky setup
-    lseg.skywidthmask = skytexture.width-1;
-    lseg.skypitch = 128;
-    lseg.drawskycol = drawcol;
     lseg.skyangle = vd->viewangle >> FRACBITS;
     lseg.skydata = skydata;
     lseg.skylight = skylightofs;
-    if (skytexture.depth == 2) {
-        lseg.skypitch = 64;
-        lseg.drawskycol = draw4bcol;
-    }
 
     toptex->columncache = vd->columncache;
     bottomtex->columncache = toptex->columncache + COLUMN_CACHE_SIZE;

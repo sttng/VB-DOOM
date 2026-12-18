@@ -181,16 +181,9 @@ void P_UnsetThingPosition (mobj_t *thing)
 				blocky = (unsigned)blocky >> MAPBLOCKSHIFT;
 				if (blockx < bmapwidth && blocky <bmapheight)
 				{
-					if (blocklinksadjust)
-					{
-						blockx >>= 1;
-						blocky >>= 1;
-						blocky *= (bmapwidth+1)/2;
-					}
-					else
-					{
-						blocky *= bmapwidth;
-					}
+					blockx >>= 1;
+					blocky >>= 1;
+					blocky *= (bmapwidth+1)/2;
 					blocklinks[blocky+blockx] = thing->bnext;
 				}
 			}
@@ -241,16 +234,9 @@ void P_SetThingPosition2 (mobj_t *thing, subsector_t *ss)
 			blocky = (unsigned)blocky >> MAPBLOCKSHIFT;
 			if (blockx < bmapwidth && blocky <bmapheight)
 			{
-				if (blocklinksadjust)
-				{
-					blockx >>= 1;
-					blocky >>= 1;
-					blocky *= (bmapwidth+1)/2;
-				}
-				else
-				{
-					blocky *= bmapwidth;
-				}
+				blockx >>= 1;
+				blocky >>= 1;
+				blocky *= (bmapwidth+1)/2;
 				link = &blocklinks[blocky+blockx];
 				thing->bprev = (SPTR)0;
 				thing->bnext = *link;
@@ -362,14 +348,7 @@ boolean P_BlockThingsIterator (int x, int y, blockthingsiter_t func, void *userp
 	//if (x<0 || y<0 || x>=bmapwidth || y>=bmapheight)
 	//	return true;
 
-	if (blocklinksadjust)
-	{
-		y *= (bmapwidth+1)/2;
-	}
-	else
-	{
-		y *= bmapwidth;
-	}
+	y *= (bmapwidth+1)/2;
 
 	for (mobj = SPTR_TO_LPTR(blocklinks[y+x]) ; mobj ; mobj = SPTR_TO_LPTR(mobj->bnext))
 		if (!func( mobj, userp ) )

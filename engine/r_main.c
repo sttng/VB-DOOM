@@ -26,8 +26,6 @@ drawcol_t drawcol;
 drawcol_t drawfuzzcol;
 drawcol_t drawcolnpo2;
 drawspan_t drawspan[2];
-drawcol_t draw4bcol;
-drawcol_t draw4bcolnpo2;
 drawwallrun_t drawwallrun;
 drawcollist_t drawcollist;
 boolean drawspan_lowres;
@@ -274,9 +272,7 @@ void R_SetDrawFuncs(void)
 		drawcol = I_DrawColumnLow;
 		drawwallrun = I_DrawWallRunLow;
 		drawcollist = I_DrawColumnListLow;
-		draw4bcol = I_Draw4bColumnLow;
 		drawcolnpo2 = I_DrawColumnNPo2Low;
-		draw4bcolnpo2 = I_Draw4bColumnNPo2Low;
 		drawfuzzcol = I_DrawFuzzColumnLow;
 		switch (detailmode) {
 			case detmode_potato:
@@ -294,9 +290,7 @@ void R_SetDrawFuncs(void)
 		drawcol = I_DrawColumn;
 		drawwallrun = I_DrawWallRun;
 		drawcollist = I_DrawColumnList;
-		draw4bcol = I_Draw4bColumn;
 		drawcolnpo2 = I_DrawColumnNPo2;
-		draw4bcolnpo2 = I_Draw4bColumnNPo2;
 		drawfuzzcol = I_DrawFuzzColumn;
 		switch (detailmode) {
 			case detmode_potato:
@@ -360,35 +354,23 @@ D_printf ("Done\n");
 =
 ==============
 */
-void R_SetTextureData(texture_t *tex, uint8_t *start, int size, boolean skipheader)
+void R_SetTextureData(texture_t *tex, uint8_t *start, int size)
 {
 	int j;
 	int mipcount = 1;
 	int w = tex->width, h = tex->height;
-	pic_t *header = NULL;
-	uint8_t *data = skipheader ? R_SkipPicHeader(start, size, w, h, &header) : start;
-	uint8_t *end = start + size;
+	uint8_t *data = start;
 #if MIPLEVELS > 1
+	uint8_t *end = start + size;
 	boolean masked = tex->lumpnum >= firstsprite && tex->lumpnum < firstsprite + numsprites;
 
 	if (texmips && !masked)
 		mipcount = tex->mipcount;
 #endif
-	int bpp = header ?  BIGSHORT(header->depth) : 3;
-	int flags = header ? BIGSHORT(header->flags) : 0;
-
-	tex->colormaps = NULL;
-	if ((bpp == 2) && (flags & 0x8) != 0) {
-		tex->colormaps = (int8_t *)end - 33*16*2;
-	}
 
 	for (j = 0; j < mipcount; j++)
 	{
-		int size;
-		if (bpp == 2)
-			size = w * ((h + 1) & ~1) / 2;
-		else
-			size = w * h;
+		int size = w * h;
 
 		tex->data[j] = data;
 		if (!data) {
@@ -447,7 +429,7 @@ void R_ClearTextures(void)
 
 	// reset pointers from previous level
 	for (i = 0; i < numtextures; i++)
-		R_SetTextureData(&textures[i], NULL, 0, 0);
+		R_SetTextureData(&textures[i], NULL, 0);
 	for (i=0 ; i<numflats ; i++)
 		R_SetFlatData(i, NULL, 0);
 }
@@ -460,7 +442,6 @@ void R_FixupTextures(void)
 	for (i = 0; i < numtextures; i++)
 	{
 		int length;
-		boolean skipheader;
 		uint8_t *data;
 		int lump = textures[i].lumpnum;
 
@@ -471,19 +452,16 @@ void R_FixupTextures(void)
 		if (lump >= firstsprite && lump < firstsprite + numsprites) {
 			length = R_SpritePixelsLength(lump);
 			data = R_CheckSpritePixels(lump);
-			skipheader = false;
 		} else if (W_IsCompressed(lump)) {
 			length = W_LumpLength(lump);
 			data = Z_Malloc (length,PU_LEVEL);
 			W_ReadLump(lump, data);
-			skipheader = true;
 		} else {
 			length = W_LumpLength(lump);
 			data = R_CheckPixels(lump);
-			skipheader = true;
 		}
 
-		R_SetTextureData(&textures[i], data, length, skipheader);
+		R_SetTextureData(&textures[i], data, length);
 	}
 
 	for (i=0 ; i<numflats ; i++)
@@ -637,8 +615,6 @@ static void R_Setup (int displayplayer, sector_t **vissectors_, int16_t *planeco
 /* */
 /* set up globals for new frame */
 /* */
-	I_SetBankPage(segspage);
-
 	framecount++;	
 	validcount[0]++;
 

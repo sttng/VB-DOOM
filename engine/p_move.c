@@ -326,13 +326,10 @@ boolean PIT_CheckPosition(pmovework_t *w)
    if(yh >= bmapheight)
       yh = bmapheight - 1;
 
-   if (blocklinksadjust)
-   {
-      xl >>= 1;
-      xh >>= 1;
-      yl >>= 1;
-      yh >>= 1;
-   }
+   xl >>= 1;
+   xh >>= 1;
+   yl >>= 1;
+   yh >>= 1;
 
    // check things
    for(bx = xl; bx <= xh; bx++)

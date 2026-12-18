@@ -590,30 +590,8 @@ WRAMCODE(I_DrawColumnListLow) void I_DrawColumnListLow(const colitem_t *items, i
 	vb_collist(items, count, light, fracstep, 1);
 }
 
-/* the WAD has no 4-bit textures: draw any as 8-bit (through pointers: the
-   drawers are in WRAM, out of jal range) */
-static drawcol_t volatile p_dc = I_DrawColumn, p_dcn = I_DrawColumnNPo2, p_dcl = I_DrawColumnLow, p_dcnl = I_DrawColumnNPo2Low;
+/* I_DrawSpanLow through a pointer: it is in WRAM, out of jal range */
 static drawspan_t volatile p_dsl = I_DrawSpanLow;
-void I_Draw4bColumn(int dc_x, int dc_yl, int dc_yh, int light, fixed_t frac,
-	fixed_t fracstep, inpixel_t *dc_source, int dc_texheight)
-{
-	p_dc(dc_x, dc_yl, dc_yh, light, frac, fracstep, dc_source, dc_texheight);
-}
-void I_Draw4bColumnNPo2(int dc_x, int dc_yl, int dc_yh, int light, fixed_t frac,
-	fixed_t fracstep, inpixel_t *dc_source, int dc_texheight)
-{
-	p_dcn(dc_x, dc_yl, dc_yh, light, frac, fracstep, dc_source, dc_texheight);
-}
-void I_Draw4bColumnLow(int dc_x, int dc_yl, int dc_yh, int light, fixed_t frac,
-	fixed_t fracstep, inpixel_t *dc_source, int dc_texheight)
-{
-	p_dcl(dc_x, dc_yl, dc_yh, light, frac, fracstep, dc_source, dc_texheight);
-}
-void I_Draw4bColumnNPo2Low(int dc_x, int dc_yl, int dc_yh, int light, fixed_t frac,
-	fixed_t fracstep, inpixel_t *dc_source, int dc_texheight)
-{
-	p_dcnl(dc_x, dc_yl, dc_yh, light, frac, fracstep, dc_source, dc_texheight);
-}
 
 /* spectre: every other rendered pixel black, a checkerboard. A vb_img byte
    holds 2 rendered rows (the even one low), so a column blacks one nibble of

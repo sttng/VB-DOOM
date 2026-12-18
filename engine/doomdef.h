@@ -425,7 +425,6 @@ typedef struct player_s
 
 	int			ticbuttons;
 	int			oldticbuttons;
-	VINT		ticmousex, ticmousey;
 
 	fixed_t		forwardmove, sidemove;	/* built from ticbuttons */
 	angle_t		angleturn;				/* built from ticbuttons */
@@ -504,7 +503,6 @@ extern	VINT	ticsinframe;	/* how many tics since last drawer */
 extern	int		ticon;
 extern	int		frameon;
 extern	int		ticrealbuttons, oldticrealbuttons; /* buttons for the console player before reading the demo file */
-extern	boolean		mousepresent;
 
 int MiniLoop ( void (*start)(void),  void (*stop)(void)
 		,  int (*ticker)(void), void (*drawer)(void)
@@ -738,9 +736,6 @@ extern const volatile int vb_bench_cfg[8];	/* d_main.c */
 void I_Init (void);
 byte *I_WadBase (void);
 byte *I_ZoneBase (int *size);
-#define I_RemapPtr(ptr) (ptr)
-#define I_SetBankPage(page) (void)0
-#define I_GetBankPage() (-1) 
 
 /* return a pointer to a 64k or so temp work buffer for level setup uses */
 /*(non-displayed frame buffer) */
@@ -765,7 +760,6 @@ void I_ClearWorkBuffer(int len);
 void I_SetPalette (const byte *palette);
 
 int I_ReadControls(void);
-int I_ReadMouse(int *pmx, int *pmy);
 
 void I_NetSetup (void);
 unsigned I_NetTransfer (unsigned buttons);
@@ -807,12 +801,6 @@ void I_DrawSpanLow(int ds_y, int ds_x1, int ds_x2, int light, fixed_t ds_xfrac,
 void I_DrawSpanLowSwap(int ds_y, int ds_x1, int ds_x2, int light, fixed_t ds_xfrac,
 	fixed_t ds_yfrac, fixed_t ds_xstep, fixed_t ds_ystep, inpixel_t* ds_source, int dc_texheight);
 
-void I_Draw4bColumnLow(int dc_x, int dc_yl, int dc_yh, int light, fixed_t dc_iscale,
-	fixed_t dc_texturemid, inpixel_t* dc_source, int dc_texheight);
-
-void I_Draw4bColumnNPo2Low(int dc_x, int dc_yl, int dc_yh, int light, fixed_t dc_iscale,
-	fixed_t dc_texturemid, inpixel_t* dc_source, int dc_texheight);
-
 void I_DrawColumn(int dc_x, int dc_yl, int dc_yh, int light, fixed_t dc_iscale,
 	fixed_t dc_texturemid, inpixel_t* dc_source, int dc_texheight);
 
@@ -821,12 +809,6 @@ void I_DrawColumnNPo2(int dc_x, int dc_yl, int dc_yh, int light, fixed_t dc_isca
 
 void I_DrawSpan(int ds_y, int ds_x1, int ds_x2, int light, fixed_t ds_xfrac,
 	fixed_t ds_yfrac, fixed_t ds_xstep, fixed_t ds_ystep, inpixel_t* ds_source, int dc_texheight);
-
-void I_Draw4bColumn(int dc_x, int dc_yl, int dc_yh, int light, fixed_t dc_iscale,
-	fixed_t dc_texturemid, inpixel_t* dc_source, int dc_texheight);
-
-void I_Draw4bColumnNPo2(int dc_x, int dc_yl, int dc_yh, int light, fixed_t dc_iscale,
-	fixed_t dc_texturemid, inpixel_t* dc_source, int dc_texheight);
 
 void I_DrawSpanPotato(int ds_y, int ds_x1, int ds_x2, int light, fixed_t ds_xfrac,
 	fixed_t ds_yfrac, fixed_t ds_xstep, fixed_t ds_ystep, inpixel_t* ds_source, int dc_texheight);
@@ -854,13 +836,6 @@ int I_Print8Len(const char* string);
 /*------- */
 
 
-enum
-{
-	PWAD_NONE,
-	PWAD_CD,
-	MAXWADS,
-};
-
 typedef struct
 {
 	int			filepos;					/* also texture_t * for comp lumps */
@@ -872,16 +847,12 @@ typedef struct
 {
 	byte		*fileptr;
 	lumpinfo_t	*lumpinfo;			/* points directly to rom image */
-	int 		firstlump;
 	int			numlumps;
 } wadfile_t;
 
-extern wadfile_t wadfile[MAXWADS];
+extern wadfile_t wadfile;			/* the WAD in the ROM */
 
 void	W_Init (void);
-
-void 	W_LoadPWAD(int wadnum);
-int 	W_CacheWADLumps (lumpinfo_t *li, int numlumps, VINT *lumps, boolean setpwad);
 
 int		W_CheckNumForName (const char *name);
 #define W_GetNumForName(name) W_GetNumForName_(name,__func__)
@@ -906,14 +877,12 @@ void * W_ReadLumpData_(int lump, const char *func, void *dest, boolean compresse
 #define W_POINTLUMPNUM(x) W_GetIWadLumpData(x)
 #define W_IsCompressed(lump) W_IsCompressed_(lump,__func__)
 
-// this only works for lumps in the IWAD, not currently mapped to a PWAD
-// bypasses all the checks, CDFS, compression logic and whatnot
+// a lump's data in the ROM, without the checks or unpacking
 static inline __attribute__((always_inline))
 void * W_GetIWadLumpData(int lump)
 {
-	wadfile_t *wad = &wadfile[PWAD_NONE];
-	lumpinfo_t *l = &wad->lumpinfo[lump];
-	return I_RemapPtr((void*)(wad->fileptr + BIGLONG(l->filepos)));
+	lumpinfo_t *l = &wadfile.lumpinfo[lump];
+	return (void*)(wadfile.fileptr + BIGLONG(l->filepos));
 }
 
 /*---- */
@@ -1069,9 +1038,6 @@ enum
 	BT_A			= 0x8000,
 	BT_B			= 0x10000,
 	BT_C			= 0x20000,
-	BT_LMBTN		= 0x40000,
-	BT_RMBTN		= 0x80000,
-	BT_MMBTN		= 0x100000,
 	BT_PAUSE		= 0x200000,
 	BT_OPTION		= 0x400000,
 	BT_X			= 0x800000,
@@ -1086,7 +1052,7 @@ enum
 };
 
 
-#define MENU_BTNMASK (BT_A|BT_B|BT_C|BT_LMBTN|BT_RMBTN|BT_UP|BT_DOWN|BT_LEFT|BT_RIGHT|BT_MODE|BT_START|BT_OPTION)
+#define MENU_BTNMASK (BT_A|BT_B|BT_C|BT_UP|BT_DOWN|BT_LEFT|BT_RIGHT|BT_MODE|BT_START|BT_OPTION)
 
 extern	VINT	alwaysrun;
 extern	VINT 	handedness;
@@ -1097,7 +1063,6 @@ extern	VINT	sfxvolume, musicvolume;		/* range from 0 to 255 */
 /* */
 /* comnjag.c */
 /*  */
-extern	int		samplecount;
 
 
 void C_Init (void);

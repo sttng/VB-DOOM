@@ -256,7 +256,6 @@ static int bench_buttons(int t)
 #endif
 int		frameon;
 int		ticrealbuttons, oldticrealbuttons;
-boolean	mousepresent;
 
 extern	VINT	lasttics;
 
@@ -280,7 +279,6 @@ ATTR_LATE_CODE int MiniLoop ( void (*start)(void),  void (*stop)(void)
 	int		i;
 	int		exit;
 	int		buttons;
-	int		mx, my;
 	boolean wipe = canwipe;
 	boolean firstdraw = true;
 
@@ -316,7 +314,6 @@ ATTR_LATE_CODE int MiniLoop ( void (*start)(void),  void (*stop)(void)
 	for (i = 0; i < MAXPLAYERS; i++)
 	{
 		players[i].ticbuttons = players[i].oldticbuttons = 0;
-		players[i].ticmousex = players[i].ticmousey = 0;
 	}
 
 	do
@@ -347,21 +344,9 @@ ATTR_LATE_CODE int MiniLoop ( void (*start)(void),  void (*stop)(void)
 		oldticrealbuttons = ticrealbuttons;
 
 		buttons = I_ReadControls();
-		buttons |= I_ReadMouse(&mx, &my);
 #ifdef VB_BENCH
 		buttons = bench_buttons(ticon);
 #endif
-		if (demoplayback)
-		{
-			players[consoleplayer].ticmousex = 0;
-			players[consoleplayer].ticmousey = 0;
-		}
-		else
-		{
-			players[consoleplayer].ticmousex = mx;
-			players[consoleplayer].ticmousey = my;
-		}
-
 		players[consoleplayer].ticbuttons = buttons;
 		ticrealbuttons = buttons;
 
@@ -626,66 +611,28 @@ ATTR_LATE_CODE void START_Title(void)
 	if (!(gameinfo.titleTime + gameinfo.creditsTime))
 		return;
 
-	if (*gameinfo.titlePage || *gameinfo.creditsPage) {
-		VINT lumps[3], titlelump = -1;
-		char lumpname[3][9];
-		lumpinfo_t li[3];
-
-		W_LoadPWAD(PWAD_CD);
-
-		if (*gameinfo.titlePage)
-		{
-			D_strncpy(lumpname[0], gameinfo.titlePage, 8);
-			lumpname[0][8] = '\0';
-			lumps[0] = W_CheckNumForName(gameinfo.titlePage);
-		}
-		else
-		{
-			lumps[0] = -1;
-		}
-		titlelump = lumps[0];	/* its number in the IWAD; the numbers below are the temporary PWAD's */
-
-		if (*gameinfo.creditsPage)
-		{
-			/* build a temp in-memory PWAD */
-			for (i = 0; i < 2; i++)
-			{
-				char name[9];
-				D_strncpy(name, gameinfo.creditsPage, 8);
-				name[7] += i;
-				name[8] = '\0';
-				memcpy(lumpname[1+i], name, 9);
-				lumps[1+i] = W_CheckNumForName(name);
-			}
-		}
-		else
-		{
-			lumps[1] = lumps[2] = -1;
-		}
-
-		W_CacheWADLumps(li, 3, lumps, true);
-
-		for (i = 0; i < 3; i++)
-		{
-			if (lumps[i] < 0)
-				continue;
-			lumps[i] = W_GetNumForName(lumpname[i]);
-		}
-
-		if (lumps[0] < 0)
-			titlelump = -1;
-
+	if (*gameinfo.creditsPage)
+	{
+		/* two pages: the name, then with its last letter one on */
 		for (i = 0; i < 2; i++)
 		{
-			if (lumps[1+i] < 0)
+			char name[9];
+			int l;
+			D_strncpy(name, gameinfo.creditsPage, 8);
+			name[7] += i;
+			name[8] = '\0';
+			l = W_CheckNumForName(name);
+			if (l < 0)
 				break;
-			credits[i] = W_CacheLumpNum(lumps[1+i], PU_STATIC);
+			credits[i] = W_CacheLumpNum(l, PU_STATIC);
 		}
+	}
 
-		W_LoadPWAD(PWAD_NONE);
-
-		if (titlelump >= 0)
-			titlepic = W_CacheLumpNum(titlelump, PU_STATIC);	/* stored packed */
+	if (*gameinfo.titlePage)
+	{
+		int l = W_CheckNumForName(gameinfo.titlePage);
+		if (l >= 0)
+			titlepic = W_CacheLumpNum(l, PU_STATIC);	/* stored packed */
 	}
 
 	S_StartSongByName(gameinfo.titleMus, 0);
@@ -848,15 +795,11 @@ static unsigned *LoadDemoNum(const char *demoname)
 	// Z_Malloc failure
 	Z_FreeTags(mainzone);
 
-	W_LoadPWAD(PWAD_CD);
-
 	demo = NULL;
 
 	l = W_CheckNumForName(demoname);
 	if (l >= 0)
 		demo = W_CacheLumpNum(l, PU_STATIC);
-
-	W_LoadPWAD(PWAD_NONE);
 
 	return demo;
 }

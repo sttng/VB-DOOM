@@ -36,9 +36,9 @@ L_SW_DEF = 512;
 L_DCL_DEF = 64;
 L_WR_DEF = 560;
 L_WRL_DEF = 560;
-L_TXT_DEF = 344;
-L_TXT2_DEF = 128;
-L_TXT3_DEF = 1008;
+L_TXT_DEF = 336;
+L_TXT2_DEF = 440;
+L_TXT3_DEF = 272;
 L_MELT_DEF = 372;
 
 MEMORY
@@ -77,7 +77,6 @@ SECTIONS
 		__pad_sp = (1024 + (DEFINED(L_SP) ? L_SP : L_SP_DEF) - (ABSOLUTE(.) & 1023)) & 1023; . += __pad_sp;
 		*(.text.I_DrawSpriteColsC)
 		*(.text.I_DrawMaskedColsC)
-		*(.text.R_DrawVisSprite)
 		__pad_txt = (1024 + (DEFINED(L_TXT) ? L_TXT : L_TXT_DEF) - (ABSOLUTE(.) & 1023)) & 1023; . += __pad_txt;
 		*am_main.o(.text .text.*) *comnjag.o(.text .text.*) *comnnew.o(.text .text.*)
 		*d_main.o(.text .text.*) *d_mapinfo.o(.text .text.*) *f_main.o(.text .text.*)
@@ -115,8 +114,6 @@ SECTIONS
 		*(.wramtext.I_DrawColumnNPo2Low)
 		__pad_wr = (1024 + (DEFINED(L_WR) ? L_WR : L_WR_DEF) - (ABSOLUTE(.) & 1023)) & 1023; . += __pad_wr;
 		*(.wramtext.I_DrawWallRun)
-		. = ALIGN(4);
-		*(.data.S_sfx)
 		__pad_wrl = (1024 + (DEFINED(L_WRL) ? L_WRL : L_WRL_DEF) - (ABSOLUTE(.) & 1023)) & 1023; . += __pad_wrl;
 		*(.wramtext.I_DrawWallRunLow)
 		*(.wramtext .wramtext.*)

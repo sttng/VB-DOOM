@@ -2,55 +2,10 @@
 
 typedef struct
 {
-    int     samples;
-    int     loop_start;
-    int     loop_end;
-    int     info;
-    int     unity;
-	int		pitch_correction;
-	int		decay_step;
-    unsigned char data[1];
-} sfx_t;
-
-typedef struct sfxinfo_s
-{
-	char singularity;	/* Sfx singularity (only one at a time) */
-	unsigned char priority;		/* Sfx priority */
-	char lump;
-} sfxinfo_t;
-
-typedef struct
-{
 	short lump;
 } musicinfo_t;
 
 /*============================================================================ */
-
-#define	INTERNALQUADS	256			/* 4k / 16 bytes per quad (64 bits) */
-#define	EXTERNALQUADS	512			/* 16k  / 32 bytes per quad (16 bits+music) */
-#define	SFXCHANNELS		6
-
-typedef void (*getsoundpos_t)(mobj_t *, fixed_t *);
-
-typedef struct
-{
-	uint8_t		*data;
-	int			position;
-	int			increment;
-	int			length;
-	int			loop_length;
-	int			prev_pos;			/* for adpcm decoding */
-	uint8_t		volume;
-	uint8_t		pan;
-	uint16_t	freq;
-	uint16_t	width;
-	uint16_t	block_size; 		/* size of data block in bytes */
-	int			remaining_bytes; 	/* WAV chunk */
-	sfxinfo_t	*sfx;
-	mobj_t		*mobj;
-	fixed_t 	origin[2];
-	getsoundpos_t getpos;
-} sfxchannel_t;
 
 enum
 {
@@ -58,36 +13,17 @@ enum
 	mustype_fm
 };
 
-extern	sfxchannel_t	sfxchannels[SFXCHANNELS];
-
-extern	int		finalquad;			/* the last quad mixed by update. */
-									
-extern	VINT	sfxvolume;			/* range 0 - 255 */
-extern	VINT 	musicvolume;		/* range 0 - 255 */
-extern	VINT	oldsfxvolume;		/* to detect transition to sound off */
-
-extern	int		soundtics;			/* time spent mixing sounds */
-extern	int		soundstarttics;		/* time S_Update started */
-
-extern	int		sfxsample;			/* the sample about to be output */
-									/* by S_WriteOutSamples */
-									
-/* external buffer for sfx and music */
-extern	int		soundbuffer[EXTERNALQUADS*16]; 
-
-extern	int		samplecount;		/* 22khz sample counter in DSP memory */
-
+extern	VINT	sfxvolume;			/* range 0 - 64 */
+extern	VINT 	musicvolume;		/* range 0 - 64 */
 extern	VINT	musictype;
-
-extern 	VINT 	sfxdsstart;
 
 /*============================================================================ */
 
 void S_Init(void);
 void S_Clear (void);
 void S_StartSound(mobj_t *mobj, int sound_id);
-void S_StartPositionedSound(mobj_t* mobj, int sound_id, getsoundpos_t getpos);
 void S_StartFixedSound(int sound_id, fixed_t *origin);
+int S_HasSound(int sound_id);	/* the WAD has it */
 void S_UpdateSounds(void);
 int S_PreUpdateSounds(void); // returns the number of sound channels currently playing
 void S_SetMusicType(int t);

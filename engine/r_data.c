@@ -28,7 +28,6 @@ uint8_t			*texturetranslation;	/* for global animation */
 
 flattex_t		*flatpixels;
 
-pic_t	skytexture;
 inpixel_t 	*skydata;
 VINT		skylightofs;
 
@@ -45,35 +44,6 @@ uint8_t		*dc_playpals, *dc_cshift_playpals;
 =
 ==================
 */
-
-void *R_SkipPicHeader(void *data, int size, int width, int height, pic_t **pheader)
-{
-	pic_t *header = data;
-
-	if (pheader) {
-		*pheader = NULL;
-	}
-	if (!data) {
-		return NULL;
-	}
-	if ((int)sizeof(pic_t) > size) {
-		return data;
-	}
-	if (BIGSHORT(header->width) != width) {
-		return data;
-	}
-	if (BIGSHORT(header->height) != height) {
-		return data;
-	}
-	if (BIGSHORT(header->depth) != 3 && BIGSHORT(header->depth) != 2) {
-		return data;
-	}
-	if (pheader) {
-		*pheader = header;
-	}
-	return (char *)data + sizeof(pic_t) - sizeof(header->data);
-}
-
 
 void R_InitTextures (void)
 {
@@ -259,9 +229,7 @@ void R_InitTextures (void)
 		uint8_t *start = R_CheckPixels(texture->lumpnum);
 		int size = W_LumpLength(texture->lumpnum);
 		uint8_t *end = start + size;
-		pic_t *header;
-		uint8_t *data = R_SkipPicHeader(start, size, w, h, &header);
-		int bpp = header && BIGSHORT(header->depth) == 2 ? 2 : 3;
+		uint8_t *data = start;
 
 		if (texture->decals != 0)
 		{
@@ -273,11 +241,7 @@ void R_InitTextures (void)
 		// detect mipmaps
 		for (j = 0; j < MIPLEVELS; j++)
 		{
-			int size;
-			if (bpp == 2)
-				size = w * ((h + 1) & ~1) / 2;
-			else
-				size = w * h;
+			int size = w * h;
 
 			if (data+size > end) {
 				// no mipmaps
@@ -826,15 +790,12 @@ boolean R_CompositeColumn(int colnum, texture_t *tex, inpixel_t *src, inpixel_t 
 	do
 	{
 		int j;
-		int k;
 		int skip;
 		int count;
 		int minrow;
 		int decalheight;
 		texdecal_t *decal = &dec[i];
 		texture_t *decaltex = &textures[decal->texturenum];
-		int bpp = decaltex->colormaps != NULL ? 2 : 3;
-		int8_t *colormaps = decaltex->colormaps;
 
 		if (colnum < decal->mincol || colnum > decal->maxcol)
 			continue;
@@ -856,9 +817,6 @@ boolean R_CompositeColumn(int colnum, texture_t *tex, inpixel_t *src, inpixel_t 
 		src = (inpixel_t *)decaltex->data[miplevel];
 #endif
 		skip *= decalheight;
-		if (bpp == 2) {
-			skip /= 2;
-		}
 		src += skip;
 
 		if (decaled)
@@ -875,34 +833,12 @@ boolean R_CompositeColumn(int colnum, texture_t *tex, inpixel_t *src, inpixel_t 
 					p = height - j;
 				if (p > decaltex->height)
 					p = decaltex->height;
-				if (bpp == 2) {
-					for (k = 0; k < p/2; k++) {
-						dst[j+k*2+0] = colormaps[(src[k]>>3)&0x1e];
-						dst[j+k*2+1] = colormaps[(src[k]<<1)&0x1e];
-					}
-					if (p & 1) {
-						dst[j+k*2] = colormaps[(src[k]>>3)&0x1e];
-					}
-				} else {
-					D_memcpy(dst + j, src, sizeof(inpixel_t) * p);
-				}
+				D_memcpy(dst + j, src, sizeof(inpixel_t) * p);
 				j += p;
 			}
 		}
 		else
-		{
-			if (bpp == 2) {
-				for (k = 0; k < count/2; k++) {
-					dst[minrow+k*2+0] = colormaps[(src[k]>>3)&0x1e];
-					dst[minrow+k*2+1] = colormaps[(src[k]<<1)&0x1e];
-				}
-				if (count & 1) {
-					dst[minrow+k*2] = colormaps[(src[k]>>3)&0x1e];
-				}
-			} else {
-				D_memcpy(dst + minrow, src, sizeof(inpixel_t) * count);
-			}
-		}
+			D_memcpy(dst + minrow, src, sizeof(inpixel_t) * count);
 	} while (++i < numdecals);
 
 	return decaled;

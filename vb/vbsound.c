@@ -439,6 +439,11 @@ static void make_tab(uint8_t *tab, int vol, int sep)
 	}
 }
 
+int S_HasSound(int id)
+{
+	return sfxdata[id] != NULL;
+}
+
 /* sounds the WAD lacks are replaced by others */
 static int substitute(int id)
 {
@@ -593,16 +598,6 @@ void S_StartSound(mobj_t *mobj, int sound_id)
 		start_sound(mobj, sound_id, org);
 	} else
 		start_sound(NULL, sound_id, NULL);
-}
-
-void S_StartPositionedSound(mobj_t *mobj, int sound_id, getsoundpos_t getpos)
-{
-	fixed_t org[2];
-	if (getpos && mobj) {
-		getpos(mobj, org);
-		start_sound(mobj, sound_id, org);
-	} else
-		S_StartSound(mobj, sound_id);
 }
 
 void S_StartFixedSound(int sound_id, fixed_t *origin)

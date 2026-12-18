@@ -207,7 +207,7 @@ Join Game. Start cancels the wait.
 
 Runs on hardware, in VUEPort, Lemur (also with two linked systems),
 Mednafen and the MiSTer core. In VUEPort, with 3D on, the MAP01 benchmark
-averages 17.4 fps in full detail and 21.2 fps in Low detail; 14.0 fps from
+averages 17.4 fps in full detail and 21.3 fps in Low detail; 14.1 fps from
 a busier place (`-DBENCH_AT=-224,-3232,0`) and 8.8 fps among the monsters
 of Military Base (`-DVB_STARTMAP=25 -DBENCH_AT=-576,64,0`). Options > Video
 > Show fps shows the average fps, then the frame's time, game logic (L), 3D

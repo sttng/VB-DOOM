@@ -514,8 +514,6 @@ void R_BSP(void)
    rbsp.xf = &vd->xf;
    rbsp.colmul = centerX;
 
-   I_SetBankPage(segspage);
-
    R_RenderBSPNode(&rbsp, numnodes-1, worldbbox);
 }
 
