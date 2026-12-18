@@ -22,7 +22,7 @@ void vb_hal_pad_start(void) { }
 
 unsigned vb_hal_read_pad(void)
 {
-	/* script: comma separated "frames:keys" with keys from u d l r U D L R a b s t */
+	/* script: comma separated "frames:keys" with keys from u d l r U D L R a b s t T m */
 	const char *p = script;
 	int f = 0;
 	while (*p) {
@@ -70,7 +70,7 @@ int vb_hal_flip_busy(void) { return 0; }
 void vb_hal_set_brightness(int a, int b, int c) { brt[0] = a; brt[1] = b; brt[2] = c; }
 
 /* the status bar world (31) as the VIP draws it over the framebuffer:
-   GX, GY, MY, W, H from the world, characters from BGMap 0, palette 0xE4 */
+   GX, GY, MY, W, H from the world, its map in BGMap 0, palette 0xE4 */
 static void sbar_world(uint8_t *img, int eye)
 {
 	static const unsigned chrbase[4] = { 0x06000, 0x0E000, 0x16000, 0x1E000 };

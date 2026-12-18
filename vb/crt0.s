@@ -3,10 +3,20 @@
 	.global _start
 	.align 1
 _start:
-	/* WRAM needs ~200us after power-up before it is usable */
+	/* WRAM is pseudostatic RAM: 200us after power-up (this loop takes
+	   1.6 ms or more), then 8 dummy reads before any other access */
 	movea	0x2000, r0, r6
 1:	add	-1, r6
 	bne	1b
+	movhi	0x0500, r0, r6
+	ld.h	0[r6], r7
+	ld.h	0[r6], r7
+	ld.h	0[r6], r7
+	ld.h	0[r6], r7
+	ld.h	0[r6], r7
+	ld.h	0[r6], r7
+	ld.h	0[r6], r7
+	ld.h	0[r6], r7
 
 	/* interrupts off, NP cleared */
 	movea	0x1000, r0, r6

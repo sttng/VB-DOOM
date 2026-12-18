@@ -1,12 +1,12 @@
-/* Virtual Boy port: shared definitions between the VB and the host test build */
+/* definitions shared by the VB and the host build */
 #ifndef VBPORT_H
 #define VBPORT_H
 
 #include <stdint.h>
 #include "vbhw.h"
 
-/* the timer period while sounds play, in us (20us ticks): one sample of a
-   sound effect each, 4167 Hz (tools/vbwad.py's SFX_US) */
+/* the timer period while sounds play: 12 ticks of 20 us, a sample each
+   (4167 Hz; tools/vbwad.py's SFX_US) */
 #define VB_SFX_US     240
 
 #ifdef VBHOST
@@ -16,18 +16,19 @@ extern uint8_t vb_vram_sim[0x40000];
 #define VB_VRAM_PTR   ((uint8_t *)0)
 #endif
 
-/* zone: BGMap segments 1..13 of VIP memory (segment 0 is kept for HUD
-   use), up to the renderer's VRAM scratch at the end */
+/* zone: VIP memory from BGMap segment 1 (segment 0 holds the SPTR globals
+   and the status bar's map) up to the renderer scratch */
 #define VB_ZONE_BASE  (VB_VRAM_PTR + 0x22000)
 #define VB_ZONE_SIZE  (0x3D800 - 0x22000 - VB_SCRATCH_SIZE)
 
-/* renderer scratch in VIP memory, below the world attributes: the visplane
-   open arrays and the segs' clip bounds (R_Setup). WRAM holds the 3D view
-   itself and its disparity map: loads from VIP memory take twice as long. */
+/* renderer scratch in VIP memory, below the worlds: the visplanes' open
+   arrays and the segs' clip bounds (R_Setup); between frames also map info
+   parsing and the melt. The 3D view and its disparities are in WRAM, as VIP
+   memory loads take twice as long. */
 #define VB_SCRATCH_SIZE 0x4C00
 #define VB_SCRATCH    (VB_VRAM_PTR + 0x3D800 - VB_SCRATCH_SIZE)
 
-/* globals that must be SPTR-addressable: start of BGMap segment 0 */
+/* globals that must be SPTR-addressable: BGMap segment 0 */
 #define VB_SPTR_GLOBALS (VB_VRAM_PTR + 0x20000)
 
 /* renderer work buffer in WRAM */
@@ -42,12 +43,26 @@ extern uint8_t *vb_back_l, *vb_back_r;
 #define VB_SCREEN_W   384
 
 #define VB_SCREEN_H   224
-#define VB_UI_XOFS    32      /* 320-wide 32X screen coordinates -> centered on 384 */
+#define VB_UI_XOFS    32      /* 320-wide 32X coordinates, centred on 384 */
 
-/* the 3D view's image in WRAM (vbdraw.c); idle on the title screen, which
-   keeps its fire there (engine/m_fire.c) */
+/* the 3D view's image in WRAM (vbdraw.c); the title screen keeps its fire
+   there (engine/m_fire.c) */
 extern uint32_t vb_img_[];
 #define VB_IMG_SIZE   (VB_SCREEN_W * 48)
+
+/* the timer interrupt's variables (vbsound.c), together so one register
+   reaches them (VBI_* there) */
+typedef struct {
+	const void *list[6];    /* 0: the sounds playing (vbsound.c's isnd_t), NULL-terminated */
+	unsigned mus_acc;       /* 24: microseconds towards the next music tick */
+	unsigned mus_tick_us;   /* 28: microseconds per music tick */
+	unsigned ms;            /* 32: milliseconds, for timing within a frame */
+	uint16_t us_acc;        /* 36: microseconds towards the next millisecond */
+	uint16_t us_inc;        /* 38: microseconds per interrupt */
+	uint8_t mus_on;         /* 40: music plays */
+} vb_irq_t;
+extern volatile vb_irq_t vb_irq;
+#define vb_ms (vb_irq.ms)
 
 extern uint8_t *vb_wadbase;
 extern volatile unsigned mars_vblank_count;

@@ -69,8 +69,8 @@ void I_StereoFinish(void);
 void I_WeaponBegin(void);
 void I_WeaponEnd(void);
 void R_DrawPlayerSprites(void);
-/* one row of a low-res flat span; two rows of the same framebuffer byte are
-   drawn together by vb_drawspanpair (rows a and b in either order) */
+/* a row of a low-res flat span; vb_drawspanpair draws the two rows of a
+   vb_img byte together (in either order) */
 typedef struct { int y, x, light; fixed_t xfrac, yfrac, xstep, ystep; inpixel_t *src; int size, depth; } vbspan_t;
 extern void (* volatile vb_drawspanpair)(const vbspan_t *a, const vbspan_t *b, int x2);
 void VB_DrawSpanSingle(const vbspan_t *s, int x2);
@@ -167,10 +167,9 @@ typedef struct
 #define MIPLEVELS 1
 #endif
 
-/* Textures, flats and sprites hold 16 grey levels, two images per byte (one
-   in the low nibbles, one in the high). The shade tables have a second half
-   for the high nibble, PLANE_LIGHT entries on: a drawer gets it by adding
-   PLANE_LIGHT to its light value. */
+/* Textures, flats and sprites hold 16 grey levels, two images per byte, one
+   per nibble. The high nibble's shade table is PLANE_LIGHT entries on:
+   drawers add PLANE_LIGHT to light. */
 #define PLANE_LIGHT	(33*256)
 
 typedef struct
@@ -350,6 +349,21 @@ extern drawcol_t draw4bcol;
 extern drawcol_t draw4bcolnpo2;
 extern boolean drawspan_lowres;
 
+// Columns of one picture (a sprite's posts, a wall's sky), 128 texels high,
+// at one light and step, gathered for one drawcollist call: a call per post
+// pushed the post loop and the column drawer out of the instruction cache
+typedef struct
+{
+    inpixel_t *src;
+    fixed_t   frac;
+    uint8_t   x, top, bottom, pad;
+} colitem_t;
+#define MAXCOLITEMS 64
+typedef void (*drawcollist_t)(const colitem_t *items, int count, int light, fixed_t fracstep);
+extern drawcollist_t drawcollist;   // NULL: every column goes through drawcol
+void I_DrawColumnList(const colitem_t *items, int count, int light, fixed_t fracstep);
+void I_DrawColumnListLow(const colitem_t *items, int count, int light, fixed_t fracstep);
+
 // What R_DrawSeg's first pass leaves for each column of a wall
 typedef struct
 {
@@ -360,10 +374,9 @@ typedef struct
     int16_t  rows[2];       // top | bottom << 8 for each texture; 0: nothing shows
 } segcol_t;
 
-// One texture of a wall, for a drawer that does all the wall's columns in
-// one call: the drawer calls and their set-up cost about as much as the
-// pixels of an average column. For textures drawn by drawcol whose height
-// is 1 << heightbits.
+// One texture of a wall, for a drawer that does all its columns in one
+// call (a call per column costs about as much as an average column's
+// pixels). For drawcol textures 1 << heightbits high.
 typedef struct
 {
     inpixel_t *data;        // column c at data + (c << heightbits)
@@ -753,7 +766,7 @@ __attribute__((aligned(16)))
 	visplane_t		* volatile lastvisplane;
 	int * volatile gsortedvisplanes; // becomes non-NULL when sorted
 	int * volatile sortedvisplanes;
-	visplane_t **visplanes_hash; /* only accessible by the second SH2! */
+	visplane_t **visplanes_hash;
 
 	/* */
 	/* openings / misc refresh memory */
@@ -763,7 +776,6 @@ __attribute__((aligned(16)))
 	uint8_t *columncache[2]; // composite column cache for both CPUs
 
 	__attribute__((aligned(16)))
-	/* volatile, so reads can't be moved above Mars_ClearCacheLine */
 	volatile sector_t ** volatile pvissector;
 	volatile mobj_t * volatile psecthing;
 } viewdef_t;

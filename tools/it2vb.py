@@ -357,7 +357,7 @@ def song_frames(m, wave_of_ins):
             fr, tap, ev, pr = DRUMSET[h['drum']]
             if h['drum'] == 'tom':
                 fr = max(1700, min(2030, 1700 + int((h['pitch'] - 40) * 9)))
-            lvl = max(1, min(15, int(round(h['vol'] * 15 * 0.675))))   # drums: 3/4 of the earlier 0.9
+            lvl = max(1, min(15, int(round(h['vol'] * 15 * 0.675))))   # drums at 0.675 of the hit's volume
             noise_state = dict(freq=fr, ev0=(lvl << 4) | ev, wave=(tap << 4) | 1, keyon=True, lrv=lrv_of(h['pan']))
         elif noise_state is not None:
             noise_state = dict(noise_state, keyon=False)

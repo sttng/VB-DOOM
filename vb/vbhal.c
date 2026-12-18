@@ -1,4 +1,4 @@
-/* vbhal.c - Virtual Boy hardware layer: display flips, timer, keypad */
+/* vbhal.c - Virtual Boy hardware: flips, timers, keypad, error screens, SRAM */
 #include "doomdef.h"
 #include "vbport.h"
 
@@ -7,21 +7,20 @@ uint8_t *vb_wadbase = vb_wad_data;
 
 volatile unsigned mars_vblank_count;
 static volatile int vb_front;      /* framebuffer pair being displayed */
-static volatile int flip_state;    /* 0 idle, 1 requested, 2 VIP clearing new back buffer */
+static volatile int flip_state;    /* 0 idle, 1 requested, 2 VIP clearing the new back pair */
 
 void vb_init_coltable(void);
 
-/* The timer runs at the sound sample rate (its interrupt is vb_timer_isr
-   in vbsound.c) and keeps a millisecond count for sub-frame timing. The game
-   clock comes from the display's GAMESTART interrupt. */
+/* The game clock is the display's GAMESTART interrupt. The timer's interrupt
+   (vb_timer_isr, vbsound.c) plays sound and keeps a millisecond count for
+   timing within a frame. */
 #define TIMER_RELOAD (VB_SFX_US / 20 - 1)   /* 12 x 20us: 4167 Hz */
-volatile unsigned vb_ms;
 static unsigned vb_ms_acc;
 volatile unsigned vb_gs;           /* display frames */
 static volatile unsigned vb_ms_at_gs;
 
-/* hang watchdog: every flip clears it; 15 s without one shows where the CPU
-   is (from the interrupt's save area) */
+/* hang watchdog: flips (and link play's waits) clear it; after 15 s it
+   shows where the CPU is */
 extern volatile unsigned vb_wd;
 extern int vb_flips;
 #define VB_WD_FRAMES 750        /* 15 s */
@@ -34,8 +33,8 @@ void vb_vip_isr(uint32_t *frame)
 	if (p & VIP_GAMESTART) {
 		if (++vb_wd > VB_WD_FRAMES)
 			vb_stuck(frame);
-		/* the display's frame clock (50.27 Hz) is the time base: the game's
-		   60 Hz count advances 6000/5027 per frame */
+		/* the game's 60 Hz count advances 6000/5027 per display frame
+		   (50.27 Hz) */
 		vb_gs++;
 		vb_ms_at_gs = vb_ms;
 		vb_ms_acc += 6000;
@@ -44,14 +43,11 @@ void vb_vip_isr(uint32_t *frame)
 			mars_vblank_count++;
 		}
 		if (flip_state == 1) {
-			/* a drawing that starts now makes the VIP show the pair it
-			   drew last (the one the CPU rendered into) and clear the
-			   other one. Take the pair from the busy flags rather than
-			   toggling, so the CPU can never end up rendering into the
-			   displayed pair: emulators and the MiSTer core disagree on
-			   the state after XPRST. No busy flag: the request came too
-			   late for this frame's drawing (or the flag shows later),
-			   and the drawing's XPEND below settles it. */
+			/* a drawing that starts now shows the pair the CPU rendered
+			   into and clears the other. The busy flags, not a toggle, say
+			   which (emulators and the MiSTer core differ after XPRST). No
+			   busy flag: too late for this frame (or the flag shows
+			   later); XPEND below settles it. */
 			uint16_t st = VIP_XPSTTS;
 			if (st & (XP_F0BSY | XP_F1BSY)) {
 				VIP_XPCTRL = 0;
@@ -64,8 +60,8 @@ void vb_vip_isr(uint32_t *frame)
 	}
 	if (p & VIP_XPEND) {
 		if (flip_state == 1) {
-			/* a drawing ran whose start the GAMESTART above didn't see:
-			   one swap, and the new back buffer is already clear */
+			/* a drawing ran whose start GAMESTART didn't see: one swap,
+			   the new back pair already clear */
 			VIP_XPCTRL = 0;
 			vb_front ^= 1;
 			flip_state = 0;
@@ -116,10 +112,9 @@ void vb_hal_init(void)
 	HW_TCR = 0;
 	HW_TLR = TIMER_RELOAD & 0xff;
 	HW_THR = TIMER_RELOAD >> 8;
-	/* the zero flag cannot be cleared while the counter still reads 0, which
-	   it does when this runs: the interrupt would fire again at once, 2-3
-	   times per underflow. Dropping the interrupt enable clears the flag
-	   unconditionally. */
+	/* the zero flag can't be cleared while the counter reads 0, as it does
+	   here (the interrupt would fire 2-3 times per underflow); turning the
+	   interrupt off clears it */
 	HW_TCR = T_ENB | T_CLKSEL;
 	HW_TCR = T_ENB | T_INTENB | T_CLKSEL;
 
@@ -134,8 +129,7 @@ void vb_hal_flip_request(void)
 
 int vb_hal_flip_busy(void)
 {
-	/* the VIP is done with the new back buffer as soon as its drawing
-	   busy flags drop; don't wait for the XPEND interrupt */
+	/* the new back pair is ready when the busy flags drop, before XPEND */
 	if (flip_state == 2 && !(VIP_XPSTTS & (XP_F0BSY | XP_F1BSY)))
 		flip_state = 0;
 	return flip_state != 0;
@@ -150,9 +144,9 @@ void vb_hal_set_brightness(int a, int b, int c)
 	VIP_BRTC = c;
 }
 
-/* The pad is read serially, which takes a while: vb_hal_pad_start() begins
-   a read at the end of a frame, and vb_hal_read_pad() at the start of the
-   next takes it, usually without waiting */
+/* The pad is read serially, which takes a while: vb_hal_pad_start() starts
+   a read at the end of a frame, vb_hal_read_pad() takes it at the start of
+   the next */
 static int pad_started;
 void vb_hal_pad_start(void)
 {
@@ -172,8 +166,7 @@ unsigned vb_hal_read_pad(void)
 
 int vb_hal_frt(void)
 {
-	/* 20us units: display frames (19.89 ms each) plus the timer's
-	   milliseconds since the last one */
+	/* 20 us units: display frames (19.89 ms) plus the milliseconds since */
 	unsigned g, m;
 	do {
 		g = vb_gs;
@@ -185,9 +178,9 @@ int vb_hal_frt(void)
 	return g * 995 + m;
 }
 
-/* The interrupt period is not (reload + 1) ticks on every implementation
-   (Mednafen gives one tick more), so count interrupts against the display's
-   frame clock and pick the reload that gives the sample rate (12 ticks). */
+/* The interrupt period isn't reload + 1 ticks everywhere (Mednafen: one
+   more), so time the interrupts against the display and pick the reload
+   that gives 12 ticks. */
 int vb_timer_calibrate(void)
 {
 	extern unsigned vb_irq_us(void);
@@ -219,11 +212,13 @@ int vb_timer_calibrate(void)
 	return reload;
 }
 
-/* the screen for a fatal report: display on, drawing off, all buffers black */
+/* error report screen: sound off, VIP drawing off, normal brightness, all
+   framebuffers black */
 static void vb_fatal_screen(void)
 {
 	int i;
 	__asm__ volatile ("sei");
+	VSU_SSTOP = 1;          /* or the last notes hold */
 	VIP_INTENB = 0;
 	VIP_XPCTRL = 0;
 	vb_init_coltable();
@@ -240,7 +235,7 @@ static void vb_fatal_screen(void)
 	vb_flips = 0;           /* I_Print8: onto every buffer */
 }
 
-/* code addresses on a stack, oldest call last: the call chain, roughly */
+/* code addresses on the stack, oldest last: roughly the call chain */
 static void vb_fatal_stack(const uint32_t *sp, int row)
 {
 	char s[40];
@@ -286,8 +281,7 @@ static void vb_stuck(const uint32_t *frame)
 	I_Print8(0, 5, s);
 	D_snprintf(s, sizeof(s), "LP  %08x", frame[16]);
 	I_Print8(0, 6, s);
-	/* the interrupted code's stack: past our save area (72) and the
-	   vector's r1 (4) */
+	/* the interrupted code's stack: past the save area (72) and r1 (4) */
 	D_snprintf(s, sizeof(s), "SP  %08x", (uint32_t)(frame + 19));
 	I_Print8(0, 7, s);
 	vb_fatal_stack(frame + 19, 9);
@@ -297,30 +291,20 @@ static void vb_stuck(const uint32_t *frame)
 
 void vb_hal_error(const char *msg)
 {
-	int i;
-	__asm__ volatile ("sei");
-	/* show the message on both buffers */
-	VIP_XPCTRL = 0;
-	for (i = 0; i < 2; i++) {
-		uint8_t *l = VB_VRAM_PTR + (i ? VB_FB_L1 : VB_FB_L0);
-		uint8_t *r = VB_VRAM_PTR + (i ? VB_FB_R1 : VB_FB_R0);
-		D_memset(l, 0, VB_FB_SIZE);
-		D_memset(r, 0, VB_FB_SIZE);
-		vb_back_l = l; vb_back_r = r;
-		I_Print8(0, 10, "I_Error:");
-		I_Print8(0, 12, msg);
-	}
+	vb_fatal_screen();
+	I_Print8(0, 10, "I_Error:");
+	I_Print8(0, 12, msg);
 	for (;;)
 		;
 }
 
-/* newlib hooks (nothing here should actually be reached) */
+/* newlib hooks (never reached) */
 void _exit(int c) { vb_hal_error("exit"); for (;;) ; }
 int kill(int pid, int sig) { return -1; }
 int getpid(void) { return 1; }
 void *sbrk(int incr) { vb_hal_error("sbrk"); return (void *)-1; }
 
-/* cart SRAM: 8-bit wide, one byte per 16-bit address */
+/* cart SRAM: 8 bits wide, a byte at every even address */
 void Mars_ReadSRAM(uint8_t *buffer, int offset, int len)
 {
 	volatile uint8_t *s = (volatile uint8_t *)VB_SRAM + offset * 2;

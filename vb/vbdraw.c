@@ -1,26 +1,19 @@
 /*
-  vbdraw.c - Virtual Boy video for d32xr
+  vbdraw.c - Virtual Boy video
 
-  The VIP framebuffers are 384x224, 2 bits per pixel, column major: each
-  screen column is 64 bytes, a byte holds 4 vertically adjacent pixels with
-  the topmost one in the low bits.
+  VIP framebuffers: 384x224, 2 bits per pixel, column major; a column is 64
+  bytes, a byte 4 pixels, the top one in the low bits.
 
-  The 3D view is rendered at half resolution in both directions and every
-  rendered pixel becomes a 2x2 block (4x2 in Low detail). Textures hold 16
-  grey levels; the shade tables give the pre-dithered block for each light
-  level and grey level, so that a rendered column turns into whole nibbles
-  and a 32-bit word covers 8 rendered rows.
+  The 3D view is rendered at half resolution, a pixel per 2x2 block (4x2 in
+  Low detail): a rendered row is a nibble, a word 8 rendered rows. It goes
+  into vb_img in WRAM (framebuffer format, 48 bytes per column), so drawing
+  can start while the VIP flips and never reads display memory.
+  I_StereoFinish copies it to the left eye and, shifted by depth, to the
+  right (vb_stereo_warp).
 
-  The 3D view is drawn into WRAM (vb_img), in the framebuffer format but
-  with 48 bytes (the view's 192 rows) per screen column, which needs no
-  back buffer: the next frame starts while the VIP is still flipping, and
-  partial writes don't read display memory. I_StereoFinish copies it to
-  the left eye and makes the right eye from it by shifting each pixel by
-  its depth's disparity (vb_stereo_warp).
-
-  Double buffering: the CPU draws into the framebuffer pair that is not
-  displayed. A flip enables the VIP's drawing for one display frame: it
-  swaps the pairs and clears the new back buffer (see vbhal.c).
+  The CPU draws into the framebuffer pair not on display. A flip enables the
+  VIP's drawing for one frame: it swaps the pairs and clears the new back
+  pair (vbhal.c).
 */
 #include <stdlib.h>
 
@@ -30,11 +23,7 @@
 #include "vbport.h"
 
 uint8_t *vb_back_l, *vb_back_r;
-/* Stereo: the 3D view is rendered once, into vb_img. While it is drawn,
-   vb_disp receives the disparity (screen columns) of rendered row 2 of
-   every 8. I_StereoFinish() then copies the image to the left eye and
-   warps it into the right one. */
-uint32_t vb_dw0;                  /* current disparity */
+uint32_t vb_dw0;                  /* disparity of what is drawn, screen columns */
 fixed_t vb_kw, vb_ks;             /* disparity per wall scale / sprite xscale */
 uint32_t vb_kp;                   /* disparity * plane distance */
 static int vb_conv;               /* disparity at the convergence distance */
@@ -60,9 +49,8 @@ static int vb_colw = 2;   /* screen columns per rendered column (4 in low detail
 uint32_t vb_img_[VB_SCREEN_W * IMG_STRIDE / 4];
 _Static_assert(sizeof(vb_img_) == VB_IMG_SIZE, "VB_IMG_SIZE");
 #define vb_img ((uint8_t *)vb_img_)
-/* the disparity of rendered rows 2 mod 8 (all the warp reads), per pair of
-   screen columns: vb_disp[pair * 12 + row / 8]. In WRAM: the warp reads all
-   of it every frame */
+/* disparity per pair of screen columns and 8 rendered rows, taken at row 2
+   of the 8: vb_disp[pair * 12 + row / 8] */
 static uint8_t vb_disp[VB_SCREEN_W / 2 * 12] __attribute__((aligned(4)));
 
 
@@ -108,7 +96,7 @@ void I_SetPalette(const byte *palette)
 	int i, sum = 0;
 	for (i = 0; i < 256*3; i += 3*16)
 		sum += palette[i] + palette[i+1] + palette[i+2];
-	/* reference sum for PLAYPAL 0 is computed on first call */
+	/* the first call (PLAYPAL 0) sets the reference */
 	{
 		static int ref = 0;
 		int boost;
@@ -120,8 +108,7 @@ void I_SetPalette(const byte *palette)
 	}
 }
 
-/* the start-up screens' fades: n/d of the normal brightness (I_SetPalette's
-   for the base palette) */
+/* the start-up screens' fades: n/d of the normal brightness */
 ATTR_LATE_CODE void I_SetFade(int n, int d)
 {
 	vb_hal_set_brightness(32 * n / d, 64 * n / d, 32 * n / d);
@@ -154,7 +141,7 @@ void vb_flip(void)
 	vb_back_ready = 0;
 	vb_hal_flip_request();
 	vb_flips++;
-	vb_wd = 0;	/* a frame went out: the watchdog in vbhal.c stays quiet */
+	vb_wd = 0;	/* a frame went out: restart vbhal.c's watchdog */
 }
 
 pixel_t *I_FrameBuffer(void)
@@ -183,8 +170,8 @@ int I_ViewportYPos(void)
 
 pixel_t *I_ViewportBuffer(void)
 {
-	/* the back buffer is waited for lazily by the drawers, so BSP and wall
-	   setup overlap the VIP flip */
+	/* the drawers wait for the back buffer, so BSP and wall setup overlap
+	   the flip */
 	vb_colw = lowres ? 4 : 2;
 	view_x0 = (VB_SCREEN_W - viewportWidth * vb_colw) / 2;
 	view_y0 = I_ViewportYPos();
@@ -207,23 +194,20 @@ void I_LoadFonts(void) { }
 /* ------------------------------------------------------------------------ */
 /* 3D view column drawers
 
-   A texel byte holds the grey levels of two images, one per nibble. The
-   shade tables give, per light row, the 2x2 dither block of either nibble:
-   the high nibble's table follows the low one's PLANE_LIGHT entries on, and
-   the caller has added that to light for an image in the high nibbles.
+   A texel byte holds two images, one per nibble. The shade tables give, per
+   light row, the 2x2 dither block of a texel's grey level; the high
+   nibble's table is PLANE_LIGHT entries on, which the caller adds to light.
 
-   VBCMAP16 entries are 16-bit (halfword loads take half the time of word
-   loads): bits 0-3 = the 2 pixels of the left screen column, bits 8-11 =
-   the right screen column. OR-ing the entries of two rendered rows, the
-   second shifted by 4, gives a byte of the left column in the low byte and
-   a byte of the right column in the high byte. They are read with
-   sign-extending loads, which their zero top bits make harmless.
+   VBCMAP16 entries are 16-bit (halfword loads take half as long as word
+   loads): bits 0-3 the left screen column's 2 pixels, bits 8-11 the
+   right's. Two rendered rows' entries, the second shifted by 4, OR into a
+   byte of each column. Their top bits are 0: sign-extending loads are fine.
 */
 /* an entry with the left column in bits 0-3 and the right in bits 16-19 */
 #define CMAP_WIDE(e) ((((e) << 8) | (e)) & 0x000f000fu)
 
-/* the hot drawers run from WRAM; calls back into ROM code have to go
-   through a pointer since jal can't reach 32 MB */
+/* the hot drawers run from WRAM; their calls into ROM go through a pointer
+   (ROM is 32 MB away, beyond jal's reach) */
 #ifdef VBHOST
 #define WRAMCODE(name)
 #else
@@ -237,17 +221,14 @@ static void (* volatile vb_wait_back_p)(void) = vb_wait_back;
 static const uint8_t log2tab[257] = {
 	[1] = 0, [2] = 1, [4] = 2, [8] = 3, [16] = 4, [32] = 5, [64] = 6, [128] = 7, [256] = 8 };
 
-/* The column drawer works in groups of 4 rendered rows: a group is a
-   halfword of each of the rendered column's two screen columns (four in
-   low detail). It is kept small, since it runs together with R_DrawSeg's
-   loop and the sound interrupt, and the V810 runs code that doesn't stay
-   in its 1 KB instruction cache several times slower.
+/* The column drawer works in groups of 4 rendered rows, a halfword in each
+   screen column. It is kept small: it shares the 1 KB instruction cache
+   with R_DrawSeg's loop and the sound interrupt.
 
-   pos is the texel position: for power-of-two heights the texel index is
-   in the top bits, so it wraps by itself; other heights wrap by a compare.
+   pos is the texel position: for power-of-two heights the index is in the
+   top bits and wraps by itself; other heights wrap by a compare.
 
-   The column's disparity goes into vb_disp for every 8 rows whose row 2 it
-   covers. */
+   The disparity goes into vb_disp for every 8 rows whose row 2 it covers. */
 #define HS (IMG_STRIDE / 2)     /* the next screen column, in halfwords */
 
 /* n rows of a rendered column, from row s / 4 of the group at h on */
@@ -263,6 +244,125 @@ static inline __attribute__((always_inline)) void vb_colrows(uint16_t *h, int s,
 
 	for (;;) {
 		/* whole groups */
+#ifndef VBHOST
+		if (n >= 4 && !npo2) {
+			/* the same in assembly: GCC copies the position for every
+			   texel and moves the bytes before storing them */
+			int g = n >> 2;
+			uint8_t *d = (uint8_t *)h;
+			uint32_t a, b, t0, t1;
+			n &= 3;
+			if (!low)
+				__asm__ volatile (
+				"1:	mov	%[pos], %[t0]\n"
+				"	shr	%[sh], %[t0]\n"
+				"	add	%[step], %[pos]\n"
+				"	mov	%[pos], %[t1]\n"
+				"	shr	%[sh], %[t1]\n"
+				"	add	%[src], %[t0]\n"
+				"	add	%[src], %[t1]\n"
+				"	ld.b	0[%[t0]], %[t0]\n"
+				"	ld.b	0[%[t1]], %[t1]\n"
+				"	add	%[step], %[pos]\n"
+				"	add	%[t0], %[t0]\n"
+				"	add	%[t1], %[t1]\n"
+				"	add	%[cmap], %[t0]\n"
+				"	add	%[cmap], %[t1]\n"
+				"	ld.h	0[%[t0]], %[a]\n"
+				"	ld.h	0[%[t1]], %[t1]\n"
+				"	mov	%[pos], %[t0]\n"
+				"	shr	%[sh], %[t0]\n"
+				"	shl	4, %[t1]\n"
+				"	or	%[t1], %[a]\n"
+				"	add	%[step], %[pos]\n"
+				"	mov	%[pos], %[t1]\n"
+				"	shr	%[sh], %[t1]\n"
+				"	add	%[src], %[t0]\n"
+				"	add	%[src], %[t1]\n"
+				"	ld.b	0[%[t0]], %[t0]\n"
+				"	ld.b	0[%[t1]], %[t1]\n"
+				"	add	%[step], %[pos]\n"
+				"	add	%[t0], %[t0]\n"
+				"	add	%[t1], %[t1]\n"
+				"	add	%[cmap], %[t0]\n"
+				"	add	%[cmap], %[t1]\n"
+				"	ld.h	0[%[t0]], %[b]\n"
+				"	ld.h	0[%[t1]], %[t1]\n"
+				"	st.b	%[a], 0[%[d]]\n"
+				"	shr	8, %[a]\n"
+				"	shl	4, %[t1]\n"
+				"	st.b	%[a], 48[%[d]]\n"
+				"	or	%[t1], %[b]\n"
+				"	add	2, %[d]\n"
+				"	st.b	%[b], -1[%[d]]\n"
+				"	shr	8, %[b]\n"
+				"	add	-1, %[g]\n"
+				"	st.b	%[b], 47[%[d]]\n"
+				"	bne	1b\n"
+				: [pos] "+r" (pos), [d] "+r" (d), [g] "+r" (g),
+				  [a] "=&r" (a), [b] "=&r" (b), [t0] "=&r" (t0), [t1] "=&r" (t1)
+				: [step] "r" (step), [sh] "r" (sh), [src] "r" (src), [cmap] "r" (cmap)
+				: "memory", "cc");
+			else
+				__asm__ volatile (
+				"1:	mov	%[pos], %[t0]\n"
+				"	shr	%[sh], %[t0]\n"
+				"	add	%[step], %[pos]\n"
+				"	mov	%[pos], %[t1]\n"
+				"	shr	%[sh], %[t1]\n"
+				"	add	%[src], %[t0]\n"
+				"	add	%[src], %[t1]\n"
+				"	ld.b	0[%[t0]], %[t0]\n"
+				"	ld.b	0[%[t1]], %[t1]\n"
+				"	add	%[step], %[pos]\n"
+				"	add	%[t0], %[t0]\n"
+				"	add	%[t1], %[t1]\n"
+				"	add	%[cmap], %[t0]\n"
+				"	add	%[cmap], %[t1]\n"
+				"	ld.h	0[%[t0]], %[a]\n"
+				"	ld.h	0[%[t1]], %[t1]\n"
+				"	mov	%[pos], %[t0]\n"
+				"	shr	%[sh], %[t0]\n"
+				"	shl	4, %[t1]\n"
+				"	or	%[t1], %[a]\n"
+				"	add	%[step], %[pos]\n"
+				"	mov	%[pos], %[t1]\n"
+				"	shr	%[sh], %[t1]\n"
+				"	add	%[src], %[t0]\n"
+				"	add	%[src], %[t1]\n"
+				"	ld.b	0[%[t0]], %[t0]\n"
+				"	ld.b	0[%[t1]], %[t1]\n"
+				"	add	%[step], %[pos]\n"
+				"	add	%[t0], %[t0]\n"
+				"	add	%[t1], %[t1]\n"
+				"	add	%[cmap], %[t0]\n"
+				"	add	%[cmap], %[t1]\n"
+				"	ld.h	0[%[t0]], %[b]\n"
+				"	ld.h	0[%[t1]], %[t1]\n"
+				"	andi	255, %[a], %[t0]\n"
+				"	shl	4, %[t1]\n"
+				"	or	%[t1], %[b]\n"
+				"	shr	8, %[a]\n"
+				"	mov	%[b], %[t1]\n"
+				"	shl	8, %[t1]\n"
+				"	or	%[t1], %[t0]\n"
+				"	andi	0xff00, %[b], %[t1]\n"
+				"	st.h	%[t0], 0[%[d]]\n"
+				"	or	%[t1], %[a]\n"
+				"	st.h	%[t0], 96[%[d]]\n"
+				"	add	2, %[d]\n"
+				"	st.h	%[a], 46[%[d]]\n"
+				"	add	-1, %[g]\n"
+				"	st.h	%[a], 142[%[d]]\n"
+				"	bne	1b\n"
+				: [pos] "+r" (pos), [d] "+r" (d), [g] "+r" (g),
+				  [a] "=&r" (a), [b] "=&r" (b), [t0] "=&r" (t0), [t1] "=&r" (t1)
+				: [step] "r" (step), [sh] "r" (sh), [src] "r" (src), [cmap] "r" (cmap)
+				: "memory", "cc");
+			h = (uint16_t *)d;
+		}
+		else
+#endif
 		if (n >= 4) {
 			do {
 				/* a: rows 0-1, b: rows 2-3, each left byte | right byte << 8 */
@@ -316,15 +416,35 @@ partial:
 #undef NEXT
 }
 
-/* a column's disparity v for nb rows of 8, from d on */
-static inline __attribute__((always_inline)) void vb_coldisp(uint8_t *d, int nb, const uint8_t v, const int low)
+/* a column's disparity v for nb (1..12) rows of 8, from d on: unrolled, as
+   a loop's taken branch costs as much as five stores (a loop where code
+   size matters more) */
+static inline __attribute__((always_inline)) void vb_coldisp(uint8_t *d, int nb, const uint8_t v, const int low,
+	const int unroll)
 {
-	do {
-		d[0] = v;
-		if (low)
-			d[12] = v;
-		d++;
-	} while (--nb);
+#define CD(k) do { d[k] = v; if (low) d[(k) + 12] = v; } while (0)
+	if (!unroll) {
+		do {
+			CD(0);
+			d++;
+		} while (--nb);
+		return;
+	}
+	switch (nb) {
+	default: CD(11);
+	case 11: CD(10);
+	case 10: CD(9);
+	case 9: CD(8);
+	case 8: CD(7);
+	case 7: CD(6);
+	case 6: CD(5);
+	case 5: CD(4);
+	case 4: CD(3);
+	case 3: CD(2);
+	case 2: CD(1);
+	case 1: CD(0);
+	}
+#undef CD
 }
 
 static inline __attribute__((always_inline)) void vb_drawcol(int dc_x, int dc_yl, int dc_yh, int light,
@@ -370,15 +490,13 @@ static inline __attribute__((always_inline)) void vb_drawcol(int dc_x, int dc_yl
 		/* disparity: the words whose row 2 (mod 8) is in dc_yl..dc_yh */
 		int b = (dc_yl + 5) >> 3, nb = ((dc_yh - 2) >> 3) - b + 1;
 		if (nb > 0)
-			vb_coldisp(vb_disp + dc_x * (low ? 24 : 12) + b, nb, vb_dw0, low);
+			vb_coldisp(vb_disp + dc_x * (low ? 24 : 12) + b, nb, vb_dw0, low, !npo2);
 	}
 }
 
-/* All the columns of one texture of a wall, for R_DrawSeg's second pass:
-   what the column drawer does for each of them, without the calls, their
-   arguments and register saving (as much work as an average column's
-   pixels), and with the texture's values staying in registers. Heights are
-   powers of two here (wallrun_t). */
+/* All the columns of one wall texture (R_DrawSeg's second pass): the column
+   drawer's work without a call per column (as costly as an average column's
+   pixels), the texture's values in registers. Heights are powers of two. */
 static inline __attribute__((always_inline)) void vb_wallrun(const segcol_t *c, int x, int count,
 	const wallrun_t *run, const int low)
 {
@@ -406,7 +524,7 @@ static inline __attribute__((always_inline)) void vb_wallrun(const segcol_t *c, 
 				(uint32_t)(texturemid - (cy - top) * iscale) << (16 - hb), iscale << (16 - hb),
 				sh, 0, 0, low);
 			if (nb > 0)
-				vb_coldisp(disp + b, nb, c->depth, low);
+				vb_coldisp(disp + b, nb, c->depth, low, 1);
 		}
 		c++;
 		rp += sizeof(segcol_t) / sizeof(*rp);
@@ -449,7 +567,49 @@ WRAMCODE(I_DrawColumnNPo2Low) void I_DrawColumnNPo2Low(int dc_x, int dc_yl, int 
 	vb_drawcol(dc_x, dc_yl, dc_yh, light, frac, fracstep, dc_source, dc_texheight, 1, 1);
 }
 
-/* 4-bit textures don't exist in the 32X data: draw them as 8-bit */
+/* The columns of a colitem_t list (drawcollist): vb_drawcol's work for each,
+   128 texels high, without a call per column. In the weapon's pass their
+   rows are noted, as wpn_col does. */
+#define WPN_MAXRUNS 512
+extern uint32_t wpn_runs[WPN_MAXRUNS];
+extern int wpn_n;
+static int wpn_noting;
+
+static inline __attribute__((always_inline)) void vb_collist(const colitem_t *it, int count, int light,
+	fixed_t fracstep, const int low)
+{
+	const int16_t *cmap = vb_cmap + 128 + light;
+	const uint32_t step = (uint32_t)fracstep << 9;
+	const uint8_t d = vb_dw0;
+	const int noting = wpn_noting;
+	do {
+		const int x = it->x, yl = it->top, yh = it->bottom;
+		uint16_t *col = (uint16_t *)(vb_img + x * (low ? 4 : 2) * IMG_STRIDE);
+		vb_colrows(col + (yl >> 2), (yl & 3) * 4, yh - yl + 1, cmap, (const int8_t *)it->src,
+			(uint32_t)it->frac << 9, step, 25, 0, 0, low);
+		{
+			const int b = (yl + 5) >> 3, nb = ((yh - 2) >> 3) - b + 1;
+			if (nb > 0)
+				vb_coldisp(vb_disp + x * (low ? 24 : 12) + b, nb, d, low, 1);
+		}
+		if (noting && wpn_n < WPN_MAXRUNS)
+			wpn_runs[wpn_n++] = x | yl << 8 | yh << 16;
+		it++;
+	} while (--count);
+}
+
+WRAMCODE(I_DrawColumnList) void I_DrawColumnList(const colitem_t *items, int count, int light, fixed_t fracstep)
+{
+	vb_collist(items, count, light, fracstep, 0);
+}
+
+WRAMCODE(I_DrawColumnListLow) void I_DrawColumnListLow(const colitem_t *items, int count, int light, fixed_t fracstep)
+{
+	vb_collist(items, count, light, fracstep, 1);
+}
+
+/* the WAD has no 4-bit textures: draw any as 8-bit (through pointers: the
+   drawers are in WRAM, out of jal range) */
 static drawcol_t volatile p_dc = I_DrawColumn, p_dcn = I_DrawColumnNPo2, p_dcl = I_DrawColumnLow, p_dcnl = I_DrawColumnNPo2Low;
 static drawspan_t volatile p_dsl = I_DrawSpanLow;
 void I_Draw4bColumn(int dc_x, int dc_yl, int dc_yh, int light, fixed_t frac,
@@ -473,10 +633,9 @@ void I_Draw4bColumnNPo2Low(int dc_x, int dc_yl, int dc_yh, int light, fixed_t fr
 	p_dcnl(dc_x, dc_yl, dc_yh, light, frac, fracstep, dc_source, dc_texheight);
 }
 
-/* spectre: a checkerboard of rendered pixels (2x2 screen pixels), every
-   other one black. A byte of vb_img holds 2 rows (low nibble the even one),
-   so a column keeps one nibble of each byte. The colour only: the disparity
-   behind it stays */
+/* spectre: every other rendered pixel black, a checkerboard. A vb_img byte
+   holds 2 rendered rows (the even one low), so a column blacks one nibble of
+   each. The disparity behind stays */
 void I_DrawFuzzColumn(int dc_x, int dc_yl, int dc_yh, int light, fixed_t frac,
 	fixed_t fracstep, inpixel_t *dc_source, int dc_texheight)
 {
@@ -508,8 +667,8 @@ void I_DrawColumnNoDraw(int dc_x, int dc_yl, int dc_yh, int light, fixed_t frac_
 /* ------------------------------------------------------------------------ */
 /* spans: one rendered row = one nibble in each of two screen columns */
 
-/* disparity goes in for rendered rows 2 mod 8 only (the warp reads those):
-   d is the pair's vb_disp entry */
+/* d: the pair's vb_disp entry, for rows 2 mod 8 (the ones the warp reads),
+   else NULL */
 static inline void put_nib(uint8_t *l, int sh, unsigned c, uint8_t *d)
 {
 	c = (c & 15) | ((c >> 4) & 0xf0);
@@ -561,9 +720,9 @@ static inline void put_nib2(uint8_t *l, int sh, unsigned c, uint8_t *d)
 	}
 }
 
-/* 64x64 flats: x and y packed into one 32-bit position (x in the top 16
-   bits with 10 fraction bits, y*64 below), so one add steps both; the
-   8-bit shade table holds the left column's nibble low and the right's high */
+/* 64x64 flats: x (top 16 bits, 10 of them fraction) and y * 64 (below) in
+   one word, so one add steps both. VBCMAP8 holds the left column's nibble
+   low, the right's high */
 #define SPAN64_SETUP \
 	uint32_t pos = ((xfrac << 10) & 0xffff0000) | ((yfrac >> 12) & 0xffff); \
 	const uint32_t step = ((ds_xstep << 10) & 0xffff0000) | ((ds_ystep >> 12) & 0xffff);
@@ -638,8 +797,7 @@ WRAMCODE(I_DrawSpanLow) void I_DrawSpanLow(int ds_y, int ds_x1, int ds_x2, int l
 	}
 }
 
-/* two rows of one framebuffer byte at once: every byte is plainly written,
-   with no read-modify-write */
+/* the two rows of a vb_img byte at once, written without reading it */
 static inline void span_single(const vbspan_t *s, int x2)
 {
 	vb_dw0 = s->depth;
@@ -668,8 +826,8 @@ WRAMCODE(vb_span_pair) static void vb_span_pair(const vbspan_t *a, const vbspan_
 		uint32_t po = (((unsigned)o->xfrac << 10) & 0xffff0000) | (((unsigned)o->yfrac >> 12) & 0xffff);
 #define SPOT(p) (((p) >> 26) | (((p) >> 4) & 0x0fc0))
 
-		/* where one row starts before the other, it is alone up to xs: as
-		   I_DrawSpanLow draws it, but here, without the call and its set-up */
+		/* a row that starts first is drawn alone up to xs, as I_DrawSpanLow
+		   would */
 		if ((n = xs - e->x) > 0) {
 			uint8_t *q = l - n * 4 * IMG_STRIDE;
 			uint8_t *r = (e->y & 7) == 2 ? vb_disp + e->x * 24 + (e->y >> 3) : NULL;
@@ -732,7 +890,6 @@ void VB_DrawSpanSingle(const vbspan_t *s, int x2)
 	p_dsl(s->y, s->x, x2, s->light, s->xfrac, s->yfrac, s->xstep, s->ystep, s->src, s->size);
 }
 
-/* the low-res swap variant draws with x and y swapped in the flat */
 void I_DrawSpanLowSwap(int ds_y, int ds_x1, int ds_x2, int light, fixed_t ds_xfrac,
 	fixed_t ds_yfrac, fixed_t ds_xstep, fixed_t ds_ystep, inpixel_t *ds_source, int dc_texheight)
 {
@@ -782,9 +939,9 @@ static inline unsigned dither2(int level, int x, int y)
 	return (level + bayer[(x & 1) | ((y & 1) << 1)]) >> 2;
 }
 
-/* VB native graphics: per column, (pixels, mask) uint32 pairs of 16 rows */
-/* while set (by ST_Drawer), 2-bit objects and EraseBlock go into the status
-   bar world's characters, which persist across flips, not the framebuffers */
+/* 2-bit pictures (depth 2): per column, (pixels, mask) word pairs of 16 rows.
+   While vb_sbar_chr is set (ST_Drawer), they and EraseBlock go into the
+   status bar world's characters, which persist across flips */
 int vb_sbar_chr;
 static int sbar_ready, sbar_h;
 static void vb_sbar_obj(jagobj_t *jo, int x, int y, int src_x, int src_y, int src_w, int src_h);
@@ -855,9 +1012,8 @@ static void vb_draw_vbobj(jagobj_t *jo, int x, int y, int src_x, int src_y, int 
 	}
 }
 
-/* a picture without a mask (depth 4) at x (320-wide coordinates) and y (a
-   multiple of 16), into the left (eyes & 1) and right (eyes & 2) eye: the
-   start-up screens */
+/* a picture without mask (depth 4) at x (320-wide) and y (multiple of 16),
+   into the left (eyes & 1) and right (eyes & 2) eye: the start-up screens */
 ATTR_LATE_CODE void I_DrawPicEyes(jagobj_t *jo, int x, int y, int eyes)
 {
 	const int width = BIGSHORT(jo->width), nw = BIGSHORT(jo->index);
@@ -957,8 +1113,8 @@ void DrawJagobjLump(int lumpnum, int x, int y, int *ow, int *oh)
 	int packed;
 	if (lumpnum < 0)
 		return;
-	/* a packed picture is unpacked into the zone while it is drawn (not
-	   W_POINTLUMPNUM's temporary buffer: that is the back buffer) */
+	/* a packed picture is unpacked into the zone (W_POINTLUMPNUM's buffer is
+	   the back buffer) */
 	packed = W_IsCompressed(lumpnum);
 	jo = packed ? W_CacheLumpNum(lumpnum, PU_STATIC) : (jagobj_t *)W_POINTLUMPNUM(lumpnum);
 	if (ow) *ow = BIGSHORT(jo->width);
@@ -968,10 +1124,8 @@ void DrawJagobjLump(int lumpnum, int x, int y, int *ow, int *oh)
 		Z_Free(jo);
 }
 
-/* a sprite at twice its size, as the 32X shows it (the finale's cast):
-   its origin at (x, y) in 32X screen coordinates, its 16 grey levels
-   dithered at full light; flags: 1 flipped, 2 a shadow (the spectre: every
-   other pixel) */
+/* the finale's cast: a sprite at twice its size, origin at (x, y) (320-wide),
+   dithered at full light; flags: 1 flipped, 2 every other pixel (spectre) */
 ATTR_LATE_CODE void I_DrawCastSprite(int lump, int x, int y, int flags)
 {
 	int flip = flags & 1, shadow = flags & 2;
@@ -1029,18 +1183,18 @@ void DrawFillRect(int x, int y, int w, int h, int c)
 static void vb_sbar_erase(int x, int y, int w, int h);
 void EraseBlock(int x, int y, int width, int height)
 {
-	/* the framebuffers need none: every flip clears them */
+	/* the framebuffers need none: flips clear them */
 	if (vb_sbar_chr && sbar_ready == 1)
 		vb_sbar_erase(x, y, width, height);
 }
 void DrawTiledBackground2(int flat) { }
 void DrawTiledBackground(void) { }
 
-/* status bar background: a VIP world (BGMap segment 0, chars in CHR block 2),
-   drawn by the VIP while it clears the new back buffer at each flip */
+/* the status bar: a VIP world (BGMap 0, characters in CHR block 2), drawn
+   by the VIP at every flip after it clears the new back pair */
 #define SBAR_CHR0   1024                 /* first char of CHR block 2 */
 #define SBAR_MAPROW 8                    /* rows 0-7 of BGMap 0 hold SPTR globals */
-/* once, at start-up (ST_Init): the bar's picture into the characters */
+/* ST_Init: the bar's picture into the characters */
 ATTR_LATE_CODE void I_InitSbar(jagobj_t *jo)
 {
 	int w, h, nw, cx, cy;
@@ -1079,12 +1233,10 @@ ATTR_LATE_CODE void I_InitSbar(jagobj_t *jo)
 	{ extern void ST_VBInvalidate(void); ST_VBInvalidate(); }
 }
 
-/* the bar's characters are row major: 8 rows of 16 bits, pixel x at bits
-   2x; (x, y) from the bar's top left in 320-wide units */
+/* the character row (halfword) holding pixel (x, y) of the bar */
 #define SBAR_ROW(chr, x, y) ((chr) + (((y) >> 3) * 40 + ((x) >> 3)) * 8 + ((y) & 7))
 
-/* EraseBlock: the bar's own picture back (y from the bar's top), a row of a
-   character at a time from the bare copy in CHR block 3 */
+/* EraseBlock: the bare bar back from CHR block 3 (y from the bar's top) */
 static void vb_sbar_erase(int x, int y, int w, int h)
 {
 	volatile uint16_t *chr = (volatile uint16_t *)(VB_VRAM_PTR + VB_CHR2);
@@ -1107,10 +1259,9 @@ static void vb_sbar_erase(int x, int y, int w, int h)
 	}
 }
 
-/* a 2-bit object over the bar; y is a screen row (the bar starts at 224 - its
-   height). A character column at a time: its pixels are gathered into rows
-   of 8 (value and mask), then each row goes into the character with one
-   read and write */
+/* a 2-bit picture into the bar's characters; y is a screen row. A character
+   column at a time: rows of 8 pixels (value, mask) are gathered, then
+   written with one read and write each */
 static void vb_sbar_obj(jagobj_t *jo, int x, int y, int src_x, int src_y, int src_w, int src_h)
 {
 	volatile uint16_t *chr = (volatile uint16_t *)(VB_VRAM_PTR + VB_CHR2);
@@ -1210,7 +1361,7 @@ static void I_Print8_(int x, int y, const char *string);
 void I_Print8(int x, int y, const char *string)
 {
 	if (vb_flips < 2) {
-		/* early boot messages: put them on every buffer so they're seen */
+		/* before the first flips: into both pairs, so it shows */
 		uint8_t *sl = vb_back_l, *sr = vb_back_r;
 		int i;
 		for (i = 0; i < 2; i++) {
@@ -1256,22 +1407,17 @@ static void I_Print8_(int x, int y, const char *string)
 }
 
 /* ------------------------------------------------------------------------ */
-/* Screen melt. The VIP has two framebuffer pairs and clears one of them at
-   every flip, so the old and the new screen can't both be kept while a
-   third picture is put together. Instead the melt works in the pair that
-   is on display, which holds the old screen, and takes the new screen from
-   the back pair, where the new loop's first frame is drawn but not shown.
-   The VIP's drawing stays off meanwhile: no flip and no clear. When the
-   melt is done the displayed pair equals the back pair, so the flip that
-   follows shows no change.
+/* Screen melt. A flip clears a framebuffer pair, so there is no room for a
+   third picture: the melt works in the displayed pair (the old screen) and
+   takes the new screen from the back pair (the new loop's first frame),
+   with the VIP's drawing off. When done, both pairs are equal and the next
+   flip changes nothing.
 
-   Reading VIP memory is slow (moving every column down in place takes
-   more than a display frame), so the old screen's columns are first copied
-   to WRAM as far as the 3D view's buffers, idle now, have room: the left
-   eye's and most of the right eye's. Those are written from the copy, the
-   others move in place. The view's image has to come back afterwards (the
-   view behind the menu is not drawn anew every frame): it waits in the
-   renderer's scratch area in VIP memory. */
+   VIP memory is slow to read (moving all columns in place takes more than
+   a frame), so the old screen's columns are first copied to WRAM (vb_img
+   and the free work buffer) as far as they go; the rest move in place.
+   vb_img waits in the renderer's scratch area meanwhile (the view behind
+   the menu is not redrawn every frame). */
 
 #define MELT_STRIP  2                           /* screen columns that move together */
 #define MELT_STRIPS (VB_SCREEN_W / MELT_STRIP)
@@ -1279,10 +1425,8 @@ static void I_Print8_(int x, int y, const char *string)
 #define MELT_DELAY  21                          /* a strip starts up to this many frames late */
 #define MELT_WORDS  (VB_SCREEN_H / 16)          /* a column: 14 words of 16 rows, row 0 in the low bits */
 
-/* before the new loop sets up: the old loop's last frame is drawn but not
-   shown. Show it, with the status bar world off for the buffer the VIP
-   clears now: the new screen is drawn on black (the frame that goes on
-   display has its bar already) */
+/* before the new loop's set-up: show the old loop's last frame (drawn, not
+   shown yet), with the bar world off so the new screen starts on black */
 ATTR_LATE_CODE void I_MeltStart(void)
 {
 	if (vb_back_ready) {
@@ -1292,9 +1436,8 @@ ATTR_LATE_CODE void I_MeltStart(void)
 	vb_wait_back();
 }
 
-/* after a loop's set-up: its first frame starts on black. Level set-up
-   uses the back buffer as scratch memory (I_TempBuffer), and what the
-   frame doesn't cover (beside the status bar) would stay on screen */
+/* after a loop's set-up: level set-up used the back buffer as scratch
+   (I_TempBuffer); clear it, or what the frame doesn't cover stays */
 ATTR_LATE_CODE void I_ClearBackBuffer(void)
 {
 	uint32_t *l, *r;
@@ -1307,8 +1450,7 @@ ATTR_LATE_CODE void I_ClearBackBuffer(void)
 		l[i] = r[i] = 0;
 }
 
-/* the status bar into the back buffer, as the VIP draws it from the next
-   flip on */
+/* the status bar into the back buffer, as the VIP would draw it */
 static ATTR_LATE_CODE void vb_sbar_soft(void)
 {
 	const uint16_t *chr = (const uint16_t *)(VB_VRAM_PTR + VB_CHR2);
@@ -1319,14 +1461,11 @@ static ATTR_LATE_CODE void vb_sbar_soft(void)
 			pset(x + VB_UI_XOFS, VB_SCREEN_H - sbar_h + y, (*SBAR_ROW(chr, x, y) >> ((x & 7) * 2)) & 3);
 }
 
-/* The loops over a column's words are unrolled, and a strip's two columns
-   go through them together: a taken branch costs as much as five other
-   instructions, and the loads and the branch are most of a word's time.
-   The switch enters at the first word below the boundary and runs to the
-   bottom word (o: a word's place from the column's end). These are
-   functions of their own, so that their few values stay in registers, and
-   melt_strips stands between the two it calls: either pair is within the
-   instruction cache's 1 KB. */
+/* The loops over a column's words are unrolled (a taken branch costs five
+   instructions), a strip's two columns together. The switch enters at the
+   first word below the boundary (o: a word's place from the column's end).
+   Separate functions keep their values in registers; melt_strips sits
+   between the two it calls, so either pair fits the 1 KB cache. */
 #ifdef VBHOST
 #define MELT_CODE(name)
 #else
@@ -1337,8 +1476,8 @@ static ATTR_LATE_CODE void vb_sbar_soft(void)
 	case 8: X(-8); case 7: X(-7); case 6: X(-6); case 5: X(-5); case 4: X(-4); \
 	case 3: X(-3); case 2: X(-2); case 1: X(-1); default: break; }
 
-/* From the copy s of the strip's old columns: the old picture from row ny
-   down */
+/* from s, the copy of the strip's old columns: the old picture from row ny
+   down, the new one above */
 static MELT_CODE(melt1) void melt_strip_copied(uint32_t *f, const uint32_t *s, const uint32_t *e, int oyny)
 {
 	const int oy = oyny & 255, ny = oyny >> 8;
@@ -1374,8 +1513,8 @@ static MELT_CODE(melt1) void melt_strip_copied(uint32_t *f, const uint32_t *s, c
 
 static void melt_strip(uint32_t *f, const uint32_t *e, int oyny);
 
-/* n strips from f on: y and ny are their old and new rows; s is the copy
-   of their old columns, or NULL for strips that move in place */
+/* n strips from f on: y and ny their old and new rows; s the copy of their
+   old columns, or NULL to move them in place */
 static MELT_CODE(melt2) void melt_strips(uint32_t *f, const uint32_t *e, const uint32_t *s, const short *y, const short *ny, int n)
 {
 	for (; n > 0; n--, y++, ny++, f += MELT_STRIP * 16, e += MELT_STRIP * 16) {
@@ -1394,9 +1533,8 @@ static MELT_CODE(melt2) void melt_strips(uint32_t *f, const uint32_t *e, const u
 	}
 }
 
-/* In place: the strip at f, whose old picture starts at row oy, moves down
-   to start at row ny (0 < ny - oy < 16); the rows above ny are the new
-   picture's (oyny: oy | ny << 8) */
+/* in place: the old picture at row oy moves down to ny (0 < ny - oy < 16),
+   the new one above it; oyny = oy | ny << 8 */
 static MELT_CODE(melt3) void melt_strip(uint32_t *f, const uint32_t *e, int oyny)
 {
 	const int oy = oyny & 255, ny = oyny >> 8;
@@ -1431,10 +1569,10 @@ static MELT_CODE(melt3) void melt_strip(uint32_t *f, const uint32_t *e, int oyny
 
 ATTR_LATE_CODE void I_Melt(void)
 {
-	short y[MELT_STRIPS], ny[MELT_STRIPS];      /* the row the old picture starts at; < 0: not moving yet */
+	short y[MELT_STRIPS], ny[MELT_STRIPS];      /* the old picture's top row; < 0: waiting */
 	uint32_t *front[2], *copy[2];
 	const uint32_t *back[2];
-	int ncopy[2];                               /* strips copied to copy[0], to both */
+	int ncopy[2];                               /* strips copied to copy[0], to both together */
 	unsigned seed = vb_hal_frt() * 2 + 1, g;
 	int i, done;
 
@@ -1446,8 +1584,8 @@ ATTR_LATE_CODE void I_Melt(void)
 	back[0] = (const uint32_t *)vb_back_l;
 	back[1] = (const uint32_t *)vb_back_r;
 
-	/* the old screen's strips, left eye first, into the view's image and
-	   the free part of the renderer's work buffer */
+	/* the old screen's strips, left eye first, into vb_img and the free
+	   work buffer */
 	_Static_assert(sizeof(vb_img_) <= VB_SCRATCH_SIZE, "the view image doesn't fit the scratch area");
 	D_memcpy((void *)VB_SCRATCH, vb_img_, sizeof(vb_img_));
 	copy[0] = vb_img_;
@@ -1483,8 +1621,8 @@ ATTR_LATE_CODE void I_Melt(void)
 	do {
 		unsigned n;
 		int from;
-		/* from the start of a display frame: the left screen is lit first,
-		   and its strips are done before the display gets to them */
+		/* at the start of a display frame: the left eye is lit first, and
+		   its strips are done before the display gets to them */
 		while ((n = vb_hal_frames() - g) == 0)
 			;
 		g += n;
@@ -1507,8 +1645,8 @@ ATTR_LATE_CODE void I_Melt(void)
 			if (v < VB_SCREEN_H)
 				done = 0;
 		}
-		/* the strips of both eyes in a row, 0 to 2 * MELT_STRIPS: those with
-		   a copy in copy[0], those in copy[1], those without */
+		/* both eyes' strips, 0 to 2 * MELT_STRIPS: copied to copy[0], to
+		   copy[1], not copied */
 		for (from = 0; from < 2 * MELT_STRIPS; ) {
 			const int eye = from >= MELT_STRIPS, i0 = from - eye * MELT_STRIPS;
 			const uint32_t *s = from < ncopy[0] ? copy[0] + from * MELT_STRIP * MELT_WORDS
@@ -1546,9 +1684,8 @@ static inline __attribute__((always_inline)) unsigned print8_column(const char *
 }
 
 /* the 8x8 font with a black outline, for text on a picture; (x, y) in
-   pixels of the 320-wide screen. A screen column at a time: the letters' 7
-   rows and the outline's 2 are within 12 rows that start at a multiple of
-   4, which are 3 bytes of the column */
+   320-wide pixels. Per screen column, the 7 rows and the outline fit 12 rows
+   from a multiple of 4: 3 bytes */
 ATTR_LATE_CODE void I_Print8Outline(int x, int y, const char *string)
 {
 	static const uint8_t spread[16] = { 0x00, 0x03, 0x0c, 0x0f, 0x30, 0x33, 0x3c, 0x3f,
@@ -1583,9 +1720,9 @@ ATTR_LATE_CODE void I_Print8Outline(int x, int y, const char *string)
 	}
 }
 
-/* the text font (MSGFONT, mk32xvbwad.py's msg_font): the fill of each
-   glyph, its black outline drawn around it. Lowercase is drawn as
-   uppercase; a character the font lacks as a space */
+/* the text font (MSGFONT, mk32xvbwad.py's msg_font): each glyph's fill, the
+   outline drawn around it. Lowercase as uppercase, a missing character as a
+   space */
 #define MSG_SPACE 4                      /* columns a space adds */
 static const uint8_t *msgfont;
 static uint16_t msgofs[64];              /* a character's first column */
@@ -1624,13 +1761,10 @@ ATTR_LATE_CODE int I_PrintMsgLen(const char *string)
 	return w;
 }
 
-/* a string with its top-left outline pixel at (x, y), 320-wide screen
-   pixels, both eyes. Its columns first (a blank one before the first
-   glyph and after each, MSG_SPACE for a space), then a screen column at a
-   time: the fill (2 bits a row, rows y+1 to y+7) and black wherever its own
-   or a neighbouring column's fill is next to it (rows y to y+8, within the
-   12 rows that start at y & ~3: 3 bytes of the column, a halfword and a
-   byte where they start at a multiple of 8) */
+/* a string with its top-left outline pixel at (x, y), 320-wide pixels, both
+   eyes. The glyphs' columns are gathered first (a blank one around each,
+   MSG_SPACE for a space); then per screen column the fill (rows y+1 to y+7)
+   and black next to any fill (rows y to y+8), in the 3 bytes from y & ~3 */
 #define MSG_MAXCOLS 320
 
 ATTR_LATE_CODE void I_PrintMsg(int x, int y, const char *string)
@@ -1741,10 +1875,9 @@ void I_StereoSetup(int stereo, fixed_t stretch_, int centerx, int vpwidth)
 		vb_dmax = 62;
 }
 
-/* a pair at column p lands at t = p - d + conv (d <= 62, conv <= 13), straight
-   in the right eye; positions no pair landed on are kept as sorted [a, b)
-   ranges. b is always a landed position (or past the row), which is what
-   fills the range */
+/* a pair at column p lands at t = p - d + conv (d <= 62, conv <= 13) in the
+   right eye. Positions nothing landed on are kept as sorted [a, b) gaps; b
+   is landed (or past the row) and fills the gap */
 #define WARP_PADL 64
 typedef struct { int16_t a, b; } warp_gap_t;
 #define WARP_MAXGAPS (VB_SCREEN_W / 2 + 4)
@@ -1785,12 +1918,11 @@ WRAMCODE(warp_cover_back) static void warp_cover_back(int s)
 	}
 }
 
-/* vb_img -> the left eye as it is and the right eye warped, a word (8
-   rendered rows of one screen column) at a time, into the display memory
-   of both. Each pair of screen columns moves left by its disparity, then
-   right by the convergence shift. Going left to right, nearer pixels land
-   last and win. Holes are filled from the right, which is where the
-   uncovered background is. */
+/* vb_img to the left eye as it is and to the right eye warped, a word (8
+   rendered rows of a column) at a time. Each pair of columns moves left by
+   its disparity and right by the convergence shift. Going left to right,
+   nearer pixels land last and win; holes are filled from their right,
+   where the uncovered background is. */
 WRAMCODE(vb_stereo_warp) static void vb_stereo_warp(void)
 {
 	const int w = viewportWidth * vb_colw;
@@ -1825,7 +1957,7 @@ WRAMCODE(vb_stereo_warp) static void vb_stereo_warp(void)
 		const int pt = w < 66 ? w : 66;
 		int p, t, tmin = VB_SCREEN_W, sb = conv, me = -WARP_PADL, ng = 0;
 
-		/* only the first columns can be the leftmost to land (d <= 62) */
+		/* only the first pt columns can land leftmost (d <= 62) */
 #define WARP_PAIR(TRACK) do { \
 			const int d = *dp; \
 			const uint32_t c0 = lp[0], c1 = lp[IW]; \
@@ -1867,10 +1999,9 @@ WRAMCODE(vb_stereo_warp) static void vb_stereo_warp(void)
 					WARP_PAIR(0);
 		} else if (p < w) {
 #ifndef VBHOST
-			/* the same steps in assembly. Only a landing that is new or
-			   left of the frontier can be the leftmost, so tmin is kept
-			   on those paths; a landing left of the frontier that may cut
-			   into a hole goes back to C */
+			/* the same in assembly. tmin is updated only where a landing
+			   is not at the frontier; one left of it that may cut into a
+			   gap goes back to C */
 			warp_gap_t *gp = warp_gaps + ng;
 			int lastb = ng ? warp_gaps[ng - 1].b : -0x8000;
 			const int esb = w + conv;
@@ -1945,7 +2076,7 @@ WRAMCODE(vb_stereo_warp) static void vb_stereo_warp(void)
 				: "memory", "cc");
 				if (!st)
 					break;
-				/* left of the frontier where a hole may end past it */
+				/* left of the frontier, maybe into a gap */
 				warp_ng = gp - warp_gaps; warp_me = me;
 				warp_cover_back(sl);
 				gp = warp_gaps + warp_ng; me = warp_me;
@@ -1995,7 +2126,7 @@ WRAMCODE(vb_stereo_warp) static void vb_stereo_warp(void)
 }
 
 
-/* called from ROM code: WRAM is out of jal range */
+/* called from ROM: WRAM is beyond jal's reach */
 static void (* volatile vb_stereo_warp_p)(void) = vb_stereo_warp;
 void I_StereoFinish(void)
 {
@@ -2005,10 +2136,9 @@ void I_StereoFinish(void)
 	vb_stereo_warp_p();
 }
 
-/* The weapon in stereo has no depth: it is drawn into vb_img after the warp
-   and then copied to the same place in both eyes. The column drawers are
-   wrapped meanwhile to note the rows of each column it covers. */
-#define WPN_MAXRUNS 512
+/* The weapon has no depth: it is drawn into vb_img after the warp and copied
+   to the same place in both eyes. Meanwhile the column drawers are wrapped
+   to note the rows it covers. */
 uint32_t wpn_runs[WPN_MAXRUNS];             /* x | yl << 8 | yh << 16 */
 int wpn_n;
 drawcol_t wpn_col0;
@@ -2028,8 +2158,8 @@ static void wpn_col(int dc_x, int dc_yl, int dc_yh, int light, fixed_t frac,
 	wpn_col0(dc_x, dc_yl, dc_yh, light, frac, fracstep, dc_source, dc_texheight);
 }
 #else
-/* the same, short (it runs between drawer calls, from a cold cache) and
-   jumping on to the drawer with the arguments as they came */
+/* the same, short (it runs from a cold cache); it jumps on to the drawer
+   with the arguments untouched */
 void wpn_col(int dc_x, int dc_yl, int dc_yh, int light, fixed_t frac,
 	fixed_t fracstep, inpixel_t *dc_source, int dc_texheight);
 __asm__(
@@ -2076,11 +2206,11 @@ void I_WeaponBegin(void)
 	wpn_fuzz0 = drawfuzzcol;
 	drawcol = wpn_col;
 	drawfuzzcol = wpn_fuzz;
+	wpn_noting = 1;
 }
 
-/* The left eye is vb_img as it was before the weapon, so it takes whole
-   words; the right eye takes only the weapon's rows. A word is 8 rendered
-   rows, 4 bits each. */
+/* The left eye equals vb_img but for the weapon, so it takes whole words;
+   the right eye only the weapon's rows (a word is 8 rendered rows). */
 void I_WeaponEnd(void)
 {
 	int i, k;
@@ -2089,6 +2219,7 @@ void I_WeaponEnd(void)
 	uint32_t *const br = (uint32_t *)vb_back_r + view_x0 * 16 + (view_y0 >> 4);
 	drawcol = wpn_col0;
 	drawfuzzcol = wpn_fuzz0;
+	wpn_noting = 0;
 	ENSURE_BACK();
 	for (i = 0; i < wpn_n; i++) {
 		const uint32_t r = wpn_runs[i];

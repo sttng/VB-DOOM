@@ -9,7 +9,7 @@ void P_Telefrag (mobj_t *thing, fixed_t x, fixed_t y);
 
 VINT		alwaysrun = 0;
 VINT 		handedness = 0;
-VINT		rumble = 0;
+VINT		rumble = 1;
 
 int			gamevbls;		/* may not really be vbls in multiplayer */
 VINT	vblsinframe;		/* range from ticrate to ticrate*2 */
@@ -205,18 +205,15 @@ VINT	ticsinframe;	/* how many tics since last drawer */
 int		ticon;
 
 #ifdef VB_BENCH
-/* benchmark build: one tic per frame and a fixed input script, so every
-   build draws the same frames. vb_bench[0] is the time of frames
-   BENCH_FIRST..BENCH_FIRST+BENCH_FRAMES-1 (20 us units); R_RenderPlayerView
-   adds the phase times to vb_bench[1..5] */
+/* benchmark build: one tic per frame and fixed input, so every build draws
+   the same frames. vb_bench[0]: the time of BENCH_FRAMES frames from
+   BENCH_FIRST on (20 us units); [1..5]: R_RenderPlayerView's phases */
 int		vb_bench[8];
 volatile int vb_bench_done;
 
-/* its setup: Low detail, the map (0: startmap), and a place to stand at
-   instead of the level's start (x, y in map units, angle in degrees).
-   In ROM and volatile, so that a test script can run one build with
-   several setups by patching these words in the image (they end with
-   BENCH_CFG_MAGIC) */
+/* its setup: Low detail, map (0: startmap), a start other than the level's
+   (flag, x, y in map units, angle in degrees). Volatile, in ROM: a test
+   script can patch it in the image (it ends with BENCH_CFG_MAGIC) */
 #ifndef BENCH_LOW
 #define BENCH_LOW 0
 #endif
@@ -244,11 +241,10 @@ static void bench_place(void)
 	players[consoleplayer].viewz = mo->z + VIEWHEIGHT;
 }
 
-/* the result on screen once the walk is over, for a run on hardware: the
-   time of the BENCH_FRAMES frames and their average rate */
+/* after the walk, for runs on hardware: the frames' time and rate */
 static ATTR_LATE_CODE void bench_show(void)
 {
-	char buf[64];	/* D_vsnprintf ignores its size argument */
+	char buf[64];
 	const int t = vb_bench[0] > 0 ? vb_bench[0] : 1, ms = t / 50;
 	const int fps100 = (BENCH_FRAMES * 100 * 5000) / (t / 10);
 
@@ -281,7 +277,9 @@ boolean	mousepresent;
 
 extern	VINT	lasttics;
 
-degenmobj_t	emptymobj;
+/* the players' mo between levels (net consistency checks read it): a whole
+   mobj_t, as code may reach any field */
+mobj_t		emptymobj;
  
 /*
 ===============
@@ -467,9 +465,9 @@ ATTR_LATE_CODE int MiniLoop ( void (*start)(void),  void (*stop)(void)
 
 		if (!exit && wipe)
 		{
-			/* the new screen's first frame is drawn, the old screen is
-			   still shown. Not in link play: the two consoles' melts
-			   don't take the same time */
+			/* the new screen's first frame is drawn, the old one still
+			   shown. Not in link play: the consoles' melts would take
+			   different times */
 			if (!netgame)
 				I_Melt();
 			wipe = false;
@@ -487,7 +485,7 @@ while (!I_RefreshCompleted ())
 	stop ();
 
 	for (i = 0; i < MAXPLAYERS; i++)
-		players[i].mo = (mobj_t *)&emptymobj;	/* for net consistency checks */
+		players[i].mo = &emptymobj;	/* for net consistency checks */
 
 	return exit;
 } 
@@ -534,14 +532,13 @@ int TIC_Abortable (void)
 
 /*============================================================================= */
 
-/* The start-up screens of Virtual Boy games, once at power-on, before the
-   title: the precaution warning, then the alignment screen (as VUEngine's
-   recreation of Nintendo's lays it out: the logo on its panel, VBALIGN,
-   at screen depth, for the focus; corner marks, VBMARK, that both eyes
-   together show in all four corners, for the eyepieces' spacing). Each
-   fades in and waits for Start, as Nintendo's games do: the warning from
-   2.7 s, held or pressed; the alignment screen from 1.4 s, a new press.
-   Times in 1/60 s (I_GetTime) */
+/* The Virtual Boy start-up screens, once before the title: the precaution
+   warning, then the alignment screen as VUEngine's recreation of
+   Nintendo's lays it out (VBALIGN, the logo on its panel at screen depth,
+   for focus; VBMARK, corner marks both eyes together show in all four
+   corners, for the eyepieces' spacing). Each fades in and takes Start as
+   Nintendo's games do: the warning from 2.7 s, held or pressed; the
+   alignment screen from 1.4 s, a new press. Times in 1/60 s. */
 #define STARTUP_FADE	30
 #define WARN_WAIT		162
 #define ALIGN_WAIT		84
@@ -603,9 +600,9 @@ int print_width(const char *string);
 
 static ATTR_LATE_CODE void DRAW_Warning(void)
 {
-	/* every flip clears the buffer, so each frame draws it */
+	/* flips clear the buffer: draw it every frame */
 	static const char *const lines[] = {
-		"Important", "", "read instruction and", "precaution booklets", "before operating"
+		"Important:", "", "read instruction and", "precaution booklets", "before operating"
 	};
 	int i;
 	for (i = 0; i < 5; i++)		/* the menu font's small capitals (in_main.c), centred */
@@ -742,9 +739,8 @@ ATTR_LATE_CODE void STOP_Title (void)
 {
 	int i;
 
-	/* the loop leaves its last frame drawn but not shown. Show it: the
-	   next screen then starts on a cleared buffer, where it would have
-	   the picture's rows below its own first frame */
+	/* show the loop's last frame (drawn, not shown), so the flip clears
+	   the buffer the next screen starts on */
 	if (titlepic)
 		UpdateBuffer();
 	for (i = 0; i < 2; i++)

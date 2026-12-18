@@ -11,8 +11,8 @@ DEFS = -DMARS -DVIRTUALBOY -DDISABLE_CDFS $(EXTRA)
 INCS = -Ivb -Iengine
 OPT ?= -O2
 CFLAGS = -std=gnu11 $(OPT) -w -fno-delete-null-pointer-checks $(DEFS) $(INCS) -ffunction-sections -fdata-sections
-# code that runs rarely (menus, intermission, finale, title, map info):
-# smaller rather than faster. vb/vb.ld places it after the hot code
+# code that runs rarely (menus, intermission, finale, map info): smaller
+# rather than faster
 COLD_SRCS := engine/m_main.c engine/o_main.c engine/in_main.c engine/f_main.c engine/d_mapinfo.c
 $(patsubst %.c,build/vb/%.o,$(COLD_SRCS)): OPT = -Os
 

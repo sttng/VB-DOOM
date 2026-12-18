@@ -10,8 +10,7 @@
 
 // consecutive viswalls are often fragments of the same seg (segs cut into
 // pieces by the solid seg clipper); everything that doesn't depend on the
-// column range is then
-// taken from the previous viswall. wc->seg doesn't survive R_WallLatePrep
+// column range is then taken from the previous viswall. wc->seg doesn't survive R_WallLatePrep
 // (it's unioned with v1i), so the caller keeps the last seg, with its
 // distance and the sine and cosine of its view-relative angle, which
 // aren't stored in the viswall, in *prev
@@ -415,8 +414,8 @@ static void R_WallLatePrep(viswall_t* wc, wallprev_t *prev)
         vd->lastsegclip += width;
     }
 
-    // invdist = FixedDiv(stretchX, rw_distance), as the 32X's divide unit
-    // gave it (saturated): one or two V810 divides
+    // invdist = FixedDiv(stretchX, rw_distance), saturated as the 32X's
+    // divide unit gave it: one or two divides
     invdist = vb_divu64(stretchX>>FRACBITS, (uint32_t)stretchX<<FRACBITS, rw_distance);
 
     // the divide saturates when rw_distance is ~0 (standing on the line);
@@ -620,13 +619,12 @@ void Mars_Sec_R_WallPrep(void)
             last = first + (uint8_t)nextsegs;
         }
 
-        // One phase at a time over all the walls, not all three per wall:
-        // together they are 3.5 KB of code, which would run through the
-        // V810's 1 KB instruction cache once per wall, mostly uncached.
-        // This way each phase's code stays in the cache from wall to wall.
-        // The phases only pass data forward: R_WallLatePrep needs the seg
-        // (which it overwrites, hence earlyseg) and R_SegLoop the clip
-        // bounds that R_WallLatePrep allocates, both in wall order.
+        // One phase at a time over all walls, not all three per wall:
+        // together they are 3.5 KB of code, which would go through the
+        // 1 KB instruction cache for every wall. The phases only pass data
+        // forward: R_WallLatePrep needs the seg (it overwrites it, hence
+        // earlyseg), R_SegLoop the clip bounds R_WallLatePrep allocates,
+        // both in wall order.
         {
             viswall_t *wc;
 

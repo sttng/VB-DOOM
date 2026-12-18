@@ -6,26 +6,20 @@ ENTRY(_start)
 
 ROMSIZE = DEFINED(ROMSIZE) ? ROMSIZE : 0x200000;
 
-/* Hot code placement. The V810's instruction cache is 1 KB, direct mapped,
-   with 8-byte lines: code 1024 bytes apart shares a line, and code that
-   doesn't stay in the cache runs several times slower. The loops that run
-   together (a wall drawer with the sound interrupt, which comes 4200 times
-   a second; the column drawer with the sprite and sky loops; the plane
-   loop with R_RecordPlane, ...) are placed at these positions in the
-   cache (address mod 1024) so that they don't push each other out; each
-   group starts at the next address with its position. The positions were
-   picked by measuring (VB_BENCH at three viewpoints, in full and Low
-   detail); L_x=n on the make command line overrides one.
-   The code without a position of its own is in three groups that start at
-   L_TXT (the engine's files up to f_main.c), L_TXT2 (its other files) and
-   L_TXT3 (the VB layer and the libraries): its functions share the cache
-   with the placed ones, the best starts are 0.8% faster than the worst,
-   and a change in one group doesn't move the others. The title's, the
-   frame loop's and the melt's code, and the menus and intermission
-   (in_main.c, m_main.c, o_main.c), come after it (.latetext). The
-   melt's three loops start at L_MELT and stay in this order: melt_strips,
-   which calls the other two, is in the middle, less than 1 KB from the far
-   end of either. */
+/* Hot code placement. The instruction cache is 1 KB, direct mapped: code
+   1024 bytes apart shares lines, and code that doesn't stay cached runs
+   several times slower. Loops that run together (a wall drawer with the
+   sound interrupt, 4200 times a second; the column drawer with the sprite
+   and sky loops; the plane loop with R_RecordPlane, ...) start at these
+   cache positions (address mod 1024), so they don't evict each other. They
+   were measured with VB_BENCH at three viewpoints, full and Low detail;
+   make L_x=n overrides one.
+   The other code is in three groups, from L_TXT (the engine up to
+   f_main.c), L_TXT2 (the rest of the engine) and L_TXT3 (the VB layer and
+   libraries), so a change in one group doesn't move the others. Rarely run
+   code (.latetext, in_main.c, m_main.c, o_main.c) comes last. The melt's
+   three loops start at L_MELT, in this order: melt_strips, which calls the
+   other two, is in the middle, within 1 KB of either's far end. */
 L_IRQ_DEF = 224;
 L_DS_DEF = 560;
 L_WP_DEF = 128;
@@ -106,8 +100,8 @@ SECTIONS
 		__pad_dc = (1024 + (DEFINED(L_DC) ? L_DC : L_DC_DEF) - (ABSOLUTE(.) & 1023)) & 1023; . += __pad_dc;
 		*(.wramtext.I_DrawColumn)
 		*(.wramtext.I_DrawColumnNPo2)
-		/* the gaps before the positions take what fits: the drawer with no
-		   position of its own and the larger tables */
+		/* the gaps before positions hold what fits: a drawer without a
+		   position, the larger tables */
 		*(.wramtext.I_DrawSpan)
 		__pad_sl = (1024 + (DEFINED(L_SL) ? L_SL : L_SL_DEF) - (ABSOLUTE(.) & 1023)) & 1023; . += __pad_sl;
 		*(.wramtext.I_DrawSpanLow)

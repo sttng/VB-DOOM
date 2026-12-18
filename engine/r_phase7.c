@@ -16,12 +16,11 @@ struct localplane_s;
 
 typedef void (*mapplane_fn)(struct localplane_s* lpl, int, int, const int16_t *, int);
 
-// The low-res span drawers get a plane's rows in three phases instead of
-// one row at a time through everything: the plane loop only records the
-// rows it finds (R_RecordPlane), then they are mapped one after the other
-// (R_MapRows), then their spans are drawn (R_DrawSpans). Plane loop, mapper
-// and span drawers are 3.6 KB of code, which took turns in the V810's 1 KB
-// instruction cache for every row; this way each phase's code stays in it.
+// The low-res span drawers take a plane's rows in three phases, not a row
+// at a time through all of them: the plane loop records the rows
+// (R_RecordPlane), R_MapRows maps them, R_DrawSpans draws them. Together
+// they are 3.6 KB of code, which took turns in the 1 KB instruction cache
+// for every row; this way each phase's code stays in it.
 
 // a row of a plane, columns x..x2 (x2 already in span drawer columns)
 typedef struct
@@ -29,11 +28,11 @@ typedef struct
     uint8_t y, x, x2;
     uint8_t flags;
 } planerow_t;
-#define PR_FIRST    1   // the first row of a run: the rows of one plane loop call,
-                        // which are next to each other and end at the same column
+#define PR_FIRST    1   // the first row of a run: one plane loop call's rows,
+                        // adjacent and ending at the same column
 #define PR_UPWARD   2   // the run goes up the screen
 
-// a row or two rows of a framebuffer byte, mapped and waiting to be drawn
+// one row, or the two rows of a vb_img byte, mapped and waiting to be drawn
 typedef struct
 {
     vbspan_t a, b;
@@ -197,8 +196,8 @@ static void R_RecordPlane(localplane_t* lpl, int y, int y2, const int16_t *restr
     } while (--n);
 }
 
-// The job at the end of the queue is complete: returns the next one to
-// fill. A full queue is drawn, which leaves the jobs' contents as they are.
+// Completes the queue's last job and returns the next one to fill. A full
+// queue is drawn first (drawing leaves the jobs as they are).
 static spanjob_t *R_NextSpanJob(localplane_t *lpl, spanjob_t *job, int x2, int pair)
 {
     job->x2 = x2;
@@ -210,8 +209,8 @@ static spanjob_t *R_NextSpanJob(localplane_t *lpl, spanjob_t *job, int x2, int p
 
 //
 // Second: map the recorded rows, as R_MapPlane does. The two rows of a
-// framebuffer byte go out together where a run has both, so that the byte
-// is written once instead of read-modified-written twice.
+// vb_img byte go out together where a run has both, so the byte is written
+// once instead of read-modified-written twice.
 //
 static void R_MapRows(localplane_t *lpl)
 {

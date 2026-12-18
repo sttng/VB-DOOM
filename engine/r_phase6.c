@@ -80,15 +80,12 @@ void R_SegCommands(void) ATTR_DATA_CACHE_ALIGN __attribute__((noinline));
 
 #if MIPLEVELS == 1
 //
-// Main seg drawing loop, in two passes. The first works out what each
-// column needs (depth, light and texture column, 1/scale, the visible rows
-// of each texture: a segcol_t) without calls, so its values stay in
-// registers; the second draws one texture at a time: all its columns in one
-// drawwallrun call where that can draw it, else column by column, with the
-// texture's fields staying in registers across the drawer calls instead of
-// being loaded for every column. The drawing is the same as one pass over
-// the columns: the two textures of a column cover different rows at the
-// same depth.
+// Main seg drawing loop, in two passes. The first works out each column's
+// depth, light, texture column, 1/scale and the rows each texture shows (a
+// segcol_t), without calls, its values in registers. The second draws a
+// texture at a time, its fields in registers: all its columns in one
+// drawwallrun call where it can, else column by column. The result equals
+// one pass: a column's two textures cover different rows.
 //
 static void R_DrawSeg(seglocal_t *lseg, unsigned short *restrict clipbounds)
 {
@@ -461,6 +458,9 @@ static void R_DrawSegSky(seglocal_t *lseg, unsigned short *restrict clipbounds)
     scalefrac = FixedMul(scalefrac, ceilingheight);
     scalestep = FixedMul(segl->scalestep, ceilingheight);
 
+    const drawcollist_t list = lseg->drawskycol == drawcol ? drawcollist : NULL;
+    colitem_t items[MAXCOLITEMS], *item = items;
+
     x = start;
     do {
         fixed_t scale2;
@@ -487,9 +487,20 @@ static void R_DrawSegSky(seglocal_t *lseg, unsigned short *restrict clipbounds)
             colnum = ((uint16_t)(lseg->skyangle + xtoviewangle[x]) >> (ANGLETOSKYSHIFT-FRACBITS)) & lseg->skywidthmask;
 
             inpixel_t* data = lseg->skydata + colnum * lseg->skypitch;
-            lseg->drawskycol(x, top, --bottom, lseg->skylight, (top * 18204) << 2, FRACUNIT + 7281, data, 128);
+            if (list)
+            {
+                item->src = data, item->frac = (top * 18204) << 2;
+                item->x = x, item->top = top, item->bottom = bottom - 1;
+                if (++item == items + MAXCOLITEMS)
+                    list(items, MAXCOLITEMS, lseg->skylight, FRACUNIT + 7281), item = items;
+            }
+            else
+                lseg->drawskycol(x, top, --bottom, lseg->skylight, (top * 18204) << 2, FRACUNIT + 7281, data, 128);
         }
     } while (++x <= stop);
+
+    if (item > items)
+        list(items, item - items, lseg->skylight, FRACUNIT + 7281);
 
     I_SetThreadLocalVar(DOOMTLS_COLORMAP, dc_colormaps);
 }
@@ -562,8 +573,8 @@ static void R_SetupDrawTexture(drawtex_t *drawtex, texture_t *tex,
             mip->miplevel = j;
         }
 
-        // plain columns of a power of two height (2..256, the heights
-        // drawcol wraps by itself), stored a column after the other?
+        // drawwallrun takes plain columns of a power of two height (drawcol,
+        // which wraps them by itself; 2..256) stored one after the other
         mip->runbits = 0;
         if (mip->drawcol == drawcol && mip->pitch == mip->height &&
             mip->height >= 2 && mip->height <= 256)

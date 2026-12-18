@@ -63,16 +63,14 @@ static int8_t checkcoord[12][4] =
 // column at or right of the point (like Doom's original viewangletox),
 // in 0..viewportWidth.
 //
-// To be exact, it is FixedMul(FixedDiv(b, tz), centerX): the 16.16
-// quotient is rounded down before the multiply, so the result is one
-// lower than the floor above when centerX * b / tz is less than
-// centerX / 65536 over a whole number. FixedDiv takes two or three
-// divides and some 450 cycles on the V810, twice for every line.
-// R_PointToColumn gets the same value from one multiply and one divide:
-// q = centerX * b / tz with remainder r is it unless r is small, and only
-// then does it go the long way. b of 512.0 and up is halved with tz to
-// keep the product in 32 bits, which moves centerX * b / tz by less than
-// 2^-14: then an r near tz also goes the long way.
+// Exactly, it is FixedMul(FixedDiv(b, tz), centerX): the 16.16 quotient
+// is rounded down first, so the result is one below that floor when
+// centerX * b / tz is less than centerX / 65536 over a whole number.
+// FixedDiv costs some 450 cycles, twice per line. R_PointToColumn gets the
+// same from one multiply and one divide: q = centerX * b / tz, remainder
+// r, unless r is small; only then does it go the long way. b of 512.0 and
+// up is halved with tz to keep the product in 32 bits, which moves the
+// quotient by under 2^-14: then an r near tz goes the long way too.
 
 
 static ATTR_FORCE_INLINE

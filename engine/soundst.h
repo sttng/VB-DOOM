@@ -1,4 +1,4 @@
-/* newsfx.h */
+/* soundst.h */
 
 typedef struct
 {

@@ -1,23 +1,18 @@
-/* vbnet.c - the Virtual Boy communication (link) port: two players, or a
- * Rumble Pack
+/* vbnet.c - the link port: two players, or a Rumble Pack
  *
- * The protocol is the 32X version's: a handshake that hands the host's map,
- * skill and game mode to the joining player, then every tic a 6-byte packet
- * each way (buttons, a consistency byte, the host's tic length).
+ * Link play uses the 32X version's protocol: a handshake gives the host's
+ * map, skill and game mode to the joining player, then each tic a 6-byte
+ * packet goes each way (buttons, a consistency byte, the host's tic length).
  *
- * The port moves one byte each way per transfer, clocked by one side: the
- * host (player 0) uses the internal clock, the joining side (player 1) the
- * external one. Player 1 loads its byte and arms the port before player 0
- * may clock it; it says so on the COMCNT line, which both read as the AND
- * of their outputs (player 0 keeps its own output high). The level that
- * means "armed" alternates with each byte, so the host never mistakes the
- * last byte's signal for the next one's.
+ * A transfer moves a byte each way, clocked by the host (player 0). The
+ * joining player arms the port with its byte first and says so on COMCNT,
+ * which reads as the AND of both outputs (the host keeps its own high). The
+ * level meaning "armed" alternates with each byte, so the host never takes
+ * the last byte's signal for the next one's.
  *
- * A Rumble Pack (the Hyper Rumble Pack) only listens: each byte the console
- * clocks out is a command, 1-123 one of its built-in effects. In single
- * player, with Options > Controls > Rumble on, the player's damage plays a
- * Strong Click. Rumble goes off when link play starts, as the pack and the
- * other console share the port.
+ * A Rumble Pack (the Hyper Rumble Pack) only listens: each byte clocked out
+ * is a command, 1-123 its built-in effects. Rumble is for single player;
+ * link play turns it off, as the pack and the other console share the port.
  */
 #include "doomdef.h"
 #include "vbport.h"
@@ -42,7 +37,6 @@ void I_Rumble(int player, int damage) { }
 #define HELLO1     0x5A   /* joining player */
 #define GO         0x1D
 
-extern volatile unsigned vb_ms;
 void G_PlayerReborn(int player);
 
 static unsigned link_k;   /* bytes exchanged since the reset */
@@ -56,12 +50,16 @@ static void link_reset(void)
 	link_armed = 0;
 }
 
-/* one byte each way; -1 if the other side did not take part within ms */
+extern volatile unsigned vb_wd;
+
+/* one byte each way; -1 if the other side didn't take part within ms. Each
+   call restarts the watchdog: waiting for the other console is no hang */
 static int link_xchg(int out, unsigned ms)
 {
 	const unsigned t0 = vb_ms;
 	const int armed_level = link_k & 1;
 
+	vb_wd = 0;
 	if (consoleplayer) {
 		if (!link_armed) {
 			HW_CDTR = out;
@@ -114,7 +112,7 @@ static int net_connect(void)
 	link_reset();
 	/* the START that chose this may still be held */
 	while (start_pressed())
-		;
+		vb_wd = 0;
 
 	for (;;) {
 		/* both sides send hello until they see the other's */
@@ -179,10 +177,28 @@ void I_NetStop(void)
 	consoleplayer = 0;
 }
 
-/* the damage a player takes (after armour): for this console's player, the
-   pack's Strong Click at 30% (up to 10 this tic), 60% (up to 25) or 100%.
-   A tic's hits count together (a shotgun's pellets); a later byte replaces
-   the effect playing, so a tic sends a stronger one only */
+#define RUMBLE_FREQ_320 0x92   /* the pack's 320 Hz, its test ROM's setting */
+
+/* one byte to the pack, as its library sends it; 0 if the port stays busy */
+static ATTR_LATE_CODE int rumble_byte(int b, unsigned t0)
+{
+	while (HW_CCR & CCR_STAT)        /* a byte takes 0.16 ms */
+		if (vb_ms - t0 >= 2)
+			return 0;
+	HW_CDTR = b;
+	HW_CCSR &= ~CCSR_WR;              /* COMCNT low */
+	HW_CCR = CCR_INH | CCR_START;     /* our clock */
+	return 1;
+}
+
+/* damage this console's player takes (after armour), summed over a tic (a
+   shotgun's pellets): the pack's Buzz at 40% (up to 10), 60% (up to 25) or
+   100%, at 320 Hz (the pack's test ROM's; it starts at 160 Hz). A new byte
+   replaces the effect playing, so a tic sends only stronger ones */
+#define RUMBLE_BUZZ_100 47
+#define RUMBLE_BUZZ_60  49
+#define RUMBLE_BUZZ_40  50
+
 ATTR_LATE_CODE void I_Rumble(int player, int damage)
 {
 	static int tic = -1, taken, sent;
@@ -195,19 +211,15 @@ ATTR_LATE_CODE void I_Rumble(int player, int damage)
 	if (tic != ticon) {
 		tic = ticon;
 		taken = 0;
-		sent = 4;
+		sent = 0;
 	}
 	taken += damage;
-	effect = taken <= 10 ? 3 : taken <= 25 ? 2 : 1;
-	if (effect >= sent)
+	effect = taken <= 10 ? RUMBLE_BUZZ_40 : taken <= 25 ? RUMBLE_BUZZ_60 : RUMBLE_BUZZ_100;
+	if (sent && effect >= sent)    /* the stronger buzz has the lower number */
 		return;
 	sent = effect;
-	while (HW_CCR & CCR_STAT)        /* a byte takes 0.16 ms */
-		if (vb_ms - t0 >= 2)
-			return;
-	HW_CDTR = effect;
-	HW_CCSR &= ~CCSR_WR;              /* COMCNT low, as the pack's library */
-	HW_CCR = CCR_INH | CCR_START;     /* our clock */
+	if (rumble_byte(RUMBLE_FREQ_320, t0))
+		rumble_byte(effect, t0);
 }
 
 #define PACKET_SIZE 6

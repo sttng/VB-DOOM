@@ -694,11 +694,11 @@ void P_CheckMissileSpawn (mobj_t *th)
 		th->momx = th->momy = th->momz = 0;
 		if(tm.ceilingline && tm.ceilingline->sidenum[1] >= 0 && *(int8_t *)&LD_BACKSECTOR(tm.ceilingline)->ceilingpic == -1)
 		{
-			th->latecall = LC_REMOVE_MOBJ;
+			P_SetLateCall(th, LC_REMOVE_MOBJ);
 			return;
 		}
 		th->extradata = LPTR_TO_SPTR(tm.hitthing);
-		th->latecall = LC_MISSILE_HIT;
+		P_SetLateCall(th, LC_MISSILE_HIT);
 	}
 }
 

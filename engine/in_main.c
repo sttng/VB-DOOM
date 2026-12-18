@@ -70,7 +70,7 @@ static intermission_t *interm;
 /* print()'s characters: the lump for c, how far below the line's top it is
    drawn and the gap after it, or -1 (a space, or a character the font
    lacks). The capitals, ' ! ? and the big digits are drawn at the top, the
-   small capitals and . - 4 rows lower, ending on the same row */
+   small capitals and . - : 4 rows lower, ending on the same row */
 static int print_char(int c, int *dy, int *gap)
 {
 	*dy = 4;
@@ -92,6 +92,7 @@ static int print_char(int c, int *dy, int *gap)
 	{
 	case '.': return uchar + 52;
 	case '-': return uchar + 54;
+	case ':': return uchar + 57;
 	}
 	*dy = 0;
 	switch (c)
@@ -158,7 +159,7 @@ void IN_DrawValue(int x,int y,int value)
 		int w;
 
 		index = (v[j--] - '0');
-		w = BIGSHORT(((jagobj_t *)W_POINTLUMPNUM(snums + index))->width);	/* the 32X drew it off its screen to get the width; that is on the Virtual Boy's */
+		w = BIGSHORT(((jagobj_t *)W_POINTLUMPNUM(snums + index))->width);	/* the 32X drew it off screen to learn its width: on screen here */
 
 		x -= w+2;
 		DrawJagobjLump(snums + index, x, y, NULL, NULL);
@@ -181,7 +182,7 @@ void IN_DrawPadValue(int x,int y,int value,int minl)
 		int w;
 
 		index = (v[j--] - '0');
-		w = BIGSHORT(((jagobj_t *)W_POINTLUMPNUM(snums + index))->width);	/* the 32X drew it off its screen to get the width; that is on the Virtual Boy's */
+		w = BIGSHORT(((jagobj_t *)W_POINTLUMPNUM(snums + index))->width);	/* the 32X drew it off screen to learn its width: on screen here */
 
 		x -= w+2;
 		DrawJagobjLump(snums + index, x, y, NULL, NULL);
@@ -193,7 +194,7 @@ void IN_DrawPadValue(int x,int y,int value,int minl)
 	{
 		int w;
 
-		w = BIGSHORT(((jagobj_t *)W_POINTLUMPNUM(snums + 0))->width);	/* the 32X drew it off its screen to get the width; that is on the Virtual Boy's */
+		w = BIGSHORT(((jagobj_t *)W_POINTLUMPNUM(snums + 0))->width);	/* the 32X drew it off screen to learn its width: on screen here */
 
 		x -= w+2;
 		DrawJagobjLump(snums + 0, x, y, NULL, NULL);

@@ -501,9 +501,8 @@ dmapinfo_t **G_LoadMaplist(int *pmapcount, dgameinfo_t* gi)
 	const char* section = NULL, * ptr;
 	int mapcount, i;
 	dmapinfo_t** maplist;
-	/* the work area for a section is the renderer's scratch in VIP memory,
-	   which is idle here: as 7000 bytes of stack it was by far the deepest
-	   the stack ever got, and WRAM has better uses */
+	/* a section's work area: the renderer's scratch in VIP memory, idle
+	   here (on the stack, its 7000 bytes were the stack's deepest use) */
 	char *const tmpbuf = (char *)VB_SCRATCH;
 
 	G_ClearGameInfo(gi);

@@ -6,8 +6,7 @@
 #define	FLASHDELAY	2		/* # of tics delay (1/30 sec) */
 #define FLASHTIMES	6		/* # of times to flash new frag amount (EVEN!) */
 
-/* the 32X layout (d32xr's positions) 2 rows up: the WAD tool cuts the 40-row
-   32X bar to 32 rows */
+/* d32xr's positions, 2 rows up: the WAD tool cuts the 40-row bar to 32 */
 #define AMMOX		52
 #define AMMOY		12
 #define HEALTHX		104

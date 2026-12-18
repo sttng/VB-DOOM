@@ -1,44 +1,31 @@
 #!/usr/bin/env python3
 """
-mksprites.py - take the sprites and the palette from the Doom 32X ROM, and
-the player's frames from the Doom 32X Resurrection ROM, convert them to the
-game's 16 grey levels and store them in data/ as files any program opens:
+mksprites.py - make data/sprites, data/palette.png and data/greys.json from
+the Doom 32X ROM and the Doom 32X Resurrection ROM:
 
-  * data/sprites/*.png: one PNG per sprite lump, 8-bit palette of the 16
-    grey levels (level x 17) and a transparent entry; the offsets in a grAb
-    chunk, as Doom tools such as SLADE keep them
-  * data/palette.png: the 32X palette, 16 x 16 pixels, one per colour (the
-    game uses it for the flashes and the automap; the other 14 palettes of
-    the 32X's PLAYPALS are not read, R_ColorShiftPalette makes the flashes)
-  * data/greys.json: the 16 grey levels, as luminance ranges, and the
-    dither level of each at each light row. Chosen for Resurrection's
-    textures and flats and these sprites together; mk32xvbwad.py reduces
-    the textures and flats to them and builds the shade tables from them
+  * data/sprites/*.png: a PNG per sprite lump in the 16 grey levels (level
+    x 17), transparent where not drawn, the offsets in a grAb chunk (as
+    SLADE keeps them). Frames no state shows are left out
+  * data/palette.png: the 32X palette, 16 x 16 pixels (flashes, automap;
+    the other PLAYPALS palettes are not read)
+  * data/greys.json: the 16 grey levels (luminance ranges) and each one's
+    dither level per light row, chosen for Resurrection's textures and flats
+    and these sprites together
 
-The 32X has no multiplayer, and lacks what only that shows: the player
-and the fog where an item respawns (deathmatch) each have one frame, an
-8 x 8 dot. Their frames (player A-W, fog A-E) come from Resurrection, as
-the 32X's monsters have them: the front view only.
+The sprites are the 32X's, with from Resurrection:
+  * the player's and the item respawn fog's frames (the 32X, without
+    multiplayer, has an 8 x 8 dot for each), front views only, as the 32X's
+  * the other views of VIEWS (the monsters in DIAGONALS all eight, the
+    player sides and back), named as Doom names them (TROOA3A7, TROOA5); of
+    a mirrored pair (2/8, 3/7, 4/6) the first is kept. They take the grey
+    levels as they are (they don't weigh in)
+  * the Cyberdemon, which the 32X lacks, at 0.85 of its size (CYBER_SCALE,
+    as SNES Doom's bosses): frames A-G in four views, death frames H-P;
+    scaled in luminance, each pixel averaged over the area it covers, shown
+    where half covered or more
 
-The 32X shows a monster from the front wherever it looks. Resurrection has
-the other views; they are added, named as Doom names them (TROOA3A7: frame
-A seen from the side, mirrored for the other side; TROOA5): the views from
-all eight directions (rotations 2-8) of the monsters in DIAGONALS, the side
-and back views (rotations 3, 7 and 5) of the others and the player (VIEWS;
-the diagonal views would not fit the 2 MB ROM). Where Resurrection has both
-views of a pair (2 and 8, 3 and 7, 4 and 6) as lumps of their own, the
-first is kept, mirrored for the other. A frame's front view stays the 0
-lump. The added views are converted with the grey levels as they are (they
-do not weigh in).
-
-The Cyberdemon, which the 32X lacks, is Resurrection's at 0.85 of its size
-(CYBER_SCALE, as SNES Doom's bosses are): frames A-G in the four views
-(rotations 1, 3 mirrored for 7, and 5), the death frames H-P. It is scaled
-in luminance, each pixel averaged over the area it covers, then reduced to
-the grey levels; a pixel half covered or more is shown.
-
-data/content.json lists the sprites between S_START and S_END; entries
-this does not make (SNES Doom's Spider Mastermind) are kept.
+content.json's entries between S_START and S_END that this does not make
+(SNES Doom's Spider Mastermind) are kept.
 
 usage: mksprites.py doom32x.32x resurrection.32x [data/content.json]
 """
@@ -78,7 +65,7 @@ def res_frames(r, sprite, frames):
     return out
 
 VIEWS = ('POSS', 'SPOS', 'TROO', 'SARG', 'HEAD', 'BOSS', 'SKUL', 'PLAY')
-DIAGONALS = ('POSS', 'SPOS', 'TROO', 'SARG', 'HEAD', 'SKUL')
+DIAGONALS = ('POSS', 'SPOS', 'TROO', 'SARG', 'HEAD', 'BOSS', 'SKUL')
 
 # the mirrored pairs of views: 2 and 8, 3 and 7, 4 and 6
 MIRROR = {'2': '8', '8': '2', '3': '7', '7': '3', '4': '6', '6': '4'}
@@ -180,7 +167,7 @@ def write_data(datadir, content_path, pal32, scale, sprites):
         names.append(nm)
     # the S_START..S_END part of content.json: these sprites, then the
     # entries made elsewhere (SNES Doom's Spider Mastermind and its "same"
-    # frames); entries of a sprite this makes go
+    # frames); old entries of the sprites made here are dropped
     ents, keep = json.load(open(content_path)), []
     made = {nm[:4] for nm in names}
     if any(e.get('name') == 'S_START' for e in ents):
@@ -231,6 +218,10 @@ def main():
     # the Cyberdemon, at the end
     cyber = res_cyber(r, rpal, scale)
     sprites += cyber
+    # frames no state shows (the pistol's D and E, the BFG's C) are not
+    # written; they still weigh in the grey levels
+    shown = m.engine_frames()
+    sprites = [x for x in sprites if any(f in shown.get(x[0][:4], '') for f in x[0][4::2])]
     write_data(os.path.dirname(os.path.abspath(a.content)), a.content, pal32, scale, sprites)
     print('%d sprites (%d frames, %d other views and %d Cyberdemon sprites from Resurrection); 16 grey levels: %.1f%% of texel x light pairs one dither step off'
           % (len(sprites), len(players) + len(fog), nviews, len(cyber), 100 * moved))

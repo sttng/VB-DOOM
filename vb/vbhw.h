@@ -15,7 +15,7 @@
 #define VB_CHR1        0x0E000
 #define VB_CHR2        0x16000
 #define VB_CHR3        0x1E000
-#define VB_BGMAP       0x20000     /* free RAM when worlds aren't used */
+#define VB_BGMAP       0x20000     /* BGMaps: also the zone (vbport.h) */
 #define VB_BGMAP_END   0x3D800
 #define VB_WORLD       0x3D800
 #define VB_CLM_L       0x3DC00

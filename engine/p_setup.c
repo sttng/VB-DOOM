@@ -2,7 +2,7 @@
 
 #include "doomdef.h"
 #include "p_local.h"
-/* map lumps live in the temp PWAD; must be stored uncompressed in ROM */
+/* a map lump read in place from ROM (vertexes, nodes): stored unpacked */
 static void *VB_ROMLUMP(int lump)
 {
 	if (W_IsCompressed(lump))
@@ -11,7 +11,7 @@ static void *VB_ROMLUMP(int lump)
 }
 #include "mars.h"
 
-/* a map lump the level keeps in the zone (blockmap, reject): stored
+/* a map lump the level keeps in the zone (segs, blockmap, reject): stored
    ZX0-packed where that is smaller */
 static ATTR_LATE_CODE void *VB_ZONELUMP(int lump)
 {
@@ -142,7 +142,7 @@ void P_LoadSegs (int lump)
 
 	/* seg_t, prepared by mk32xvbwad.py */
 	numsegs = W_LumpLength (lump) / sizeof(seg_t);
-	segs = (seg_t *)VB_ROMLUMP(lump);
+	segs = (seg_t *)VB_ZONELUMP(lump);
 	return;
 
 	numsegs = W_LumpLength (lump) / sizeof(mapseg_t);
@@ -610,7 +610,7 @@ void P_LoadRejectMatrix (int lump)
 	outsize = (numsectors + 1) * numsectors / 2;
 	outsize = (outsize + 7) / 8;
 
-	/* already compressed by mk32xvbwad.py */
+	/* reduced to its upper triangle by mk32xvbwad.py */
 	rejectmatrix = (byte *)VB_ZONELUMP(lump);
 	return;
 	rejectmatrix = Z_Malloc (outsize,PU_LEVEL);

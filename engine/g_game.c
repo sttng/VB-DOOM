@@ -520,7 +520,7 @@ void G_Init(void)
 ==================== 
 */ 
  
-extern degenmobj_t emptymobj;
+extern mobj_t emptymobj;
  
 void G_InitNew (skill_t skill, int map, gametype_t gametype)
 { 
@@ -544,7 +544,7 @@ void G_InitNew (skill_t skill, int map, gametype_t gametype)
 		players[i].playerstate = PST_REBORN;
 
 	for (i=0 ; i<MAXPLAYERS ; i++)
-		players[i].mo = (mobj_t *)&emptymobj;	/* for net consistency checks */
+		players[i].mo = &emptymobj;	/* for net consistency checks */
 
 	G_InitPlayerResp();
 

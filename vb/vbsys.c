@@ -1,9 +1,7 @@
 /*
-  vbsys.c - Virtual Boy system layer for d32xr
-
-  Replaces the 32X layer (marsnew.c, marsonly.c): the "secondary SH-2"
-  jobs run in turn, 64-bit divides, memory layout, timing, controls, frame
-  pacing, HUD messages, errors, and the hardware timing test.
+  vbsys.c - Virtual Boy system layer, in place of d32xr's marsnew.c and
+  marsonly.c: the second SH-2's jobs (run in turn), divides, memory, time,
+  controls, frame pacing, HUD messages, errors, the timing test.
 */
 
 #include "doomdef.h"
@@ -13,7 +11,8 @@
 #include <stdarg.h>
 
 /* ------------------------------------------------------------------------ */
-/* fake 32X COMM registers + secondary CPU */
+/* the 32X's COMM registers and second CPU: its jobs run where d32xr would
+   wait for it (mars.h) */
 
 volatile uint32_t vb_comm4, vb_comm6;
 vb_divu_t vb_divu;
@@ -76,9 +75,8 @@ void vb_run_secondary(void)
 	sec_running = 0;
 }
 
-/* unsigned 64/32 -> 32 divide with u1 < v (Hacker's Delight divlu), using
-   only 32-bit divides: the V810 has no 64-bit divide and libgcc's
-   __divdi3 is slow */
+/* unsigned 64/32 -> 32 divide, u1 < v (Hacker's Delight divlu), with 32-bit
+   divides: libgcc's 64-bit divide is slow */
 static uint32_t divlu(uint32_t u1, uint32_t u0, uint32_t v)
 {
 	const uint32_t b = 65536;
@@ -149,11 +147,10 @@ int32_t vb_div64(int32_t hi, uint32_t lo, int32_t d)
 /* ------------------------------------------------------------------------ */
 /* fixed point */
 
-/* (a << 16) / b, exact, with the V810's 32-bit divide: one divide when a
-   is small, else the integer part and then the 16 fraction bits in as few
-   steps as the divisor's size allows (two for divisors under 256.0). Very
-   large divisors (>= 4096.0) take the long divide. Same results as the
-   64-bit divide, which game logic and demos depend on. */
+/* (a << 16) / b, exact, with 32-bit divides: one when a is small, else the
+   integer part, then the fraction bits as many at a time as the divisor
+   leaves room for (two steps below 256.0); from 4096.0 on, vb_div64. The
+   results equal the 64-bit divide's, which game logic and demos rely on. */
 fixed_t FixedDiv(fixed_t a, fixed_t b)
 {
 	uint32_t ua = D_abs(a), ub = D_abs(b), q, r;
@@ -255,7 +252,7 @@ byte *I_WadBase(void)
 }
 
 /* ------------------------------------------------------------------------ */
-/* globals the 32X layer used to own */
+/* globals the 32X layer defined */
 
 VINT vb_showfps;      /* Options > Video > Show fps */
 int vb_prof[3];       /* this frame's game logic, 3D view, wait for the display (20 us units) */
@@ -279,7 +276,7 @@ extern VINT alwaysrun, handedness;
 void ReadEEProm(void);
 void C_Init(void)
 {
-	ticrate = 4; /* 60 Hz counts from the display's frame interrupt (vbhal.c) */
+	ticrate = 4; /* in 60 Hz counts (vbhal.c) */
 	viewportNum = R_DefaultViewportSize();
 	ticsperframe = MINTICSPERFRAME;
 	detailmode = DETAILMODE_DEFAULT;
@@ -287,8 +284,7 @@ void C_Init(void)
 	alwaysrun = 0;
 	ReadEEProm();
 #ifdef VB_BENCH
-	/* make EXTRA="-DVB_AUTOSTART -DVB_BENCH -DBENCH_LOW=1": the same
-	   code, in Low detail */
+	/* -DBENCH_LOW=1: Low detail */
 	if (vb_bench_cfg[0])
 		lowres = true;
 #endif
@@ -358,9 +354,8 @@ int I_ReadControls(void)
 	if (k & K_LD) b |= BT_DOWN | BT_MOVEDOWN;
 	if (k & K_LL) b |= BT_LEFT | BT_MOVELEFT;
 	if (k & K_LR) b |= BT_RIGHT | BT_MOVERIGHT;
-	/* run, and BT_C: the automap follows the player. Always run (in
-	   levels only, so that letting go of the button doesn't skip an
-	   intermission) makes the button walk */
+	/* run, and BT_C (the automap follows the player). Always run inverts
+	   it in levels only: releasing the button would skip an intermission */
 	{
 		extern int (*mltick)(void);
 		int run = (k & K_RL) != 0;
@@ -375,7 +370,7 @@ int I_ReadControls(void)
 	if (k & K_RD) b |= BT_PWEAPN;
 	if (k & K_A)  b |= BT_A | BT_ATTACK;
 	if (k & K_B)  b |= BT_B | BT_USE;
-	/* X, Y, Z: the 32X buttons of the god mode cheat (paused: X Y Z Up) */
+	/* X, Y, Z: the 32X's buttons of the god mode cheat (menu open: X Y Z Up) */
 	if (k & K_LT) b |= BT_STRAFELEFT | BT_X;
 	if (k & K_RT) b |= BT_STRAFERIGHT | BT_Y;
 	if (k & K_RR) b |= BT_Z;
@@ -419,7 +414,7 @@ void I_Update(void)
 			}
 		}
 		if (vb_showfps) {
-			char buf[64];	/* D_vsnprintf ignores its size argument */
+			char buf[64];
 			D_snprintf(buf, sizeof(buf), "%d.%dFPS %dMS L%d R%d W%d", fps10 / 10, fps10 % 10,
 				(now - frt_last) / 50, vb_prof[0] / 50, vb_prof[1] / 50, vb_prof[2] / 50);
 			I_Print8(0, 0, buf);
@@ -457,7 +452,7 @@ void UpdateBuffer(void)
 }
 
 /* ------------------------------------------------------------------------ */
-/* HUD messages: drawn with the 8x8 font over the view */
+/* HUD messages: in the text font over the view */
 
 #define HUD_NUM_MSGS 2
 static struct { const char *msg; int expire; } hud_msgs[HUD_NUM_MSGS];
@@ -515,10 +510,9 @@ void I_Error(char *error, ...)
 /* main */
 
 #ifdef VB_TIMINGTEST
-/* Hardware timing test (make EXTRA=-DVB_TIMINGTEST): the cycles one
-   instruction adds to a loop of ten, for loads and stores to each kind of
-   memory, mul and branches; then the cycles per instruction of straight
-   code loops of 256 to 1536 bytes, which show the instruction cache. */
+/* Timing test (make EXTRA=-DVB_TIMINGTEST): the cycles an instruction adds
+   to a loop of ten (loads and stores to each memory, mul, branches), then
+   cycles per instruction of code loops of 256 to 1536 bytes (the cache). */
 #define TT_ALU8 "add 1, %0\n\tshl 1, %0\n\tor %0, %0\n\tshr 1, %0\n\tadd 1, %0\n\tmov %0, r10\n\tadd r10, %0\n\tsub r10, %0\n\t"
 #define TT(n, ins) __attribute__((noinline)) static int tt_##n(int k, void *w, void *r, void *v) { int a = 0; \
 	__asm__ volatile ("1:\n\t" TT_ALU8 ins "add -1, %1\n\tbne 1b" : "+r"(a), "+r"(k) : "r"(w), "r"(r), "r"(v) : "r10", "r11", "r12"); return a; }

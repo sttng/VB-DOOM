@@ -46,7 +46,7 @@ def shades(name, pic, pal):
         # darker than the other pictures: the stone is light, and the digits
         # and the face have to stand out on it in four shades
         return w, len(rgb), vw.vb_shades(rgb, gamma=1.6)
-    if name.startswith(('MICRO_', 'CKEY_', 'SKEY_', 'M_DOOM', 'I_', 'O_')):
+    if name.startswith(('MICRO_', 'CKEY_', 'SKEY_', 'M_DOOM', 'O_')):
         # full contrast (the keys are dark blue, red and yellow)
         return w, h, vw.vb_shades(rgb, gamma=0.75, normalize=True)
     return w, h, vw.vb_shades(rgb)

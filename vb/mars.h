@@ -1,7 +1,7 @@
 /*
-  Virtual Boy replacement for mars.h: the secondary-CPU commands are queued
-  in vb_comm4 and executed synchronously by vb_run_secondary(), which
-  the primary calls whenever d32xr would wait for the other CPU.
+  Virtual Boy stand-in for d32xr's mars.h: a job for the second CPU is
+  posted in vb_comm4 and run by vb_run_secondary() (vbsys.c), wherever
+  d32xr would wait for that CPU.
 */
 #ifndef _MARS_H
 #define _MARS_H

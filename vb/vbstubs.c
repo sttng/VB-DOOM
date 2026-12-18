@@ -1,4 +1,4 @@
-/* vbstubs.c - sound/CD/save/misc stubs for the Virtual Boy build */
+/* vbstubs.c - stubs for the 32X's CD, CD audio and Mega Drive calls */
 #include "doomdef.h"
 #include "mars.h"
 #include "vbport.h"
@@ -32,6 +32,4 @@ void I_SetCDFileCache(int length) { }
 void *I_GetCDFileCache(int length) { return NULL; }
 int I_ReadCDDirectory(const char *path, char **pbuf) { return 0; }
 int I_PlayCinematic(const char *fn, void *mem, size_t size, int allowpause) { return 0; }
-
-/* ---- network: vbnet.c ---- */
 

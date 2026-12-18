@@ -55,9 +55,8 @@ extern unsigned char vb_vram_sim[];
 #define ATTR_OPTIMIZE_EXTREME
 
 #define ATTR_NO_INLINE __attribute__((noinline))
-/* code where speed doesn't matter (title, frame loop, benchmark result):
-   vb.ld puts it after all other code, so that changing it doesn't move the
-   rest in the instruction cache */
+/* rarely run code (title, set-up, frame loop): vb.ld puts it last, so
+   changing it doesn't move the rest in the instruction cache */
 #if defined(VIRTUALBOY) && !defined(VBHOST)
 #define ATTR_LATE_CODE __attribute__((section(".latetext"), noinline))
 #else
@@ -595,8 +594,8 @@ extern 	boolean		finale, secretexit;
 
 
 #if defined(VIRTUALBOY) && defined(__v810__)
-/* the V810's mul leaves the product's high word in r30; gcc doesn't know
-   and calls __muldi3 for a 64-bit product, so these spell it out */
+/* the V810's mul leaves the product's high word in r30; gcc doesn't use it
+   (it calls __muldi3), so these do */
 static inline fixed_t FixedMul(fixed_t a, fixed_t b)
 {
 	int hi;
@@ -629,9 +628,8 @@ fixed_t	FixedDiv (fixed_t a, fixed_t b);
 fixed_t IDiv (fixed_t a, fixed_t b);
 #endif
 
-/* FixedDiv(FRACUNIT, b) for b > 0, that is 2^32 / b, with one divide: half
-   the dividend fits the V810's 32-bit divide, the remainder gives the last
-   bit */
+/* FixedDiv(FRACUNIT, b) = 2^32 / b for b > 0, with one 32-bit divide of
+   2^31; the remainder gives the last bit */
 static inline fixed_t FixedRecip(fixed_t b)
 {
 	const uint32_t ub = b;
@@ -1077,8 +1075,8 @@ void M_AddToBox (fixed_t *box, fixed_t x, fixed_t y);
 /*WIPE */
 /*---- */
 
-/* the screen melt (vbdraw.c): I_MeltStart before a loop sets up, I_Melt
-   once the loop's first frame is drawn */
+/* the screen melt (vbdraw.c): I_MeltStart before a loop's set-up, I_Melt
+   after its first frame is drawn */
 void I_MeltStart(void);
 void I_Melt(void);
 void I_ClearBackBuffer(void);
@@ -1172,7 +1170,7 @@ typedef struct
 	short	height;
 	short	depth;		/* 1-5 */
 	short	index;		/* location in palette of color 0 */
-	short	flags,pad2,pad3,pad4;	/* future expansion, flag & 1 == column major, & 2 == add 1 to index, & 4 == mul index by 2, & 8 = has colormap appended, & 16 (VB depth 4) = right eye follows */
+	short	flags,pad2,pad3,pad4;	/* future expansion, flag & 1 == column major, & 2 == add 1 to index, & 4 == mul index by 2, & 8 = has colormap appended */
 	byte	data[8];		/* as much as needed */
 } jagobj_t;
 
@@ -1274,13 +1272,12 @@ void I_LoadFonts(void);
 /*TLS */
 /*================= */
 
-// !!! if this is changed, it must be changed in mars_tls_t too!
+// offsets into vb_tls (vbsys.c's vb_tls_t)
 #define DOOMTLS_BANKPAGE 		0
 #define DOOMTLS_SETBANKPAGEPTR 	4
 #define DOOMTLS_COLUMNCACHE		8
 #define DOOMTLS_COLORMAP		12
 #define DOOMTLS_FRAMEBUFFER		20
-// !!! if this is changed, it must be changed in mars_tls_t too!
 
 extern uint32_t *vb_tls;
 # define I_SetThreadLocalVar(offs,val) (vb_tls[(offs)/4] = (uint32_t)(uintptr_t)(val))

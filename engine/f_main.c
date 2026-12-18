@@ -202,9 +202,30 @@ static const char	endtextstring[] =
 	"  congratulations!";
 #endif
 
+/* the font's object for c (endobj: the small capitals, then . ! - ?) and
+   how far below the line's top it is drawn: the small capitals from the
+   top; ! and ?, a capital's height, 4 rows higher, ending on the same row
+   (as print()). -1: the font lacks c */
+static int F_Glyph(int c, int *dy)
+{
+	*dy = 0;
+	if (c >= 'a' && c <= 'z')
+		return c - 'a';
+	if (c >= 'A' && c <= 'Z')
+		return c - 'A';
+	switch (c)
+	{
+		case '.': return 26;
+		case '!': *dy = -4; return 27;
+		case '-': return 28;
+		case '?': *dy = -4; return 29;
+	}
+	return -1;
+}
+
 /*=============================================== */
 /* */
-/* Print a string in big font - LOWERCASE INPUT ONLY! */
+/* Print a string in big font */
 /* */
 /*=============================================== */
 void F_PrintString1(const char *string)
@@ -215,39 +236,22 @@ void F_PrintString1(const char *string)
 	index = 0;
 	while(string[index])
 	{
-		/* the small capitals from the line's top; ! and ?, a capital's
-		   height, 4 rows higher, ending on the same row (as print()) */
-		dy = 0;
 		switch(string[index])
 		{
 			case ' ':
 				fin->text_x += SPACEWIDTH;
-				val = 30;
-				break;
-			case '.':
-				val = 26;
-				break;
-			case '!':
-				val = 27;
-				dy = -4;
-				break;
-			case '-':
-				val = 28;
-				break;
-			case '?':
-				val = 29;
-				dy = -4;
+				val = -1;
 				break;
 			case '*':
-				val = NUMENDOBJ;
+				val = -1;
 				fin->text_x = STARTX;
 				fin->text_y += BIGSHORT(fin->endobj[0]->height) + 4;
 				break;
 			default:
-				val = string[index] >= 'a' ? string[index] - 'a' : string[index] - 'A';			
+				val = F_Glyph(string[index], &dy);
 				break;
 		}
-		if (val < NUMENDOBJ)
+		if (val >= 0)
 		{
 			DrawJagobj(fin->endobj[val],fin->text_x,fin->text_y + dy);
 			fin->text_x += BIGSHORT(fin->endobj[val]->width);
@@ -284,20 +288,17 @@ static void F_PrintString2(const char* string)
 /*=============================================== */
 static void F_CastPrint(const char *string)
 {
-	int		i,width,chr;
+	int		i,width,chr,dy;
 	
 	width = 0;
 	for (i = 0; string[i]; i++)
-		switch(string[i])
-		{
-			case ' ':
-				width += SPACEWIDTH;
-				break;
-			default:
-				chr = string[i] > 'a' ? string[i] - 'a' : string[i] - 'A';
-				width += BIGSHORT(fin->endobj[chr]->width);
-				break;
-		}
+	{
+		/* as F_PrintString1 advances */
+		if (string[i] == ' ')
+			width += SPACEWIDTH;
+		else if ((chr = F_Glyph(string[i], &dy)) >= 0)
+			width += BIGSHORT(fin->endobj[chr]->width);
+	}
 
 	fin->text_x = 160 - (width >> 1);
 	fin->text_y = 10;

@@ -174,7 +174,7 @@ SFX_TREBLE_DB = 4       # ...by this much: it makes up for the low rate
 
 def resample(smp, rate, out_rate, zeros=10, beta=5.0):
     """samples at rate -> out_rate: windowed sinc (Kaiser), cut off at the
-    lower rate's Nyquist frequency, zeros crossings each side"""
+    lower rate's Nyquist frequency, `zeros` zero crossings each side"""
     import math
     def i0(x):
         s, t, k = 1.0, 1.0, 1

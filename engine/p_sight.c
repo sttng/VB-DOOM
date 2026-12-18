@@ -83,7 +83,7 @@ static boolean PS_CrossLine(sightWork_t *sw, line_t *line, mapvertex_t *v1, mapv
    fixed_t      opentop;
    fixed_t      openbottom;
    i16divline_t divl;
-   fixed_t      slope;
+   fixed_t      slope, frac;
    fixed_t      inum, d2;
    i16divline_t *strace = &sw->strace;
    fixed_t      sightzstart = sw->sightzstart;
@@ -131,18 +131,19 @@ static boolean PS_CrossLine(sightWork_t *sw, line_t *line, mapvertex_t *v1, mapv
    if (openbottom >= opentop)
       return false; // stop
 
-   // intercept fraction along strace is inum / iden
+   // the intercept's fraction along strace, once for both slopes
+   frac = FixedDiv(inum, iden);
 
    if (front->floorheight != back->floorheight)
    {
-      slope = P_SlopeDiv(openbottom - sightzstart, iden, inum);
+      slope = FixedDiv(openbottom - sightzstart, frac);
       if (slope > sw->bottomslope)
          sw->bottomslope = slope;
    }
 
    if (front->ceilingheight != back->ceilingheight)
    {
-      slope = P_SlopeDiv(opentop - sightzstart, iden, inum);
+      slope = FixedDiv(opentop - sightzstart, frac);
       if (slope < sw->topslope)
          sw->topslope = slope;
    }

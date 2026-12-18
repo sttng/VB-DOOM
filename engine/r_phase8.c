@@ -9,7 +9,6 @@
 #include <stdlib.h>
 
 // everything I_DrawSpriteCols and I_DrawMaskedCols need
-// !!! must match sh2_sprite.s !!!
 typedef struct drawsprargs_s
 {
    fixed_t    xfrac;
@@ -39,9 +38,8 @@ void I_DrawSpriteColsC(drawsprargs_t *drawargs, int x, int stopx, unsigned short
 void I_DrawMaskedColsC(drawsprargs_t *drawargs, int x, int stopx, unsigned short *spropening) ATTR_DATA_CACHE_ALIGN;
 
 //
-// C version of I_DrawMaskedColsA in sh2_sprite.s: for each column x in
-// [x, stopx) not yet drawn (maskedcol[x] != OPENMARK), mark it drawn, read
-// the opening, walk the patch posts and call
+// For each column x in [x, stopx) not yet drawn (maskedcol[x] !=
+// OPENMARK): mark it drawn, read the opening, walk the patch posts and call
 // dcol(x, top, bottom, light, frac, iscale, src, 128); the scale changes
 // per column
 //
@@ -95,7 +93,7 @@ void I_DrawMaskedColsC(drawsprargs_t *drawargs, int x, int stopx, unsigned short
       iscale   = 0xffffffffu / spryscale;
       fracbase = FixedMul(-sprtop, iscale);
 
-      // several posts: the pixels' place and the further posts are apart
+      // one post: its pixels at ofs; several: ofs locates them and the rest
       if (post & COLUMN_LAST)
       {
          src = pixels + column->ofs;
@@ -165,6 +163,8 @@ void I_DrawSpriteColsC(drawsprargs_t *drawargs, int x, int stopx, unsigned short
    const fixed_t iscale    = FixedRecip(spryscale); // CALICO_FIXME: -1 in GAS... test w/o.
    const fixed_t fracbase  = FixedMul(-sprtop, iscale);
    unsigned short *opening = spropening + x;
+   const drawcollist_t list = dcol == drawcol ? drawcollist : NULL;
+   colitem_t items[MAXCOLITEMS], *item = items;
 
    do
    {
@@ -189,7 +189,7 @@ void I_DrawSpriteColsC(drawsprargs_t *drawargs, int x, int stopx, unsigned short
       if (COLUMN_EMPTY(post))
          continue;
 
-      // several posts: the pixels' place and the further posts are apart
+      // one post: its pixels at ofs; several: ofs locates them and the rest
       if (post & COLUMN_LAST)
       {
          src = pixels + column->ofs;
@@ -235,8 +235,15 @@ void I_DrawSpriteColsC(drawsprargs_t *drawargs, int x, int stopx, unsigned short
             if (frac < 0)
                frac = 0;
 
-            // CALICO: invoke column drawer
-            dcol(x, top, bottom, light, frac, iscale, src, 128);
+            if (list)
+            {
+               item->src = src, item->frac = frac;
+               item->x = x, item->top = top, item->bottom = bottom;
+               if (++item == items + MAXCOLITEMS)
+                  list(items, MAXCOLITEMS, light, iscale), item = items;
+            }
+            else
+               dcol(x, top, bottom, light, frac, iscale, src, 128);
          }
 
          if (post & COLUMN_LAST)
@@ -245,6 +252,9 @@ void I_DrawSpriteColsC(drawsprargs_t *drawargs, int x, int stopx, unsigned short
          post = *more++;
       } while (1);
    } while (++x < stopx);
+
+   if (item > items)
+      list(items, item - items, light, iscale);
 }
 
 

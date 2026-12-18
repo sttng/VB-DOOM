@@ -1,36 +1,25 @@
 #!/usr/bin/env python3
 """
 mk32xvbwad.py - build the Virtual Boy Doom WAD from the Doom 32X
-Resurrection ROM (d32xr's release, v3.5: maps, textures, flats, skies) and
-data/, converted to the layout the d32xr engine expects:
+Resurrection ROM (d32xr's release, v3.5) and data/.
 
-  * Resurrection's LZSS lumps unpacked
-  * textures and flats reduced to the 16 grey levels of data/greys.json
-    and stored two images per byte (TEXPOOL, FLATPOOL), with shade tables
-    for either nibble (VBCMAP16, VBCMAP8); composite textures (base and
-    decals) made plain, the skies made textures
-  * maps rebuilt by ZokumBSP when it is found (smaller blockmaps); a
-    blockmap list that is the end of a longer one points into it; sidedefs
-    with texture numbers and shared where equal, missing upper and lower
-    textures filled from a neighbour, sectors with flat numbers, linedefs
-    with byte-sized fields and no door special where there is no door; the
-    lumps the engine copies into RAM when a level starts (things, linedefs,
-    sidedefs, subsectors, sectors, reject, blockmap) ZX0-packed, as are
-    the texture definitions (TEXTURE1) and the map list (DMAPINFO)
-  * the 17 maps of the 32X version and Resurrection's Tower of Babel,
-    Episode 3 and Dis, numbered as Resurrection does: MAP01-24 in play
-    order (Tower of Babel 16, Dis 24), then the secret levels Military
-    Base, Fortress of Mystery and Hell Gate (MAP25-27)
+From the ROM, the maps (the 32X version's 17, Tower of Babel, Episode 3 and
+Dis, numbered as Resurrection does: MAP01-24 in play order, then the secret
+levels MAP25-27), textures, flats and skies:
+  * textures and flats reduced to data/greys.json's 16 grey levels, two
+    images per byte (TEXPOOL, FLATPOOL), with shade tables for either
+    nibble (VBCMAP16, VBCMAP8); composite textures made plain, skies made
+    textures
+  * maps: nodes rebuilt by ZokumBSP if found; blockmap lists that end a
+    longer one point into it; sidedefs with texture numbers, shared where
+    equal; missing upper and lower textures taken from a neighbour; sectors
+    with flat numbers; linedefs with byte-sized fields, no door special on
+    one-sided lines; what a level copies into RAM ZX0-packed, as are
+    TEXTURE1 and DMAPINFO
 
-From data/ (data/content.json lists the files in the engine's order):
-sprites (data/sprites in 16 grey levels, S_START/S_END + SPRPOOL +
-POFFSETS: the 32X's, and Resurrection's player frames, side and back
-views and Cyberdemon, made by mksprites.py, and SNES Doom's Spider
-Mastermind), the palette (data/palette.png)
-and grey levels (data/greys.json), the status bar, menu graphics and sound
-effects (data/graphics, data/sounds, made by mkres.py) and music
-(data/music, through it2vb.py). The title screen shows M_DOOM over the
-fire (engine/m_fire.c), as DMAPINFO's titlePage.
+From data/ (content.json lists the files in WAD order): sprites (SPRPOOL,
+POFFSETS), palette, grey levels, interface pictures, sound effects, and
+music (through it2vb.py).
 
 usage: mk32xvbwad.py resurrection.32x out.wad
 """
@@ -280,9 +269,9 @@ def nibble_pool(images, place):
     return bytes(pool)
 
 # ---------------------------------------------------------------------------
-# ROM-ready level data for the VB engine: the engine points straight at
-# vertexes, segs and nodes instead of copying them into the zone, and takes
-# blockmap and reject as they are
+# level data in the VB engine's own forms: the engine points straight at
+# vertexes and nodes in ROM, and takes segs, blockmap and reject into the
+# zone as they are
 
 BOXTOP, BOXBOTTOM, BOXLEFT, BOXRIGHT = 0, 1, 2, 3
 
@@ -574,15 +563,15 @@ MAPLUMPS = ['THINGS', 'LINEDEFS', 'SIDEDEFS', 'VERTEXES', 'SEGS',
             'SSECTORS', 'NODES', 'SECTORS', 'REJECT', 'BLOCKMAP']
 # copied into RAM (or read once) when a level starts, so they can be stored
 # ZX0-packed; the others are read from ROM while playing
-PACKED_MAPLUMPS = {'THINGS', 'LINEDEFS', 'SIDEDEFS', 'SSECTORS', 'SECTORS', 'REJECT', 'BLOCKMAP'}
+PACKED_MAPLUMPS = {'THINGS', 'LINEDEFS', 'SIDEDEFS', 'SEGS', 'SSECTORS', 'SECTORS', 'REJECT', 'BLOCKMAP'}
 
 # pictures stored ZX0-packed where that is smaller: the status bar (copied
 # once into VRAM characters) and its minus sign, percent sign and keys
 # (copied into the zone); the start-up screen and the logo (copied into
-# the zone while shown); Nightmare's
-# picture and the menu cursor (unpacked into the zone while drawn,
-# DrawJagobjLump). Not the big numbers: the menus and the intermission read
-# their widths in place (W_POINTLUMPNUM, which unpacks into the back buffer)
+# the zone while shown); Nightmare's picture and the menu cursor (unpacked
+# into the zone while drawn, DrawJagobjLump). Not the big numbers: the menus
+# and the intermission read their widths in place (W_POINTLUMPNUM, which
+# unpacks into the back buffer)
 PACKED_GRAPHICS = {'STBAR', 'MINUS', 'PERCENT'} \
     | {k + c for k in ('CKEY_', 'SKEY_') for c in 'BYR'} \
     | {'VBALIGN', 'VBMARK', 'M_DOOM'} \
@@ -659,6 +648,15 @@ def engine_names():
     anims = re.findall(r'\{\s*(true|false),\s*"(\w+)",\s*"(\w+)"\s*\}', src('p_spec.c').split('animdefs[] =')[1])
     return sounds, sprites, switches, [(t == 'true', e, st) for t, e, st in anims]
 
+def engine_frames():
+    """the sprite frames the engine's states show: {sprite: frame letters}"""
+    import re
+    shown = {}
+    info = open(os.path.join(ENGINE, 'info.c')).read()
+    for spr, frame in re.findall(r'STATE\(SPR_(\w{4}),\s*(\d+),', info):
+        shown[spr] = shown.get(spr, '') + chr(ord('A') + (int(frame) & 0x7fff))
+    return shown
+
 def used_images(texnames, flatnames, used_tex, used_flat, switches, anims):
     """add the switch partners and whole animation ranges of what the maps
     use, as P_InitSwitchList and P_InitPicAnims pair them"""
@@ -689,15 +687,15 @@ def res_picture(path):
     return vw.vbobj(w, h, [[None if c is None else (max(c) + 42) // 85 for c in r] for r in rows])
 
 def msg_font(path, chars):
-    """the text font (messages, help, warning): a PNG of the glyphs in the
-    four shades with their black outlines, left to right in the order of
-    chars, a transparent column between two; 9 rows: outline only on rows
-    0 and 8, the fill on rows 1-7 (a capital's on 2-6). The lump keeps the
-    fill only, the engine draws
-    the outline around it: the first character's code, the number of
-    characters, then a byte each: its width in columns (0: none), then a
-    16-bit little-endian word per column, 2 bits per row (rows 1-7 of the
-    PNG, the top row in the low bits), the shade or 0 where there is no fill"""
+    """the text font (messages, help): a PNG of the glyphs in the four
+    shades with their black outlines, left to right in the order of chars,
+    a transparent column between two; 9 rows: outline only on rows 0 and 8,
+    the fill on rows 1-7 (a capital's on 2-6). The lump keeps the fill
+    only, the engine draws the outline around it: the first character's
+    code, the number of characters, then a byte each: its width in columns
+    (0: none), then a 16-bit little-endian word per column, 2 bits per row
+    (rows 1-7 of the PNG, the top row in the low bits), the shade or 0
+    where there is no fill"""
     w, h, rows = read_png(path, alpha=True)
     assert h == 9, '%s: 9 rows, not %d' % (path, h)
     px = [[None if c is None else (max(c) + 42) // 85 for c in r] for r in rows]
@@ -769,7 +767,7 @@ def main():
     ap.add_argument('--music', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'music'),
                     help='folder with the D_*.it modules (default: data/music); "" for no music')
     ap.add_argument('--zokumbsp', default='zokumbsp',
-                    help='ZokumBSP executable for smaller maps (default: from PATH); "" for none')
+                    help='ZokumBSP executable, to rebuild the nodes (default: from PATH); "" for none')
     ap.add_argument('--salvador', default='salvador',
                     help='salvador executable, the ZX0 packer (default: from PATH)')
     a = ap.parse_args()
@@ -816,8 +814,8 @@ def main():
     out.add('VBCMAP16', b'')   # filled in once the images are read
     cmidx = len(out.lumps) - 1
     out.add('VBCMAP8', b'')
-    # the interface pictures, in content.json's order (the
-    # engine counts some from the first of a group)
+    # the interface pictures, in content.json's order (the engine counts
+    # some from the first of a group)
     resnames = [nm for nm, _ in res]
     ds0, ds1 = resnames.index('DS_START'), resnames.index('DS_END')
     for nm, d in res[:ds0]:
@@ -867,7 +865,7 @@ def main():
     switch_tex = {nm.upper().encode() for pair in switches for nm in pair}
     for mn, lumps in pcmaps:
         maps.append(int(mn[3:]))
-        # ROM-ready formats
+        # the engine's formats
         verts = [struct.unpack('<hh', lumps['VERTEXES'][p:p+4]) for p in range(0, len(lumps['VERTEXES']), 4)]
         if not lumps.pop('compact', False):
             lumps['SEGS'] = vb_segs(lumps['SEGS'])
@@ -995,7 +993,7 @@ def main():
     # read once, at start-up (G_LoadMaplist): stored ZX0-packed
     out.add('DMAPINFO', vw.Packed(''.join(mapinfo).encode()))
 
-    # sound effects: id's originals
+    # sound effects (data/sounds), as content.json lists them
     out.add('DS_START')
     sbytes = 0
     for nm, d in res[ds0 + 1:ds1]:
@@ -1005,9 +1003,9 @@ def main():
         sbytes += len(d)
     out.add('DS_END')
 
-    # music: Impulse Tracker modules replayed on host, stored as VSU register
-    # streams (tools/it2vb.py), a song that is the same as another as that
-    # one; waves shared by all songs
+    # music: Impulse Tracker modules replayed on the PC, stored as VSU
+    # register streams (tools/it2vb.py); a song the same as an earlier one
+    # points at it; waves shared by all songs
     if a.music and os.path.isdir(a.music):
         import it2vb
         names = ['D_E1M%d' % i for i in range(1, 10)] + ['D_E2M%d' % i for i in (1, 2, 3, 4, 6, 7, 8, 9)] + \

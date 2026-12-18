@@ -1,14 +1,9 @@
 /*
-  Virtual Boy replacement for marshw.h.
-
-  d32xr is written for two SH-2 CPUs talking through the 32X COMM
-  registers and using the SH-2 hardware divider. The Virtual Boy has one
-  V810, so:
-   - COMM registers are plain variables, "secondary CPU" jobs are run
-     synchronously by the primary (see mars.h)
-   - the SH-2 divide unit is emulated by vb_divu_*() accessors so the
-     engine code that writes DVSR/DVDNTH/DVDNTL and reads the quotient
-     later keeps working unchanged
+  Virtual Boy stand-in for d32xr's marshw.h. d32xr runs on two SH-2s that
+  talk through the 32X's COMM registers and divide with the SH-2's divide
+  unit. Here the COMM registers are variables, the second CPU's jobs run on
+  the one V810 (mars.h), and the divide unit's registers are accessors
+  (vb_divu_*) that divide when the engine reads the quotient.
 */
 #ifndef _MARSHW_H
 #define _MARSHW_H
@@ -37,10 +32,9 @@ int32_t vb_div64(int32_t hi, uint32_t lo, int32_t d);
 extern const uint8_t vb_bitlen8[256];
 enum { VB_DIVU_IDLE, VB_DIVU_WANT32, VB_DIVU_WANT64, VB_DIVU_HAVE64, VB_DIVU_HAVE32 };
 
-/* The unit's 64/32 divide, (hi:lo) / dvsr with its saturation. The
-   renderer's dividends are below 2^40, which the V810's 32-bit divide
-   handles in one or two steps; anything else takes the long divide (some
-   400 cycles). Code that doesn't need the registers calls this directly. */
+/* The unit's 64/32 divide, (hi:lo) / dvsr, saturating. The renderer's
+   dividends are below 2^40: one or two 32-bit divides; anything else takes
+   vb_div64 (some 400 cycles). Also called directly. */
 static inline int32_t vb_divu64(int32_t hi, uint32_t lo, int32_t dvsr)
 {
 	const uint32_t h = hi, d = dvsr;
@@ -50,17 +44,16 @@ static inline int32_t vb_divu64(int32_t hi, uint32_t lo, int32_t dvsr)
 			return q > 0x7fffffffu ? 0x7fffffff : q;
 		}
 		if (h < 256 && h < (d >> 17)) {
-			/* 40/32 bit divide in one hardware divide: drop the low s bits
-			   of dividend and divisor (divisor keeps >= 16 significant bits,
-			   so the quotient is good to ~1/65536). Deterministic, so shared
-			   vertices still project to the same column. */
+			/* 40/32 bits in one divide: drop the low sh bits of both (the
+			   divisor keeps 16 or more, so the quotient is good to about
+			   1/65536). Deterministic: shared vertices project alike. */
 			const int sh = vb_bitlen8[h];
 			const uint32_t q = ((h << (32 - sh)) | (lo >> sh)) / (d >> sh);
 			return q > 0x7fffffffu ? 0x7fffffff : q;
 		}
 		if (h < 128) {
-			/* a small divisor (below 2^24 here): exact, by long division
-			   with the dividend's top 32 bits first and its last 7 after */
+			/* a divisor below 2^24 here: exact, by long division, the
+			   dividend's top 32 bits first, then its last 7 */
 			const uint32_t n = (h << 25) | (lo >> 7);
 			const uint32_t q = n / d, r = n - q * d;
 			if (q >= (1u << 24))
@@ -71,8 +64,7 @@ static inline int32_t vb_divu64(int32_t hi, uint32_t lo, int32_t dvsr)
 	return vb_div64(hi, lo, dvsr);
 }
 
-/* inline so that the compiler can fold the state machine away at each
-   call site; the common (hi == 0) case is a single 32-bit divide */
+/* inline, so the compiler folds the state machine away at each use */
 static inline int32_t *vb_divu_sr(void) { vb_divu.state = VB_DIVU_WANT32; return &vb_divu.dvsr; }
 static inline int32_t *vb_divu_hi(void) { vb_divu.state = VB_DIVU_WANT64; return &vb_divu.hi; }
 static inline int32_t *vb_divu_lo(void)

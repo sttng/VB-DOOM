@@ -99,7 +99,7 @@ void P_XYMovement(mobj_t *mo)
          if(mo->flags & MF_SKULLFLY)
          {
             mo->extradata = LPTR_TO_SPTR(w.hitthing);
-            mo->latecall = LC_SKULL_BASH;
+            P_SetLateCall(mo, LC_SKULL_BASH);
             return;
          }
 
@@ -108,11 +108,11 @@ void P_XYMovement(mobj_t *mo)
          {
             if(w.ceilingline && w.ceilingline->sidenum[1] >= 0 && *(int8_t *)&LD_BACKSECTOR(w.ceilingline)->ceilingpic == -1)
             {
-               mo->latecall = LC_REMOVE_MOBJ;
+               P_SetLateCall(mo, LC_REMOVE_MOBJ);
                return;
             }
             mo->extradata = LPTR_TO_SPTR(w.hitthing);
-            mo->latecall = LC_MISSILE_HIT;
+            P_SetLateCall(mo, LC_MISSILE_HIT);
             return;
          }
 
@@ -185,7 +185,7 @@ void P_ZMovement(mobj_t *mo)
       mo->z = mo->floorz; // hit the floor
       if((mo->flags & MF_MISSILE) && !(mo->flags & MF_NOCLIP))
       {
-         mo->latecall = LC_EXPLODE_MISSILE;
+         P_SetLateCall(mo, LC_EXPLODE_MISSILE);
          return;
       }
    }
@@ -212,7 +212,7 @@ void P_ZMovement(mobj_t *mo)
       }
 
       if((mo->flags & MF_MISSILE) && !(mo->flags & MF_NOCLIP))
-         mo->latecall = LC_EXPLODE_MISSILE;
+         P_SetLateCall(mo, LC_EXPLODE_MISSILE);
    }
 }
 
@@ -261,9 +261,8 @@ void P_RunMobjBase2(void)
     for (mo = SPTR_TO_NNLPTR(mobjhead.next); mo != (void*)&mobjhead; mo = SPTR_TO_NNLPTR(next))
     {
         next = mo->next;	/* in case mo is removed this time */
-        /* things with nothing to do this tic (decorations that never
-           animate, corpses at rest) skip the call: P_MobjThinker would
-           only test the same fields */
+        /* things with nothing to do (decorations that never animate,
+           corpses at rest) skip the call */
         if (mo->tics == -1 && ((mo->flags & MF_STATIC) ||
             (!(mo->momx | mo->momy | mo->momz) && mo->z == mo->floorz && mo->latecall == LC_NONE)))
             continue;
@@ -281,11 +280,17 @@ void P_RunMobjBase2(void)
 ===================
 */
 
+boolean p_latecalls;
+
 void P_RunMobjLate(void)
 {
     mobj_t* mo, *targ;
     SPTR next;
 
+    // most tics have none
+    if (p_latecalls)
+    {
+    p_latecalls = false;
     for (mo = SPTR_TO_NNLPTR(mobjhead.next); mo != (void*)&mobjhead; mo = SPTR_TO_NNLPTR(next))
     {
         next = mo->next;	/* in case mo is removed this time */
@@ -312,6 +317,7 @@ void P_RunMobjLate(void)
             }
             mo->latecall = LC_NONE;
         }
+    }
     }
 
     /* move entities, removed this frame, from limbo to free list */

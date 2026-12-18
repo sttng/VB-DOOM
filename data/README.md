@@ -10,32 +10,32 @@
 | `greys.json` | The 16 grey levels of walls, floors and sprites |
 | `music/` | Music, see `music/README.md` |
 
-All is converted to the Virtual Boy's formats already. The sprites and
-palette are based on the Doom 32X ROM's, the player's and the item respawn
-fog's frames, the monsters' and the player's side and back views and the
-Cyberdemon (at 0.85 of its size) on Doom 32X Resurrection's (d32xr's
-release, v3.5); `tools/mksprites.py doom32x.32x resurrection.32x` makes
-them, and `greys.json`, again. The Spider Mastermind's (`spid*`) are the
-SNES Doom cartridge's (USA, 1995), their colours matched to Doom's palette
-and reduced to the same grey levels; `mksprites.py` keeps them and their
-`content.json` entries. The interface pictures and
-sounds are based on Resurrection's; `tools/mkres.py resurrection.32x`
-makes them again. The menu font (`graphics/char_*.png`) is DBIGFU from
-"Improved DBigFont + Variants" (Doom's menu font as ZDoom's big font, by
-randi, edited by Jimmy, some large capitals by Eriance; the glyphs id
-Software's), its outline black, its fill dithered in 2/3 and full red. Its
-capitals, `'`, `!` and `?` start one row above the font's first row, its
-small capitals, `.` and `-` at the font's fourth row (the engine draws
-them 4 rows lower). The big digits, `%` and `-`
-(`graphics/num_*.png`, `percent.png`, `minus.png`: the status bar, the
-menus and the intermission) are drawn for this port in the font's style,
-converted the same way, with the same empty row on top. Nightmare!
-(`graphics/skill4.png`) is in the font's style, its letters the font's
-with icicles, converted the same way (its brightness matched to the
-font's), with the same empty row on top. The alignment screen's pieces are
-VUEngine-Plugins'
-AdjustmentScreenNintendo (MIT licence, `graphics/LICENSE-VUEngine.txt`):
-the logo on its panel, and the corner mark.
+All is converted to the Virtual Boy's formats already. Sources:
+
+- **Sprites, palette** (`tools/mksprites.py doom32x.32x resurrection.32x`
+  makes them and `greys.json` again): the Doom 32X ROM's; from Doom 32X
+  Resurrection (d32xr's release, v3.5) the player's and the item respawn
+  fog's frames, the monsters' and the player's side, diagonal and back
+  views, and the Cyberdemon (at 0.85 of its size); frames no state shows
+  left out. The Spider Mastermind (`spid*`) is the SNES Doom cartridge's
+  (USA, 1995), its colours matched to Doom's palette and reduced to the
+  same grey levels; `mksprites.py` keeps it and its `content.json` entries.
+- **Sounds and interface pictures** not `own` or `plain` in `content.json`:
+  Resurrection's (`tools/mkres.py resurrection.32x` makes them again).
+- **Menu font** (`graphics/char_*.png`): DBIGFU from "Improved DBigFont +
+  Variants" (Doom's menu font as ZDoom's big font, by randi, edited by
+  Jimmy, some large capitals by Eriance; the glyphs id Software's), its
+  outline black, its fill dithered in 2/3 and full red. The capitals, `'`,
+  `!` and `?` have an empty top row; the small capitals, `.`, `-` and `:`
+  don't, and the engine draws them 4 rows lower.
+- **Big digits**, `%` and `-` (`graphics/num_*.png`, `percent.png`,
+  `minus.png`: the status bar, the menus and the intermission): drawn for
+  this port in the font's style, converted the same way, with the same
+  empty top row. Nightmare! (`graphics/skill4.png`): the font's letters
+  with icicles, converted the same way, with the same empty top row.
+- **Alignment screen** (`vbalign.png`, the logo on its panel, and
+  `vbmark.png`, the corner mark): VUEngine-Plugins' AdjustmentScreenNintendo
+  (MIT licence, `graphics/LICENSE-VUEngine.txt`).
 
 `graphics/stbar.png` is edited by hand (the labels): `mkres.py` would
 overwrite it with the converted original.
@@ -88,7 +88,7 @@ One entry per lump, in WAD order:
 
 ## Order
 
-The engine finds most lumps by name, but for six groups it finds the
+The engine finds most lumps by name, but for five groups it finds the
 first lump by name and the rest by counting on from it. Inside these
 groups the order must stay as it is:
 
@@ -97,14 +97,14 @@ groups the order must stay as it is:
 | `MINUS` | 1-10: `NUM_0`-`NUM_9`, 11: `PERCENT`, 12-14: `CKEY_B/Y/R`, 15-17: `SKEY_B/Y/R` |
 | `NUM_0` | 0-9: the digits |
 | `MICRO_0` | 0-9: digits, 10-16: `MICRO_10`-`16` = letters I, K, S, slash, B, R, C |
-| `CHAR_065` | 0-25: A-Z, 26-51: a-z, 52: `.`, 53: `!`, 54: `-`, 55: `?`, 56: `'` |
+| `CHAR_065` | 0-25: A-Z, 26-51: a-z, 52: `.`, 53: `!`, 54: `-`, 55: `?`, 56: `'`, 57: `:` |
 | `FACE00` | 0-41: the faces, 42-47: `STSPLAT0`-`5` (death) |
 
 The font's lumps `CHAR_123`-`CHAR_125` hold `.`, `!` and `-`, not `{ | }`;
-`CHAR_063` (`?`) and `CHAR_039` (`'`) come last. The skill names and the
-intermission's words are words in this font, but Nightmare! is its own
-picture, `SKILL4`. The ammo panel uses the micro letters B, S, C, R (14,
-12, 16, 15) and the slash (13).
+`CHAR_063` (`?`), `CHAR_039` (`'`) and `CHAR_058` (`:`) come last. The
+skill names and the intermission's words are words in this font, but
+Nightmare! is its own picture, `SKILL4`. The ammo panel uses the micro
+letters B, S, C, R (14, 12, 16, 15) and the slash (13).
 
 Sprites go between `S_START` and `S_END`, in any order (the engine finds
 them by name), a `same` entry after the one it names. A sprite's name ends
@@ -114,7 +114,8 @@ other side (7). A frame shows eight views (1 front, then round to 8) if
 it has a diagonal one (2, 4, 6, 8), else four (1 front, 3 and 7 sides, 5
 back), and a thing seen from in between shows the nearest; a view without
 a lump shows the frame's `0` lump, here the front. The Zombieman, Shotgun
-Guy, Imp, Demon and Spectre, Cacodemon and Lost Soul have eight views,
-the player, the Baron of Hell and the Cyberdemon four. All other lumps (`STBAR`, `I_*`, `M_DOOM`, `M_SKULL1/2`,
-`O_*`, `VBALIGN`, `VBMARK`) can go anywhere. Sounds go anywhere
-between `DS_START` and `DS_END`.
+Guy, Imp, Demon and Spectre, Cacodemon, Lost Soul and Baron of Hell have
+eight views, the player and the Cyberdemon four. All other lumps
+(`STBAR`, `SKILL4`, `M_DOOM`, `M_SKULL1/2`, `O_*`, `MSGFONT`, `VBALIGN`,
+`VBMARK`) can go anywhere. Sounds go anywhere between `DS_START` and
+`DS_END`.

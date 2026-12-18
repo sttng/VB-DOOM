@@ -37,14 +37,9 @@
 #define	MELEERANGE		(70*FRACUNIT)
 #define	MISSILERANGE	(32*64*FRACUNIT)
 
-// Returns (h << FRACBITS) / frac, where frac = (num << FRACBITS) / den is the
-// fractional intercept point along the trace. The two shifts cancel, so this is
-// h * den / num: a single 64/32 divide instead of computing frac first.
-static ATTR_FORCE_INLINE
-fixed_t P_SlopeDiv(fixed_t h, int32_t den, int32_t num)
-{
-   return FixedDiv(h, FixedDiv(num, den));
-}
+// a mobj's latecall, for P_RunMobjLate; p_latecalls tells it that one is set
+extern boolean p_latecalls;
+#define P_SetLateCall(mo, lc) do { (mo)->latecall = (lc); p_latecalls = true; } while (0)
 
 
 typedef enum
@@ -118,8 +113,8 @@ void	P_ResetResp(player_t* p);
 ===============================================================================
 */
 
-/* list heads are referenced through 16-bit SPTRs, so they must live in the
-   SPTR window (VIP memory) like the zone */
+/* list heads are reached through 16-bit SPTRs: they must be in the SPTR
+   window (VIP memory), like the zone */
 #include "vbport.h"
 #define mobjhead           (((degenmobj_t *)VB_SPTR_GLOBALS)[0])
 #define freemobjhead       (((degenmobj_t *)VB_SPTR_GLOBALS)[1])

@@ -31,6 +31,7 @@ drawspan_t drawspan[2];
 drawcol_t draw4bcol;
 drawcol_t draw4bcolnpo2;
 drawwallrun_t drawwallrun;
+drawcollist_t drawcollist;
 boolean drawspan_lowres;
 
 /*===================================== */
@@ -205,7 +206,7 @@ struct subsector_s *R_PointInSubsector (fixed_t x, fixed_t y)
 
 /*============================================================================= */
 
-/* rendered sizes; every rendered pixel is 2x2 on the VB screen */
+/* rendered sizes; a rendered pixel is 2x2 on the VB screen (4x2 in Low detail) */
 const VINT viewports[][3] = {
 	{ 128, 64, false },
 	{ 160, 80, false },
@@ -317,6 +318,7 @@ void R_SetDrawFuncs(boolean finale)
 		draw4bcol = I_DrawColumnNoDraw;
 		draw4bcolnpo2 = I_DrawColumnNoDraw;
 		drawwallrun = NULL;
+		drawcollist = NULL;
 		drawspan_lowres = false;
 		goto done;
 	}
@@ -328,6 +330,7 @@ void R_SetDrawFuncs(boolean finale)
 	{
 		drawcol = I_DrawColumnLow;
 		drawwallrun = I_DrawWallRunLow;
+		drawcollist = I_DrawColumnListLow;
 		draw4bcol = I_Draw4bColumnLow;
 		drawcolnpo2 = I_DrawColumnNPo2Low;
 		draw4bcolnpo2 = I_Draw4bColumnNPo2Low;
@@ -347,6 +350,7 @@ void R_SetDrawFuncs(boolean finale)
 	{
 		drawcol = I_DrawColumn;
 		drawwallrun = I_DrawWallRun;
+		drawcollist = I_DrawColumnList;
 		draw4bcol = I_Draw4bColumn;
 		drawcolnpo2 = I_DrawColumnNPo2;
 		draw4bcolnpo2 = I_Draw4bColumnNPo2;
@@ -1061,7 +1065,6 @@ void R_RenderPlayerView(int displayplayer)
 	int t_bsp, t_prep, t_segs, t_planes, t_sprites, t_total;
 	boolean drawworld = !(players[consoleplayer].automapflags & AF_ACTIVE);
 	sector_t *vissectors_[MAXVISSSEC+1];
-	// aligned to the SH-2 cache line, so clearing its cache lines touches nothing else
 	__attribute__((aligned(16)))
 	int16_t planecols_[SCREENWIDTH*2];
 

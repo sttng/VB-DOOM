@@ -24,17 +24,14 @@
   SOFTWARE.
 */
 
-/* The title screen on the Virtual Boy: the title picture (DMAPINFO's
-   titlePage) at twice its size, and in front of it, in 3D, Doom's fire
-   (PSX Doom's, as Fabien Sanglard describes it and the 32X version draws
-   it) along the bottom, until gameinfo.stopFireTime (60 Hz tics; 0: no
-   fire).
+/* The title screen: the title picture (DMAPINFO's titlePage) at twice its
+   size and, in front of it in 3D, PSX Doom's fire (as the 32X draws it)
+   along the bottom until gameinfo.stopFireTime (60 Hz tics; 0: no fire).
 
-   The fire is a grid of 2x2-pixel cells holding heat 0..FIRE_COLS-1, the
-   bottom row always the hottest. Each frame moves the heat one cell up,
-   cooling it by 0-2 and drifting it 1 cell right to 2 left at random.
-   Every flip clears the framebuffer, so each frame draws it all. The
-   grid and tables are in the 3D view's image (WRAM), idle here. */
+   The fire is a grid of 2x2-pixel cells of heat 0..FIRE_COLS-1, the bottom
+   row the hottest. Each frame the heat moves a cell up, cooling by 0-2 and
+   drifting 1 cell right to 2 left at random. Flips clear the framebuffer,
+   so each frame draws it all. Grid and tables are in vb_img, idle here. */
 
 #include "doomdef.h"
 #include "mars.h"
@@ -55,8 +52,8 @@ typedef struct {
 	int8_t drift[16];		/* random 4 bits -> where the heat goes, */
 	int8_t cool[16];		/* and how much it cools */
 	uint8_t pair[2][FIRE_COLS << 5];	/* [right column][heat << 5 | heat below]:
-					   the two cells' 2x2 dither blocks, one
-					   screen column's byte */
+					   two cells' dither blocks, a screen
+					   column's byte */
 	int8_t pix[FIRE_W * (FIRE_H + 1)];	/* a row above the grid takes the top row's heat */
 } m_fire_t;
 
@@ -102,9 +99,9 @@ ATTR_LATE_CODE void I_InitMenuFire(jagobj_t *titlepic)
 		f->cool[i] = ((i >> 2) & 1) + (i >> 3);
 	}
 
-	/* brightness n (0..12) in proportion to the heat, not by the 32X's fire
-	   colours (their brightness hardly changes from red to yellow): n/4 in
-	   each pixel, the rest top left, bottom right, top right */
+	/* brightness n (0..12) in proportion to the heat (the 32X's colours
+	   hardly change in brightness from red to yellow): n/4 in each pixel,
+	   the rest top left, bottom right, top right */
 	for (i = 0; i < FIRE_COLS; i++)
 	{
 		int n = (i * 24 + FIRE_COLS - 1) / (2 * (FIRE_COLS - 1)), b = n >> 2, e = n & 3;
@@ -198,8 +195,8 @@ ATTR_LATE_CODE void I_DrawMenuFire(void)
 		return;
 	vb_wait_back();
 
-	/* the picture, each pixel 2x2, down to the fire's top (2-bit; the
-	   buffer is clear, so just its pixels) */
+	/* the picture, each pixel 2x2, down to the fire's top (the buffer is
+	   clear: no mask needed) */
 	pic = f->pic;
 	if (pic && BIGSHORT(pic->depth) == 2)
 	{
@@ -227,10 +224,10 @@ ATTR_LATE_CODE void I_DrawMenuFire(void)
 		return;
 	fire_spread(f, I_GetTime() - f->start > f->stop);
 
-	/* the fire in front of it: the right eye's FIRE_POP cells further left
-	   (wrapping round, as the fire's drift does). Four cell rows per
-	   halfword of a screen column; only those that aren't black, and in
-	   the top one, which the picture may reach, only the cells that burn */
+	/* the fire in front: the right eye's FIRE_POP cells further left
+	   (wrapping, as the drift does). Four cell rows per halfword of a
+	   column; only those not black, and in the top one, which the picture
+	   may reach, only the burning cells */
 	for (e = 0; e < 2; e++)
 	{
 		uint8_t *fb = (e ? vb_back_r : vb_back_l) + FIRE_Y / 4;
