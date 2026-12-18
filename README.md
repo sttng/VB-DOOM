@@ -9,8 +9,8 @@ Claude.ai.
 1. Build sttng/v810-gcc (its scripts need autoconf: on Ubuntu,
    `sudo apt install autoconf`) and put its `bin` in `PATH`, or pass
    `V810=/path/to/bin/v810-` to make.
-2. Build salvador (github.com/emmanuel-marty/salvador, v1.4.2, commit
-   1662b62), the ZX0 packer, and put it in `PATH`, or pass `--salvador path`.
+2. `make salvador` builds the ZX0 packer the WAD builder uses
+   (`tools/salvador`).
 3. Optional: build ZokumBSP (github.com/zokum-no/zokumbsp, commit 22af6de;
    later ones don't build on Linux) and put it in `PATH`, or pass
    `--zokumbsp path`. It rebuilds the maps' nodes: 0.2% faster, but the WAD
@@ -126,8 +126,9 @@ Join Game. Start cancels the wait.
   (`crt0.s`), the WAD in the ROM (`wad.s`), code placement (`vb.ld`), and
   stand-ins for the 32X's headers (`mars.h`, `marshw.h`, `stdatomic.h`).
 - `tools/`: the WAD builder (`mk32xvbwad.py`, with `jagwad.py`, `vbwad.py`,
-  `pngfile.py`), the converters that made `data/` (`mksprites.py`;
-  `mkres.py` with `imaadpcm.py`) and the music converter (`it2vb.py`).
+  `pngfile.py`, and the ZX0 packer salvador in `salvador/`), the converters
+  that made `data/` (`mksprites.py`; `mkres.py` with `imaadpcm.py`) and the
+  music converter (`it2vb.py`).
 - `data/`: sprites, interface pictures, sound effects, their order
   (`content.json`), palette, grey levels and music.
 - `host/`: the PC test build.
@@ -211,3 +212,16 @@ a busier place (`-DBENCH_AT=-224,-3232,0`) and 8.5 fps among the monsters
 of Military Base (`-DVB_STARTMAP=25 -DBENCH_AT=-576,64,0`). Options > Video
 > Show fps shows the average fps, then the frame's time, game logic (L), 3D
 view (R) and wait for the display (W) in ms.
+
+## License
+
+All original code, as well as code derived from the 3DO source code, is
+available under the MIT license. Code taken from Jaguar DOOM is still under
+the original license for that release, which is not compatible with free
+software licenses (a source file without a license header stating otherwise
+is probably covered by the Jaguar DOOM source license). The rights to the
+Jaguar DOOM source code are detailed in id Software's license agreement:
+see `license.txt`.
+
+`tools/salvador` keeps its own licenses (zlib; `src/matchfinder.c` CC0;
+libdivsufsort MIT): see `tools/salvador/README.md`.

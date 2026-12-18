@@ -770,12 +770,14 @@ def main():
                     help='folder with the D_*.it modules (default: data/music); "" for no music')
     ap.add_argument('--zokumbsp', default='zokumbsp',
                     help='ZokumBSP executable, to rebuild the nodes (default: from PATH); "" for none')
-    ap.add_argument('--salvador', default='salvador',
-                    help='salvador executable, the ZX0 packer (default: from PATH)')
+    built = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'build', 'salvador')
+    ap.add_argument('--salvador', default=built if os.path.exists(built) else 'salvador',
+                    help='salvador executable, the ZX0 packer (default: build/salvador, which make salvador builds, '
+                         'else from PATH)')
     a = ap.parse_args()
     vw.SALVADOR = shutil.which(a.salvador)
     if not vw.SALVADOR:
-        sys.exit('salvador (the ZX0 packer, github.com/emmanuel-marty/salvador) not found: put it in PATH or pass --salvador')
+        sys.exit('salvador (the ZX0 packer) not found: make salvador builds it, or pass --salvador')
     r = JagWad(extract_iwad(a.res))
     # data/: the interface pictures (PNG), sound effects (WAVE), sprites
     # (PNG, in S_START..S_END), palette and grey levels

@@ -51,6 +51,13 @@ build/vbdoom.vb: build/vbdoom.elf
 	$(OBJCOPY) -O binary --gap-fill 0xff $< $@
 	@ls -la $@
 
+# the ZX0 packer the WAD builder uses (tools/salvador)
+SALVADOR_SRCS := $(wildcard tools/salvador/src/*.c tools/salvador/src/libdivsufsort/lib/*.c)
+salvador: build/salvador
+build/salvador: $(SALVADOR_SRCS)
+	@mkdir -p build
+	gcc -O3 -Itools/salvador/src/libdivsufsort/include -Itools/salvador/src $(SALVADOR_SRCS) -o $@
+
 # host test build (32-bit x86)
 HOST_OBJS := $(patsubst %.c,build/host/%.o,$(ENGINE_SRCS) vb/vbsys.c vb/vbdraw.c vb/vbstubs.c vb/vbsave.c vb/vbsound.c vb/vbnet.c host/hostmain.c)
 build/host/%.o: %.c $(HOSTSTAMP)
