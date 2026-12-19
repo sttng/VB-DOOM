@@ -4,6 +4,8 @@
 Virtual Boy, built with sttng/v810-gcc. Ported with heavy support from
 Claude.ai.
 
+![Screenshot](https://raw.githubusercontent.com/sttng/VB-DOOM/refs/heads/main/doom-vb.png)
+
 ## Building
 
 1. Build sttng/v810-gcc (its scripts need autoconf: on Ubuntu,
