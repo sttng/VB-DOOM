@@ -69,17 +69,19 @@ static unsigned startcount;
 static int sound_ok;
 static int sfx_first;               /* the effects' first channel (MUS_NV while music has 1-3) */
 
-/* the timer interrupt's variables (vbport.h); VBI_*: their offsets */
-volatile vb_irq_t vb_irq = { .mus_tick_us = 31250, .us_inc = VB_SFX_US };
-#define VBI_MUSACC  "24"
-#define VBI_MUSTICK "28"
-#define VBI_MS      "32"
-#define VBI_USACC   "36"
-#define VBI_USINC   "38"
-#define VBI_MUSON   "40"
-_Static_assert(__builtin_offsetof(vb_irq_t, mus_acc) == 24 && __builtin_offsetof(vb_irq_t, mus_tick_us) == 28 &&
-	__builtin_offsetof(vb_irq_t, ms) == 32 && __builtin_offsetof(vb_irq_t, us_acc) == 36 &&
-	__builtin_offsetof(vb_irq_t, us_inc) == 38 && __builtin_offsetof(vb_irq_t, mus_on) == 40, "VBI_*");
+/* the timer interrupt's variables (vbport.h); VBI_*: their addresses' low
+   halves, for a register holding hi(_vb_irq) (vb.ld keeps .data where that
+   is the same for all of it) */
+#define MUS_NEVER 0x7fffffff
+volatile vb_irq_t vb_irq = { .mus_due = MUS_NEVER, .mus_tick_us = 31250, .us_left = 1000, .us_inc = VB_SFX_US };
+#define VBI_FIRST   "lo(_vb_irq)"
+#define VBI_MUSDUE  "lo(_vb_irq+4)"
+#define VBI_MS      "lo(_vb_irq+12)"
+#define VBI_USLEFT  "lo(_vb_irq+16)"
+#define VBI_USINC   "lo(_vb_irq+18)"
+_Static_assert(__builtin_offsetof(vb_irq_t, first) == 0 && __builtin_offsetof(vb_irq_t, mus_due) == 4 &&
+	__builtin_offsetof(vb_irq_t, ms) == 12 && __builtin_offsetof(vb_irq_t, us_left) == 16 &&
+	__builtin_offsetof(vb_irq_t, us_inc) == 18, "VBI_*");
 
 /* music */
 static const uint8_t *mus_lump;     /* playing song, NULL: none */
@@ -91,29 +93,34 @@ static unsigned mus_left, mus_src;  /* bytes left in the ZX0 command; a match's 
 #define mus_on vb_irq.mus_on
 static const uint8_t *mus_loop;     /* the stream it repeats */
 static int mus_looping, mus_wait;
-#define mus_acc vb_irq.mus_acc
+#define mus_due vb_irq.mus_due
 #define mus_tick_us vb_irq.mus_tick_us
 static uint8_t mus_lrv[MUS_NV + 1];
 static uint8_t mus_vtab[16];
 static int mus_vol = -1;
 static void mus_tick(void) __attribute__((used, noinline));
+static void mus_step(void);
 
 extern VINT sfxvolume;
 
 /* ---- interrupt side ---- */
 
-/* The timer interrupt's view of a sound slot; vb_isnd_list lists the
-   playing ones. Changed only with interrupts off. */
-typedef struct {
-	const uint8_t *p;       /* 0: the byte holding the next sample */
-	uint16_t left;          /* 4: samples left; odd: the next is p's high nibble */
-	uint8_t mask;           /* 6: channels it drives (bit j: channel j) */
-	uint8_t pad;
-	uint8_t tab[16];        /* 8: sample level -> LRV register value */
+/* The timer interrupt's view of a sound slot; the playing ones are linked
+   from vb_irq.first, in slot order. Changed only with interrupts off. */
+typedef struct isnd_s {
+	uint32_t cur;           /* 0: the next sample: twice its byte's address, + 1 for the high nibble */
+	uint32_t end;           /* 4: cur past the last sample */
+	struct isnd_s *next;    /* 8: the next sound playing, NULL: none */
+	uint8_t mask;           /* 12: channels it drives, ISND_CH(j) for channel j */
+	uint8_t pad[3];
+	uint8_t tab[16];        /* 16: sample level -> LRV register value */
 } isnd_t;
 isnd_t vb_isnd[NCH];
-#define vb_isnd_list vb_irq.list
-_Static_assert(NCH + 1 == sizeof(vb_irq.list) / sizeof(vb_irq.list[0]), "vb_irq.list");
+/* the interrupt shifts the mask out from channel 5 down and stops when
+   nothing is left: with music playing, the effects have channels 4-5 */
+#define ISND_CH(j) (0x10 >> (j))
+_Static_assert(__builtin_offsetof(isnd_t, end) == 4 && __builtin_offsetof(isnd_t, next) == 8 &&
+	__builtin_offsetof(isnd_t, mask) == 12 && __builtin_offsetof(isnd_t, tab) == 16 && NCH == 5, "isnd_t");
 
 /* with no sound playing the timer runs 6x slower (still keeping vb_ms) */
 static int nactive;                     /* sounds playing */
@@ -130,11 +137,14 @@ static uint8_t tlr_fast = VB_SFX_US / 20 - 1, tlr_slow = VB_SFX_US / 20 * 6 - 1;
 
 static void isnd_sync(void)
 {
-	int i, n = 0;
-	for (i = 0; i < NCH; i++)
-		if (snd[i].data)
-			vb_isnd_list[n++] = &vb_isnd[i];
-	vb_isnd_list[n] = NULL;
+	isnd_t *next = NULL;
+	int i;
+	for (i = NCH - 1; i >= 0; i--)
+		if (snd[i].data) {
+			vb_isnd[i].next = next;
+			next = &vb_isnd[i];
+		}
+	vb_irq.first = next;
 }
 
 /* from the timer interrupt: e has played out */
@@ -144,7 +154,7 @@ void vb_snd_end(isnd_t *e)
 	vbsnd_t *c = &snd[e - vb_isnd];
 	int j;
 	for (j = 0; j < NCH; j++)
-		if (e->mask & (1 << j))
+		if (e->mask & ISND_CH(j))
 			VSU_REG(0x404 + j * 0x40) = IDLE_LRV;
 	e->mask = 0;
 	c->data = NULL;
@@ -156,122 +166,109 @@ void vb_snd_end(isnd_t *e)
 
 #ifndef VBHOST
 /* The timer interrupt. The game pushes it out of the instruction cache, so
-   the usual path is short and in one piece; effects, music ticks and calls
-   into C branch off it. The vector pushed r1; r10-r13 are saved here; r1
-   points to vb_irq. Each playing sound writes its next sample's LRV value
-   to its channels. ISR_CALLC saves what C may change. */
+   the usual path is short and in one piece: each 16 bytes of it cost 26
+   cycles to fetch, and as much again where the game has to fetch its own
+   code back. Music ticks, the millisecond count and calls into C branch off
+   it. The vector pushed r1; r10-r12 are saved here, ISR_CALLC saves what
+   else C may change. Each playing sound writes its next sample's LRV value
+   to its channels. Loads come before the stores they would have to wait
+   for. */
 #define ISR_CALLC(fn, arg) \
-	"	addi	-48, sp, sp\n" \
+	"	addi	-52, sp, sp\n" \
 	"	st.w	r6, 0[sp]\n	st.w	r7, 4[sp]\n	st.w	r8, 8[sp]\n	st.w	r9, 12[sp]\n" \
-	"	st.w	r14, 16[sp]\n	st.w	r15, 20[sp]\n	st.w	r16, 24[sp]\n	st.w	r17, 28[sp]\n" \
-	"	st.w	r18, 32[sp]\n	st.w	r19, 36[sp]\n	st.w	r30, 40[sp]\n	st.w	lp, 44[sp]\n" \
+	"	st.w	r13, 16[sp]\n	st.w	r14, 20[sp]\n	st.w	r15, 24[sp]\n	st.w	r16, 28[sp]\n" \
+	"	st.w	r17, 32[sp]\n	st.w	r18, 36[sp]\n	st.w	r19, 40[sp]\n	st.w	r30, 44[sp]\n" \
+	"	st.w	lp, 48[sp]\n" \
 	arg \
 	"	jal	" fn "\n" \
 	"	ld.w	0[sp], r6\n	ld.w	4[sp], r7\n	ld.w	8[sp], r8\n	ld.w	12[sp], r9\n" \
-	"	ld.w	16[sp], r14\n	ld.w	20[sp], r15\n	ld.w	24[sp], r16\n	ld.w	28[sp], r17\n" \
-	"	ld.w	32[sp], r18\n	ld.w	36[sp], r19\n	ld.w	40[sp], r30\n	ld.w	44[sp], lp\n" \
-	"	addi	48, sp, sp\n" \
-	"	movhi	hi(_vb_irq), r0, r1\n" \
-	"	movea	lo(_vb_irq), r1, r1\n"
-#define ISR_CH(off) \
-	"	shr	1, r11\n" \
-	"	bnc	1f\n" \
-	"	st.b	r13, " off "[r12]\n" \
-	"1:\n"
+	"	ld.w	16[sp], r13\n	ld.w	20[sp], r14\n	ld.w	24[sp], r15\n	ld.w	28[sp], r16\n" \
+	"	ld.w	32[sp], r17\n	ld.w	36[sp], r18\n	ld.w	40[sp], r19\n	ld.w	44[sp], r30\n" \
+	"	ld.w	48[sp], lp\n" \
+	"	addi	52, sp, sp\n"
 __asm__(
 	"	.section .text.vb_timer_irq, \"ax\"\n"
 	"	.align	1\n"
 	"	.global	_vb_timer_isr\n"
 	"_vb_timer_isr:\n"
-	"	addi	-16, sp, sp\n"
+	"	addi	-12, sp, sp\n"
 	"	st.w	r10, 0[sp]\n"
-	"	st.w	r11, 4[sp]\n"
-	"	st.w	r12, 8[sp]\n"
-	"	st.w	r13, 12[sp]\n"
-	/* clear the zero flag: as in vb_hal_init */
 	"	movhi	0x0200, r0, r10\n"
+	"	st.w	r11, 4[sp]\n"
+	/* clear the zero flag: as in vb_hal_init */
 	"	movea	0x11, r0, r11\n"            /* T_ENB | T_CLKSEL */
 	"	st.b	r11, 0x20[r10]\n"
 	"	add	8, r11\n"                   /* T_ENB | T_INTENB | T_CLKSEL */
+	"	st.w	r12, 8[sp]\n"
 	"	st.b	r11, 0x20[r10]\n"
 	"	movhi	hi(_vb_irq), r0, r1\n"
-	"	movea	lo(_vb_irq), r1, r1\n"
-	"	ld.w	0[r1], r10\n"               /* the first sound playing */
+	"	ld.w	" VBI_FIRST "[r1], r10\n"   /* the first sound playing */
+	"	cmp	0, r10\n"
+	"	be	.Ltime\n"
+	/* sound effects: r10 a sound */
+	".Lfx:\n"
+	"	ld.w	0[r10], r11\n"              /* its next sample */
+	"	ld.w	4[r10], r12\n"
+	"	cmp	r12, r11\n"
+	"	mov	r11, r1\n"
+	"	be	.Lfx_end\n"
+	"	shr	1, r1\n"                    /* the byte; carry: its high nibble */
+	"	movea	1, r11, r11\n"              /* (leaves the carry) */
+	"	ld.b	0[r1], r12\n"
+	"	bnc	1f\n"
+	"	shr	4, r12\n"
+	"1:	andi	15, r12, r12\n"
+	"	add	r10, r12\n"
+	"	ld.b	12[r10], r1\n"              /* its channels */
+	"	ld.b	16[r12], r12\n"             /* its LRV value */
+	"	st.w	r11, 0[r10]\n"
+	"	movhi	0x0100, r0, r11\n"          /* VSU: from channel 5's LRV (0x504) down */
+	"2:	shr	1, r1\n"                    /* carry: this channel; zero: no more */
+	"	movea	-0x40, r11, r11\n"
+	"	bnc	3f\n"
+	"	st.b	r12, 0x544[r11]\n"
+	"3:	bne	2b\n"
+	"	ld.w	8[r10], r10\n"              /* the next sound */
 	"	cmp	0, r10\n"
 	"	bne	.Lfx\n"
-	".Lfx_done:\n"
-	"	ld.h	" VBI_USINC "[r1], r12\n"
-	"	ld.b	" VBI_MUSON "[r1], r10\n"
-	"	cmp	0, r10\n"
-	"	be	.Lms\n"
-	/* music: a tracker tick every mus_tick_us */
-	"	ld.w	" VBI_MUSACC "[r1], r11\n"
-	"	add	r12, r11\n"
-	"	ld.w	" VBI_MUSTICK "[r1], r13\n"
-	"	cmp	r13, r11\n"
-	"	bnc	.Ltick\n"
-	"	st.w	r11, " VBI_MUSACC "[r1]\n"
-	/* vb_ms */
+	/* music: a tracker tick when mus_due runs out; then vb_ms */
+	".Ltime:\n"
+	"	movhi	hi(_vb_irq), r0, r1\n"
+	"	ld.h	" VBI_USINC "[r1], r10\n"
+	"	ld.w	" VBI_MUSDUE "[r1], r11\n"
+	"	ld.h	" VBI_USLEFT "[r1], r12\n"
+	"	sub	r10, r11\n"
+	"	st.w	r11, " VBI_MUSDUE "[r1]\n"
+	"	ble	.Ltick\n"
 	".Lms:\n"
-	"	ld.h	" VBI_USACC "[r1], r11\n"
-	"	add	r12, r11\n"
-	"	movea	1000, r0, r13\n"
-	"	cmp	r13, r11\n"
-	"	bc	2f\n"                        /* below a millisecond */
-	"	ld.w	" VBI_MS "[r1], r10\n"
-	"1:\n"
-	"	sub	r13, r11\n"
-	"	add	1, r10\n"
-	"	cmp	r13, r11\n"
-	"	bnc	1b\n"
-	"	st.w	r10, " VBI_MS "[r1]\n"
-	"2:\n"
-	"	st.h	r11, " VBI_USACC "[r1]\n"
+	"	sub	r10, r12\n"
+	"	ble	.Lms1\n"                    /* a millisecond is over */
+	".Lms2:\n"
+	"	st.h	r12, " VBI_USLEFT "[r1]\n"
 	"	ld.w	0[sp], r10\n"
 	"	ld.w	4[sp], r11\n"
 	"	ld.w	8[sp], r12\n"
-	"	ld.w	12[sp], r13\n"
-	"	ld.w	16[sp], r1\n"               /* the vector's */
-	"	addi	20, sp, sp\n"
+	"	ld.w	12[sp], r1\n"               /* the vector's */
+	"	addi	16, sp, sp\n"
 	"	reti\n"
+	".Lms1:\n"
+	"	ld.w	" VBI_MS "[r1], r10\n"
+	"1:	add	1, r10\n"
+	"	addi	1000, r12, r12\n"
+	"	ble	1b\n"
+	"	st.w	r10, " VBI_MS "[r1]\n"
+	"	br	.Lms2\n"
+	/* a sound has played out. The list changes: the rest wait a sample */
+	".Lfx_end:\n"
+	ISR_CALLC("_vb_snd_end", "	mov	r10, r6\n")
+	"	br	.Ltime\n"
 	/* a music tick */
 	".Ltick:\n"
-	"	sub	r13, r11\n"
-	"	st.w	r11, " VBI_MUSACC "[r1]\n"
 	ISR_CALLC("_mus_tick", "")
-	"	ld.h	" VBI_USINC "[r1], r12\n"
-	"	br	.Lms\n"
-	/* sound effects: r1 walks the list, r10 a sound */
-	".Lfx:\n"
-	"	ld.h	4[r10], r11\n"              /* samples left */
-	"	cmp	0, r11\n"
-	"	be	.Lfx_end\n"
-	"	add	-1, r11\n"
-	"	st.h	r11, 4[r10]\n"
-	"	ld.w	0[r10], r12\n"
-	"	ld.b	0[r12], r13\n"
-	"	andi	1, r11, r0\n"               /* was odd: the high nibble, then the next byte */
-	"	bne	1f\n"
-	"	shr	4, r13\n"
-	"	add	1, r12\n"
-	"	st.w	r12, 0[r10]\n"
-	"1:\n"
-	"	andi	15, r13, r13\n"
-	"	add	r10, r13\n"
-	"	ld.b	8[r13], r13\n"              /* its LRV value */
-	"	ld.b	6[r10], r11\n"              /* its channels */
-	"	movhi	0x0100, r0, r12\n"          /* VSU */
-	ISR_CH("0x404") ISR_CH("0x444") ISR_CH("0x484") ISR_CH("0x4c4") ISR_CH("0x504")
-	"	add	4, r1\n"
-	"	ld.w	0[r1], r10\n"
-	"	cmp	0, r10\n"
-	"	bne	.Lfx\n"
 	"	movhi	hi(_vb_irq), r0, r1\n"
-	"	movea	lo(_vb_irq), r1, r1\n"
-	"	br	.Lfx_done\n"
-	".Lfx_end:\n"                         /* the list changes: the rest wait a sample */
-	ISR_CALLC("_vb_snd_end", "	mov	r10, r6\n")
-	"	br	.Lfx_done\n"
+	"	ld.h	" VBI_USINC "[r1], r10\n"
+	"	ld.h	" VBI_USLEFT "[r1], r12\n"
+	"	br	.Lms\n"
 	"	.previous\n");
 #endif
 
@@ -281,7 +278,7 @@ unsigned vb_irq_us(void)
 	unsigned ms, us;
 	do {
 		ms = vb_ms;
-		us = vb_irq.us_acc;
+		us = 1000 - vb_irq.us_left;
 	} while (ms != vb_ms);
 	return ms * 1000 + us;
 }
@@ -510,8 +507,8 @@ static void start_sound(mobj_t *mobj, int id, const fixed_t *org)
 			SET_RATE(1);
 	}
 	make_tab(vb_isnd[best].tab, vol, sep);
-	vb_isnd[best].p = sfxdata[id];
-	vb_isnd[best].left = sfxlen[id];
+	vb_isnd[best].cur = (uint32_t)(uintptr_t)sfxdata[id] * 2;
+	vb_isnd[best].end = vb_isnd[best].cur + sfxlen[id];
 	c->mobj = mobj;
 	c->sfx = id;
 	c->vol = vol;
@@ -584,7 +581,7 @@ static void share_channels(void)
 	for (i = 0; i < NCH; i++) {
 		int m = 0;
 		for (k = 0; k < snd[i].nch; k++)
-			m |= 1 << ((snd[i].lrv[k] - &VSU_REG(0x404)) / 0x40);
+			m |= ISND_CH((snd[i].lrv[k] - &VSU_REG(0x404)) / 0x40);
 		vb_isnd[i].mask = m;
 	}
 	isnd_sync();
@@ -662,8 +659,21 @@ static void mus_silence(void)
 	CHR(NOISE_CH, VSU_EV1) = 0;
 }
 
-/* one tracker tick, from the timer interrupt */
+/* from the timer interrupt, when mus_due has run out: a tracker tick, and
+   the time to the next. With no music nothing is due: the count then runs
+   out after 36 minutes, to no effect. */
 static void mus_tick(void)
+{
+	if (mus_on)
+		mus_step();
+	if (mus_on)
+		mus_due += mus_tick_us;
+	else
+		mus_due = MUS_NEVER;
+}
+
+/* one tracker tick */
+static void mus_step(void)
 {
 	if (mus_wait) {
 		mus_wait--;
@@ -811,7 +821,7 @@ static void start_song(int lump, int looping)
 		mus_lrv[i] = 0xFF;
 	mus_volume();
 	mus_seek(h + 8);
-	mus_acc = mus_tick_us;              /* first tick at the next interrupt */
+	mus_due = 0;                        /* first tick at the next interrupt */
 	mus_on = 1;
 	VB_EI();
 }

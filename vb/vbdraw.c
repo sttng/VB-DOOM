@@ -190,6 +190,14 @@ void I_ClearFrameBuffer(void)
    loads): bits 0-3 the left screen column's 2 pixels, bits 8-11 the
    right's. Two rendered rows' entries, the second shifted by 4, OR into a
    byte of each column. Their top bits are 0: sign-extending loads are fine.
+
+   What the assembly loops are ordered for (the V810 as VUEPort's core times
+   it): a load takes 5 cycles (a word: 8), one right after another load
+   about 3 (6), one whose address register the instruction before it set 2
+   more; a store right after a store waits 2, with two instructions between
+   not at all; a branch waits 2 for flags set by the instruction before it,
+   1 with one instruction between. Only mov, movea, movhi, loads and stores
+   leave the flags alone.
 */
 /* an entry with the left column in bits 0-3 and the right in bits 16-19 */
 #define CMAP_WIDE(e) ((((e) << 8) | (e)) & 0x000f000fu)
@@ -242,51 +250,53 @@ static inline __attribute__((always_inline)) void vb_colrows(uint16_t *h, int s,
 			uint32_t a, b, t0, t1;
 			n &= 3;
 			if (!low)
+				/* the four texels together, then their four shades: loads
+				   that follow each other are quicker (see above) */
 				__asm__ volatile (
 				"1:	mov	%[pos], %[t0]\n"
 				"	shr	%[sh], %[t0]\n"
 				"	add	%[step], %[pos]\n"
 				"	mov	%[pos], %[t1]\n"
 				"	shr	%[sh], %[t1]\n"
+				"	add	%[step], %[pos]\n"
+				"	mov	%[pos], %[a]\n"
+				"	shr	%[sh], %[a]\n"
+				"	add	%[step], %[pos]\n"
+				"	mov	%[pos], %[b]\n"
+				"	shr	%[sh], %[b]\n"
+				"	add	%[step], %[pos]\n"
 				"	add	%[src], %[t0]\n"
 				"	add	%[src], %[t1]\n"
+				"	add	%[src], %[a]\n"
+				"	add	%[src], %[b]\n"
 				"	ld.b	0[%[t0]], %[t0]\n"
 				"	ld.b	0[%[t1]], %[t1]\n"
-				"	add	%[step], %[pos]\n"
+				"	ld.b	0[%[a]], %[a]\n"
+				"	ld.b	0[%[b]], %[b]\n"
 				"	add	%[t0], %[t0]\n"
 				"	add	%[t1], %[t1]\n"
+				"	add	%[a], %[a]\n"
+				"	add	%[b], %[b]\n"
 				"	add	%[cmap], %[t0]\n"
 				"	add	%[cmap], %[t1]\n"
-				"	ld.h	0[%[t0]], %[a]\n"
+				"	add	%[cmap], %[a]\n"
+				"	add	%[cmap], %[b]\n"
+				"	ld.h	0[%[t0]], %[t0]\n"
 				"	ld.h	0[%[t1]], %[t1]\n"
-				"	mov	%[pos], %[t0]\n"
-				"	shr	%[sh], %[t0]\n"
+				"	ld.h	0[%[a]], %[a]\n"
+				"	ld.h	0[%[b]], %[b]\n"
 				"	shl	4, %[t1]\n"
-				"	or	%[t1], %[a]\n"
-				"	add	%[step], %[pos]\n"
-				"	mov	%[pos], %[t1]\n"
-				"	shr	%[sh], %[t1]\n"
-				"	add	%[src], %[t0]\n"
-				"	add	%[src], %[t1]\n"
-				"	ld.b	0[%[t0]], %[t0]\n"
-				"	ld.b	0[%[t1]], %[t1]\n"
-				"	add	%[step], %[pos]\n"
-				"	add	%[t0], %[t0]\n"
-				"	add	%[t1], %[t1]\n"
-				"	add	%[cmap], %[t0]\n"
-				"	add	%[cmap], %[t1]\n"
-				"	ld.h	0[%[t0]], %[b]\n"
-				"	ld.h	0[%[t1]], %[t1]\n"
-				"	st.b	%[a], 0[%[d]]\n"
-				"	shr	8, %[a]\n"
-				"	shl	4, %[t1]\n"
-				"	st.b	%[a], 48[%[d]]\n"
-				"	or	%[t1], %[b]\n"
+				"	or	%[t1], %[t0]\n"
+				"	st.b	%[t0], 0[%[d]]\n"
+				"	shl	4, %[b]\n"
+				"	or	%[b], %[a]\n"
+				"	shr	8, %[t0]\n"
+				"	st.b	%[a], 1[%[d]]\n"
 				"	add	2, %[d]\n"
-				"	st.b	%[b], -1[%[d]]\n"
-				"	shr	8, %[b]\n"
+				"	shr	8, %[a]\n"
+				"	st.b	%[t0], 46[%[d]]\n"
 				"	add	-1, %[g]\n"
-				"	st.b	%[b], 47[%[d]]\n"
+				"	st.b	%[a], 47[%[d]]\n"
 				"	bne	1b\n"
 				: [pos] "+r" (pos), [d] "+r" (d), [g] "+r" (g),
 				  [a] "=&r" (a), [b] "=&r" (b), [t0] "=&r" (t0), [t1] "=&r" (t1)
@@ -768,6 +778,39 @@ static inline void span_single(const vbspan_t *s, int x2)
 	I_DrawSpanLow(s->y, s->x, x2, s->light, s->xfrac, s->yfrac, s->xstep, s->ystep, s->src, s->size);
 }
 
+#ifndef VBHOST
+/* vb_span_pair's two loops in assembly, ordered for the timing noted at the
+   column drawers (the C loop takes 66 cycles a step, this 52). Their common
+   start: SPOT of both rows (t2, t3), the two texels (t0, t1) together, then
+   the two shade entries, with the positions' steps and l's between them.
+   The next step's first moves come at the loop's end, between the count
+   and its branch. */
+#define PAIR_FETCH \
+	"	mov	%[pe], %[t2]\n" \
+	"	mov	%[po], %[t3]\n" \
+	"1:	shr	26, %[t2]\n" \
+	"	mov	%[pe], %[t0]\n" \
+	"	shr	4, %[t0]\n" \
+	"	andi	4032, %[t0], %[t0]\n" \
+	"	or	%[t0], %[t2]\n" \
+	"	shr	26, %[t3]\n" \
+	"	mov	%[po], %[t0]\n" \
+	"	shr	4, %[t0]\n" \
+	"	andi	4032, %[t0], %[t0]\n" \
+	"	or	%[t0], %[t3]\n" \
+	"	add	%[src], %[t2]\n" \
+	"	add	%[src], %[t3]\n" \
+	"	add	%[se], %[pe]\n" \
+	"	add	%[so], %[po]\n" \
+	"	ld.b	0[%[t2]], %[t0]\n" \
+	"	ld.b	0[%[t3]], %[t1]\n" \
+	"	add	%[ce], %[t0]\n" \
+	"	add	%[co], %[t1]\n" \
+	"	movea	192, %[l], %[l]\n" \
+	"	ld.b	0[%[t0]], %[t0]\n" \
+	"	ld.b	0[%[t1]], %[t1]\n"
+#endif
+
 WRAMCODE(vb_span_pair) static void vb_span_pair(const vbspan_t *a, const vbspan_t *b, int x2)
 {
 	const vbspan_t *e = (a->y & 1) ? b : a, *o = (a->y & 1) ? a : b;
@@ -825,6 +868,7 @@ WRAMCODE(vb_span_pair) static void vb_span_pair(const vbspan_t *a, const vbspan_
 		if ((e->y & 7) == 2) {
 			uint8_t *r = vb_disp + xs * 24 + (e->y >> 3);
 			const uint8_t d = e->depth;
+#ifdef VBHOST
 			do {
 				unsigned c0 = ce[src[SPOT(pe)]], c1 = co[src[SPOT(po)]];
 				uint8_t lo = (c0 & 15) | (c1 << 4), hi = (c0 >> 4) | (c1 & 0xf0);
@@ -833,7 +877,38 @@ WRAMCODE(vb_span_pair) static void vb_span_pair(const vbspan_t *a, const vbspan_
 				l += 4 * IMG_STRIDE; r += 24;
 				pe += se; po += so;
 			} while (--n);
+#else
+			{
+				int t0, t1, t2, t3;
+				__asm__ volatile (
+				PAIR_FETCH
+				"	st.b	%[d], 0[%[r]]\n"
+				"	andi	15, %[t0], %[t2]\n"
+				"	mov	%[t1], %[t3]\n"
+				"	st.b	%[d], 12[%[r]]\n"
+				"	shl	4, %[t3]\n"
+				"	or	%[t3], %[t2]\n"            /* lo */
+				"	st.b	%[t2], -192[%[l]]\n"
+				"	shr	4, %[t0]\n"
+				"	andi	15, %[t0], %[t0]\n"
+				"	st.b	%[t2], -96[%[l]]\n"
+				"	andi	240, %[t1], %[t1]\n"
+				"	or	%[t1], %[t0]\n"            /* hi */
+				"	st.b	%[t0], -144[%[l]]\n"
+				"	add	-1, %[n]\n"
+				"	mov	%[pe], %[t2]\n"
+				"	st.b	%[t0], -48[%[l]]\n"
+				"	mov	%[po], %[t3]\n"
+				"	movea	24, %[r], %[r]\n"
+				"	bne	1b\n"
+				: [l] "+r" (l), [pe] "+r" (pe), [po] "+r" (po), [n] "+r" (n), [r] "+r" (r),
+				  [t0] "=&r" (t0), [t1] "=&r" (t1), [t2] "=&r" (t2), [t3] "=&r" (t3)
+				: [ce] "r" (ce), [co] "r" (co), [src] "r" (src), [se] "r" (se), [so] "r" (so), [d] "r" (d)
+				: "memory", "cc");
+			}
+#endif
 		} else {
+#ifdef VBHOST
 			do {
 				unsigned c0 = ce[src[SPOT(pe)]], c1 = co[src[SPOT(po)]];
 				uint8_t lo = (c0 & 15) | (c1 << 4), hi = (c0 >> 4) | (c1 & 0xf0);
@@ -841,6 +916,33 @@ WRAMCODE(vb_span_pair) static void vb_span_pair(const vbspan_t *a, const vbspan_
 				l += 4 * IMG_STRIDE;
 				pe += se; po += so;
 			} while (--n);
+#else
+			{
+				int t0, t1, t2, t3;
+				__asm__ volatile (
+				PAIR_FETCH
+				"	andi	15, %[t0], %[t2]\n"
+				"	mov	%[t1], %[t3]\n"
+				"	shl	4, %[t3]\n"
+				"	or	%[t3], %[t2]\n"            /* lo */
+				"	st.b	%[t2], -192[%[l]]\n"
+				"	shr	4, %[t0]\n"
+				"	andi	15, %[t0], %[t0]\n"
+				"	st.b	%[t2], -96[%[l]]\n"
+				"	andi	240, %[t1], %[t1]\n"
+				"	or	%[t1], %[t0]\n"            /* hi */
+				"	st.b	%[t0], -144[%[l]]\n"
+				"	add	-1, %[n]\n"
+				"	mov	%[pe], %[t2]\n"
+				"	st.b	%[t0], -48[%[l]]\n"
+				"	mov	%[po], %[t3]\n"
+				"	bne	1b\n"
+				: [l] "+r" (l), [pe] "+r" (pe), [po] "+r" (po), [n] "+r" (n),
+				  [t0] "=&r" (t0), [t1] "=&r" (t1), [t2] "=&r" (t2), [t3] "=&r" (t3)
+				: [ce] "r" (ce), [co] "r" (co), [src] "r" (src), [se] "r" (se), [so] "r" (so)
+				: "memory", "cc");
+			}
+#endif
 		}
 #undef SPOT
 	}

@@ -31,7 +31,7 @@ L_SP_DEF = 592;
 L_MR_DEF = 0;
 L_DSP_DEF = 168;
 L_DC_DEF = 96;
-L_SL_DEF = 528;
+L_SL_DEF = 616;
 L_SW_DEF = 512;
 L_DCL_DEF = 64;
 L_WR_DEF = 560;
@@ -135,6 +135,8 @@ SECTIONS
 	__rom_end = __data_lma + SIZEOF(.data);
 
 	ASSERT(__rom_end <= 0x07000000 + ROMSIZE - 0x220, "the ROM content does not fit: make ROMSIZE=0x400000")
+	/* the timer interrupt reaches vb_irq's fields from hi(_vb_irq) */
+	ASSERT(__data_end <= 0x05008000, ".data ends past 0x05008000: see vb_timer_isr")
 	.vbheader 0x07000000 + ROMSIZE - 0x220 : { KEEP(*(.vbheader)) } >rom
 	.vbvectors 0x07000000 + ROMSIZE - 0x200 : { KEEP(*(.vbvectors)) } >rom
 

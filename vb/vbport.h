@@ -50,16 +50,15 @@ extern uint8_t *vb_back_l, *vb_back_r;
 extern uint32_t vb_img_[];
 #define VB_IMG_SIZE   (VB_SCREEN_W * 48)
 
-/* the timer interrupt's variables (vbsound.c), together so one register
-   reaches them (VBI_* there) */
+/* the timer interrupt's variables (vbsound.c; VBI_* there) */
 typedef struct {
-	const void *list[6];    /* 0: the sounds playing (vbsound.c's isnd_t), NULL-terminated */
-	unsigned mus_acc;       /* 24: microseconds towards the next music tick */
-	unsigned mus_tick_us;   /* 28: microseconds per music tick */
-	unsigned ms;            /* 32: milliseconds, for timing within a frame */
-	uint16_t us_acc;        /* 36: microseconds towards the next millisecond */
-	uint16_t us_inc;        /* 38: microseconds per interrupt */
-	uint8_t mus_on;         /* 40: music plays */
+	const void *first;      /* 0: the first sound playing (vbsound.c's isnd_t; they are linked), NULL: none */
+	int mus_due;            /* 4: microseconds to the next music tick */
+	unsigned mus_tick_us;   /* 8: microseconds per music tick */
+	unsigned ms;            /* 12: milliseconds, for timing within a frame */
+	int16_t us_left;        /* 16: microseconds to the next millisecond */
+	uint16_t us_inc;        /* 18: microseconds per interrupt */
+	uint8_t mus_on;         /* 20: music plays */
 } vb_irq_t;
 extern volatile vb_irq_t vb_irq;
 #define vb_ms (vb_irq.ms)
