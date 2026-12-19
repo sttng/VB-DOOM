@@ -438,8 +438,8 @@ int	R_CheckTextureNumForName (const char *name)
 	if (name[0] == '-')		/* no texture marker */
 		return 0;
 	
-	*(int *)&temp[0] = 0;
-	*(int *)&temp[4] = 0;
+	*(int_alias_t *)&temp[0] = 0;
+	*(int_alias_t *)&temp[4] = 0;
 	
 	for (i=0 ; i<8 && name[i] ; i++)
 	{
@@ -449,14 +449,14 @@ int	R_CheckTextureNumForName (const char *name)
 		temp[i] = c;
 	}
 
-	v1 = *(int *)temp;
-	v2 = *(int *)&temp[4];
+	v1 = *(int_alias_t *)temp;
+	v2 = *(int_alias_t *)&temp[4];
 		
 	texture_p = textures;
 	
 	for (i=0 ; i<numtextures ; i++,texture_p++)
-		if (*(int *)&texture_p->name[4] == v2
-		&&  (*(int *)texture_p->name) == v1)
+		if (*(int_alias_t *)&texture_p->name[4] == v2
+		&&  (*(int_alias_t *)texture_p->name) == v1)
 			return i;
 		
 	return -1;

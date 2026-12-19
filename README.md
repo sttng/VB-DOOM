@@ -82,7 +82,8 @@ Rebuild the WAD after updating the source: its format changes with it.
 |---|---|
 | Left D-pad | move, turn; menus |
 | Right D-pad left | run (alone: faster turning) |
-| Right D-pad right | next weapon |
+| Right D-pad up or right | next weapon |
+| Right D-pad down | previous weapon |
 | A | fire; menu select |
 | B | use; menu back |
 | L / R | strafe left / right |
@@ -144,7 +145,8 @@ Join Game. Start cancels the wait.
   builder makes, is stored ZX0-packed, as are the texture definitions, the
   map list and the pictures copied before use (status bar, its signs and
   keys, start-up screens, logo, Nightmare!, menu cursor); `decode()` in
-  `w_wad.c` unpacks them.
+  `w_wad.c` unpacks them. The WAD's directory and the sprites' place table
+  are little-endian, the V810's order, so a lump is found without swapping.
 - **Images**: textures, flats and sprites hold 16 grey levels, two images
   per byte. The shade tables give each grey level's 2x2 dither block per
   light level. Skies are stored as they are drawn (the sky's step and light
@@ -181,7 +183,9 @@ Join Game. Start cancels the wait.
   (all 64 bits) and 32-bit divides; shade table entries are 16-bit, as word
   loads take twice as long on the 16-bit bus.
 - **Status bar**: a VIP world; numbers, face and keys are drawn into its
-  characters only when they change, erased from a bare copy of the bar.
+  characters only when they change, erased from a bare copy of the bar. It
+  runs with the game's tics, as on the 32X; all of it is queued again only
+  for a new bar or level.
 - **Sound**: 4-bit samples at 4.2 kHz, two per byte, written by the timer
   interrupt into the volume registers of channels playing a constant wave;
   the sounds playing share the free channels. The interrupt, in assembly,

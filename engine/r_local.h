@@ -448,10 +448,10 @@ extern	VINT		firstsprite, numsprites, numspriteframes;
 extern uint8_t* dc_playpals, *dc_cshift_playpals;
 
 /* bit 15 of a length: the pixels are the high nibbles */
-#define R_SpritePixelsLength(lumpnum) (BIGSHORT(plengths[(lumpnum)-firstsprite]) & 0x7fff)
-#define R_SpriteLightOfs(lumpnum) ((BIGSHORT(plengths[(lumpnum)-firstsprite]) & 0x8000) ? PLANE_LIGHT : 0)
+#define R_SpritePixelsLength(lumpnum) (LITTLESHORT(plengths[(lumpnum)-firstsprite]) & 0x7fff)
+#define R_SpriteLightOfs(lumpnum) ((LITTLESHORT(plengths[(lumpnum)-firstsprite]) & 0x8000) ? PLANE_LIGHT : 0)
 
-#define R_CheckSpritePixels(lumpnum) ((void *)(wadfile.fileptr + BIGLONG(poffsets[(lumpnum)-firstsprite])))
+#define R_CheckSpritePixels(lumpnum) ((void *)(wadfile.fileptr + LITTLELONG(poffsets[(lumpnum)-firstsprite])))
 
 #define R_CheckPixels(lumpnum) (void *)(W_POINTLUMPNUM(lumpnum))
 
@@ -613,7 +613,7 @@ void R_MarkOpenPlane(visplane_t* pl);
 visplane_t *R_FindPlane(fixed_t height, int flatandlight,
 	int start, int stop);
 
-void R_InitClipBounds(uint32_t *clipbounds);
+void R_InitClipBounds(uint16_t *clipbounds);
 
 #define MAX_COLUMN_LENGTH 128
 #if MIPLEVELS > 1

@@ -320,11 +320,10 @@ void P_Drawer (void)
 	vd = &vd_;
 
 
-	/* every flip clears the back buffer: the status bar is drawn whole */
 	if (viewportWidth * (lowres ? 2 : 1) == 320)
 		I_ClearFrameBuffer();
 	I_DrawSbar();
-	ST_ForceDraw();
+	ST_Refresh();
 
 	if (initmathtables)
 	{

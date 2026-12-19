@@ -68,6 +68,8 @@ unsigned vb_hal_frames(void)
 }
 int vb_hal_flip_busy(void) { return 0; }
 void vb_hal_set_brightness(int a, int b, int c) { brt[0] = a; brt[1] = b; brt[2] = c; }
+void vb_hal_fade(int to, int frames, int atflip) { (void)frames; (void)atflip; vb_hal_set_brightness(32 * to >> 8, 64 * to >> 8, 32 * to >> 8); }
+int vb_hal_fading(void) { return 0; }
 
 /* the status bar world (31) as the VIP draws it over the framebuffer:
    GX, GY, MY, W, H from the world, its map in BGMap 0, palette 0xE4 */

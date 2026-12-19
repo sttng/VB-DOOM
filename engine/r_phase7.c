@@ -319,7 +319,7 @@ static void R_DrawSpans(localplane_t *lpl)
 static void R_PlaneLoopLow(localplane_t *lpl)
 {
    int pl_x, pl_stopx;
-   const uint32_t *pl_openptr;
+   const uint32_alias_t *pl_openptr;
    int t1, t2, b1, b2, pl_oldtop, pl_oldbottom;
    unsigned v, pend;
    int16_t spanstart[SCREENHEIGHT];
@@ -329,7 +329,7 @@ static void R_PlaneLoopLow(localplane_t *lpl)
    pl_x       = pl->minx & ~1;
    pl_stopx   = (pl->maxx + 2) & ~1;
 
-   pl_openptr = (const uint32_t *)&pl->open[pl_x];
+   pl_openptr = (const uint32_alias_t *)&pl->open[pl_x];
 
    t1 = OPENMARK;
    b1 = t1 & 0xff;

@@ -101,10 +101,16 @@ void I_SetPalette(const byte *palette)
 	}
 }
 
-/* the start-up screens' fades: n/d of the normal brightness */
-ATTR_LATE_CODE void I_SetFade(int n, int d)
+/* the start-up screens' fades: to on (normal brightness) or off over tics
+   (1/60 s), from the next flip's frame or now */
+ATTR_LATE_CODE void I_Fade(boolean on, int tics, boolean atflip)
 {
-	vb_hal_set_brightness(32 * n / d, 64 * n / d, 32 * n / d);
+	vb_hal_fade(on ? 256 : 0, tics * 5027 / 6000, atflip);
+}
+
+ATTR_LATE_CODE boolean I_Fading(void)
+{
+	return vb_hal_fading();
 }
 
 /* ------------------------------------------------------------------------ */
@@ -1019,7 +1025,7 @@ void I_DrawPotatoPlane(const uint16_t *open, int x, int x2, int pairs, int light
 			px = x++, t = v >> 8, b = v & 0xff;
 		} else {
 			/* the pair as R_PlaneLoopLow takes it: one opening, or two disjoint */
-			const uint32_t v = *(const uint32_t *)&open[x];
+			const uint32_t v = *(const uint32_alias_t *)&open[x];
 			const unsigned ta = (v >> 8) & 0xff, ba = v & 0xff, tb = v >> 24, bb = (v >> 16) & 0xff;
 			px = x >> 1, x += 2;
 			t = ta, b = ba;
@@ -1366,17 +1372,23 @@ static void vb_sbar_erase(int x, int y, int w, int h)
 	}
 }
 
-/* a 2-bit picture into the bar's characters; y is a screen row. A character
-   column at a time: rows of 8 pixels (value, mask) are gathered, then
-   written with one read and write each */
-static void vb_sbar_obj(pic_t *jo, int x, int y, int src_x, int src_y, int src_w, int src_h)
+/* a 2-bit picture into the bar's characters; y is a screen row. The picture
+   is stored by columns, the characters by rows: a row of characters at a
+   time, each column's eight rows there are spread over eight row values
+   kept in registers (a pair of rows per word, the lower row in the high
+   half); a character's rows are then written with one read and write each */
+#define SBAR_SPREAD(n) ((((n) & 3) | (((n) & 12) << 14)) << s)
+#define SBAR_PUT(r, m, v) do { \
+	const unsigned m_ = (m) & 0xffff; \
+	if (m_) row[r] = (row[r] & ~m_) | ((v) & 0xffff); \
+} while (0)
+static void __attribute__((noinline)) vb_sbar_obj(pic_t *jo, int x, int y, int src_x, int src_y, int src_w, int src_h)
 {
 	volatile uint16_t *chr = (volatile uint16_t *)(VB_VRAM_PTR + VB_CHR2);
-	const int nw = BIGSHORT(jo->index);
+	const int nw = BIGSHORT(jo->index), stride = nw * 2;
 	const uint32_t *src = (const uint32_t *)jo->data;
 	const int base = y - (224 - sbar_h) - src_y;    /* bar row of source row j: base + j */
-	int j0 = src_y, j1 = src_y + src_h, bx0 = x, bx1 = x + src_w, cx;
-	uint16_t v[40], m[40];
+	int j0 = src_y, j1 = src_y + src_h, bx0 = x, bx1 = x + src_w, cy;
 
 	if (j0 < -base) j0 = -base;
 	if (j1 > sbar_h - base) j1 = sbar_h - base;
@@ -1384,39 +1396,55 @@ static void vb_sbar_obj(pic_t *jo, int x, int y, int src_x, int src_y, int src_w
 	if (bx1 > 320) bx1 = 320;
 	if (j1 <= j0 || bx1 <= bx0)
 		return;
-	for (cx = bx0 >> 3; cx <= (bx1 - 1) >> 3; cx++) {
-		const int xa = bx0 > cx * 8 ? bx0 : cx * 8;
-		const int xb = bx1 < cx * 8 + 8 ? bx1 : cx * 8 + 8;
-		int bx, r;
-		for (r = 0; r < j1 - j0; r++)
-			v[r] = m[r] = 0;
-		for (bx = xa; bx < xb; bx++) {
-			const uint32_t *c = src + (src_x + bx - x) * nw * 2;
-			const int s = (bx & 7) * 2;
-			int j = j0;
-			r = 0;
-			while (j < j1) {
-				/* the rest of this 16-row word */
-				int k = 16 - (j & 15);
-				uint32_t cv = c[(j >> 4) * 2] >> ((j & 15) * 2);
-				uint32_t cm = c[(j >> 4) * 2 + 1] >> ((j & 15) * 2);
-				if (k > j1 - j)
-					k = j1 - j;
-				j += k;
-				do {
-					if (cm & 3) {
-						m[r] |= 3 << s;
-						v[r] |= (cv & 3) << s;
-					}
-					cv >>= 2; cm >>= 2; r++;
-				} while (--k);
-			}
+	src += (src_x + bx0 - x) * stride;              /* column bx0's words */
+	for (cy = (base + j0) >> 3; cy <= (base + j1 - 1) >> 3; cy++) {
+		const int jr = cy * 8 - base;               /* source row of the characters' first row */
+		const int lo = j0 > jr ? j0 - jr : 0, hi = j1 - jr < 8 ? j1 - jr : 8;
+		const uint32_t rm = ((1u << (2 * hi)) - 1) & ~((1u << (2 * lo)) - 1);   /* their rows drawn */
+		/* rows jr..jr+7 of a column, two bits a row from bit 0: its word
+		   c[0] (mask: c[1]) shifted right by sh and left by lsh, and for
+		   two, the next word shifted left by sh2 */
+		const uint32_t *c = src;
+		volatile uint16_t *row = chr + (cy * 40 + (bx0 >> 3)) * 8;
+		int sh = 0, lsh = 0, sh2 = 0, two = 0, bx = bx0;
+
+		if (jr < 0)
+			lsh = -jr * 2;
+		else {
+			c += (jr >> 4) * 2;
+			sh = (jr & 15) * 2;
+			sh2 = 32 - sh;
+			two = sh > 16 && (jr >> 4) + 1 < nw;
 		}
-		for (r = 0; r < j1 - j0; r++)
-			if (m[r]) {
-				volatile uint16_t *row = SBAR_ROW(chr, cx * 8, base + j0 + r);
-				*row = (*row & ~m[r]) | v[r];
-			}
+		do {
+			uint32_t v0 = 0, v1 = 0, v2 = 0, v3 = 0, m0 = 0, m1 = 0, m2 = 0, m3 = 0;
+			int s = (bx & 7) * 2;
+			do {
+				uint32_t cm = (c[1] >> sh) << lsh, cv;
+				if (two)
+					cm |= c[3] << sh2;
+				cm &= rm;
+				if (cm) {
+					cm = (cm | (cm >> 1)) & 0x5555;     /* a pixel is drawn with either mask bit */
+					cm |= cm << 1;
+					cv = (c[0] >> sh) << lsh;
+					if (two)
+						cv |= c[2] << sh2;
+					cv &= cm;
+					v0 |= SBAR_SPREAD(cv); v1 |= SBAR_SPREAD(cv >> 4);
+					v2 |= SBAR_SPREAD(cv >> 8); v3 |= SBAR_SPREAD(cv >> 12);
+					m0 |= SBAR_SPREAD(cm); m1 |= SBAR_SPREAD(cm >> 4);
+					m2 |= SBAR_SPREAD(cm >> 8); m3 |= SBAR_SPREAD(cm >> 12);
+				}
+				c += stride;
+				s += 2;
+			} while (++bx < bx1 && s < 16);
+			SBAR_PUT(0, m0, v0); SBAR_PUT(1, m0 >> 16, v0 >> 16);
+			SBAR_PUT(2, m1, v1); SBAR_PUT(3, m1 >> 16, v1 >> 16);
+			SBAR_PUT(4, m2, v2); SBAR_PUT(5, m2 >> 16, v2 >> 16);
+			SBAR_PUT(6, m3, v3); SBAR_PUT(7, m3 >> 16, v3 >> 16);
+			row += 8;
+		} while (bx < bx1);
 	}
 }
 

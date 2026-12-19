@@ -353,8 +353,8 @@ static void R_WallLatePrep(viswall_t* wc, wallprev_t *prev)
         prev->distance = rw_distance;
         offset = ((fixed_t)wc->uoffset << FRACBITS) + rw_offset;
         // this overwrites wc->seg (union with v1i), which isn't needed past here
-        wc->v2i = *(int32_t *)&verts[nv2];
-        wc->v1i = *(int32_t *)&verts[nv1];
+        wc->v2i = *(int_alias_t *)&verts[nv2];
+        wc->v1i = *(int_alias_t *)&verts[nv1];
     }
     else
     {
@@ -572,10 +572,10 @@ void R_WallPrep(void)
     int i;
     uint16_t *vp0open;
     viswall_t *wc, *last;
-    uint32_t clipbounds_[SCREENWIDTH/2+1];
+    uint16_t clipbounds_[SCREENWIDTH+2] __attribute__((aligned(4)));
     __attribute__((aligned(16)))
 		visplane_t *visplanes_hash_[NUM_VISPLANES_BUCKETS];
-    uint16_t *clipbounds = (uint16_t *)clipbounds_;
+    uint16_t *clipbounds = clipbounds_;
     wallprev_t prev = { NULL, 0, 0, 0 };
     const seg_t *earlyseg = NULL;
 

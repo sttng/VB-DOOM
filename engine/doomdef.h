@@ -623,6 +623,13 @@ static inline fixed_t FixedRecip(fixed_t b)
 
 
 
+/* For reading memory that holds another type (a name as two words, two
+   bytes as one halfword). GCC's -O2 takes pointers to different types to
+   point to different memory; pointers to these types are exempt. */
+typedef int __attribute__((may_alias)) int_alias_t;
+typedef int16_t __attribute__((may_alias)) int16_alias_t;
+typedef uint32_t __attribute__((may_alias)) uint32_alias_t;
+
 short ShortSwap (short dat);
 long LongSwap (long dat);
 
@@ -820,7 +827,8 @@ void I_DrawSpriteCols(struct drawsprargs_s *drawargs, int x, int stopx, unsigned
 void I_DrawMaskedCols(struct drawsprargs_s *drawargs, int x, int stopx, unsigned short *spropening);
 
 void I_Print8 (int x, int y, const char *string);
-void I_SetFade (int n, int d);
+void I_Fade (boolean on, int tics, boolean atflip);
+boolean I_Fading (void);
 void I_Print8Outline (int x, int y, const char *string);	/* x, y in pixels */
 int I_Print8Len(const char* string);
 
@@ -876,7 +884,7 @@ static inline __attribute__((always_inline))
 void * W_GetIWadLumpData(int lump)
 {
 	lumpinfo_t *l = &wadfile.lumpinfo[lump];
-	return (void*)(wadfile.fileptr + BIGLONG(l->filepos));
+	return (void*)(wadfile.fileptr + LITTLELONG(l->filepos));
 }
 
 /*---- */
@@ -955,6 +963,7 @@ void ST_Init (void);
 void ST_Ticker (void);
 void ST_Drawer (void);
 void ST_ForceDraw(void);
+void ST_Refresh(void);
 void ST_InitEveryLevel(void);
 
 

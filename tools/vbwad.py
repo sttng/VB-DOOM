@@ -1,6 +1,6 @@
 """
-vbwad.py - for mk32xvbwad.py and mkres.py: the WAD writer (big-endian, as
-the engine reads it), the ZX0 packer, the Virtual Boy picture formats and
+vbwad.py - for mk32xvbwad.py and mkres.py: the WAD writer (its directory
+in the V810's byte order, little-endian), the ZX0 packer, the Virtual Boy picture formats and
 the sound effect conversion.
 """
 import os, struct
@@ -8,6 +8,8 @@ import os, struct
 def be16(v): return struct.pack('>h', v)
 def ube16(v): return struct.pack('>H', v)
 def be32(v): return struct.pack('>i', v)
+def le32(v): return struct.pack('<i', v)
+def ule16(v): return struct.pack('<H', v)
 
 class Ref:
     """a lump whose data is a range of another lump (a pool)"""
@@ -114,9 +116,9 @@ class Out:
             if not isinstance(data, Ref):
                 while len(body) & 3: body.append(0)
                 body += data
-            dirents.append(be32(pos) + be32(size) + bytes(nm))
+            dirents.append(le32(pos) + le32(size) + bytes(nm))
         while len(body) & 3: body.append(0)
-        body[4:12] = be32(len(self.lumps)) + be32(len(body))
+        body[4:12] = le32(len(self.lumps)) + le32(len(body))
         out = bytes(body) + b''.join(dirents)
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         open(path, 'wb').write(out)

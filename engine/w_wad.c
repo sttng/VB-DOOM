@@ -71,9 +71,12 @@ void W_Init (void)
 	if (D_strncasecmp(((wadinfo_t*)wadfile.fileptr)->identification,"IWAD",4))
 		I_Error ("Wad file doesn't have IWAD id\n");
 	
-	wadfile.numlumps = BIGLONG(((wadinfo_t*)wadfile.fileptr)->numlumps);
+	/* the directory is little-endian, the V810's order (tools/vbwad.py) */
+	wadfile.numlumps = LITTLELONG(((wadinfo_t*)wadfile.fileptr)->numlumps);
+	if ((unsigned)wadfile.numlumps > 0xffff)
+		I_Error ("WAD from an older tools/: build it again");
 
-	infotableofs = BIGLONG(((wadinfo_t*)wadfile.fileptr)->infotableofs);
+	infotableofs = LITTLELONG(((wadinfo_t*)wadfile.fileptr)->infotableofs);
 	wadfile.lumpinfo = (lumpinfo_t *) (wadfile.fileptr + infotableofs);
 }
 
@@ -99,8 +102,8 @@ static int	W_CheckWadForName (const char *name, int start, int end)
 	name8[8] = 0;			/* in case the name was a full 8 chars */
 	strupr (name8);			/* case insensitive */
 
-	v1 = *(int *)name8;
-	v2 = *(int *)&name8[4];
+	v1 = *(int_alias_t *)name8;
+	v2 = *(int_alias_t *)&name8[4];
 
 
 /* scan backwards so patch lump files take precedence */
@@ -116,8 +119,8 @@ static int	W_CheckWadForName (const char *name, int start, int end)
 #endif
 
 	while (lump_p-- != wadfile.lumpinfo + start)
-		if (*(int *)&lump_p->name[4] == v2
-		&&  (*(int *)lump_p->name & ~HIBIT) == v1)
+		if (*(int_alias_t *)&lump_p->name[4] == v2
+		&&  (*(int_alias_t *)lump_p->name & ~HIBIT) == v1)
 			return lump_p - wadfile.lumpinfo;
 
 
@@ -180,7 +183,7 @@ int W_LumpLength (int lump)
 
 	if (lump >= wadfile.numlumps)
 		I_Error ("W_LumpLength: %i >= numlumps",lump);
-	return BIGLONG(wadfile.lumpinfo[lump].size);
+	return LITTLELONG(wadfile.lumpinfo[lump].size);
 }
 
 
@@ -208,7 +211,7 @@ int W_ReadLump (int lump, void *dest)
 	l = &wadfile.lumpinfo[lump];
 	// cache the file size because W_GetLumpData can overwrite 
 	// the memory region that stores the lump info - the l pointer
-	size = BIGLONG(l->size);
+	size = LITTLELONG(l->size);
 	compressed = l->name[0] & 0x80;
 
 	W_ReadLumpData(lump, dest, compressed);
@@ -243,7 +246,7 @@ void	*W_CacheLumpNum (int lump, int tag)
 	l = &wadfile.lumpinfo[lump];
 	// cache the file size because W_GetLumpData can overwrite 
 	// the memory region that stores the lump info - the l pointer
-	len = BIGLONG(l->size);
+	len = LITTLELONG(l->size);
 	compressed = l->name[0] & 0x80;
 
 	cache = Z_Malloc(len+1, tag);
@@ -306,7 +309,7 @@ void * W_GetRawLumpData_(int lump, const char *func)
 		I_Error ("%s: %i >= numlumps", func, lump);
 
 	l = &wadfile.lumpinfo[lump];
-	return (void*)(wadfile.fileptr + BIGLONG(l->filepos));
+	return (void*)(wadfile.fileptr + LITTLELONG(l->filepos));
 }
 
 /*
@@ -328,11 +331,11 @@ void * W_GetLumpData_(int lump, const char *func)
 		I_Error ("%s: %i >= numlumps", func, lump);
 
 	l = &wadfile.lumpinfo[lump];
-	pos = BIGLONG(l->filepos);
+	pos = LITTLELONG(l->filepos);
 	if (l->name[0] & 0x80)
 	{
 		// compressed
-		volatile int len = BIGLONG(l->size);
+		volatile int len = LITTLELONG(l->size);
 
 		byte *src = (void*)(wadfile.fileptr + pos);
 		byte *dest = I_TempBuffer(len);
@@ -359,11 +362,11 @@ void * W_ReadLumpData_(int lump, const char *func, void *dest, boolean compresse
 		I_Error ("%s: %i >= numlumps", func, lump);
 
 	l = &wadfile.lumpinfo[lump];
-	src = (void*)(wadfile.fileptr + BIGLONG(l->filepos));
+	src = (void*)(wadfile.fileptr + LITTLELONG(l->filepos));
 	if (compressed)
 		decode(src, dest);
 	else
-		D_memcpy(dest, src, BIGLONG(l->size));
+		D_memcpy(dest, src, LITTLELONG(l->size));
 	return dest;
 }
 

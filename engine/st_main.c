@@ -68,6 +68,11 @@ void ST_Init (void)
 	micronums = l;
 }
 
+static void ST_RunTicker(void);
+
+/* the bar's picture is gone (a new bar, a new level): all of it is drawn again */
+static boolean st_lost = true;
+
 void ST_ForceDraw(void)
 {
 	int p;
@@ -78,7 +83,29 @@ void ST_ForceDraw(void)
 		if (playeringame[p])
 			stbar[p].forcedraw = true;
 	}
-	ST_Ticker();
+	ST_RunTicker();
+}
+
+/*
+====================
+=
+= ST_Refresh
+=
+= P_Drawer, before ST_Drawer. ST_Ticker (a game tic) queues what changed on
+= the bar. The status bar world's characters keep what was drawn, so all of
+= the bar is queued only when its picture is gone; the framebuffers lose it
+= at every flip.
+====================
+*/
+void ST_Refresh(void)
+{
+	extern int I_VBSbarChr(void);
+
+	if (st_lost || !I_VBSbarChr())
+	{
+		st_lost = false;
+		ST_ForceDraw();
+	}
 }
 
 /*================================================== */
@@ -140,6 +167,7 @@ void ST_InitEveryLevel(void)
 		}
 	}
 	stbar_tics = 0;
+	st_lost = true;
 }
 
 /*
@@ -263,7 +291,10 @@ static void ST_Ticker_(stbar_t* sb)
 			sb->flashCards[ind].delay = FLASHDELAY;
 			sb->flashCards[ind].doDraw ^= 1;
 			if (!--sb->flashCards[ind].times)
+			{
 				sb->flashCards[ind].active = false;
+				sb->cards[ind] = 2;	/* neither held nor not: queued again below, as it is */
+			}
 			if (sb->flashCards[ind].doDraw && sb->flashCards[ind].active)
 				S_StartSound(NULL,sfx_itemup);
 		}
@@ -307,8 +338,6 @@ static void ST_Ticker_(stbar_t* sb)
 		cmd = &sb->stbarcmds[sb->numstbarcmds++];
 		cmd->id = stc_drawhealth;
 		cmd->value = i;
-
-		sb->face = -1;	/* update face immediately */
 	}
 
 	/* */
@@ -510,13 +539,15 @@ static void ST_Ticker_(stbar_t* sb)
 		drawface = base + spclfaceSprite[sb->spclFaceType];
 	}
 	else
-	if ((sb->face != sb->newface || sb->forcedraw) && !sb->gibdraw)
+	if (!sb->gibdraw)
 	{
+		/* worked out on every run (not only when newface changes), so a
+		   special face ends and a change of health shows at once; it is
+		   queued below when it differs from the face drawn */
 		int	base = sb->health/20;
 		base = base > 4 ? 4 : base;
 		base = 4 - base;
 		base *= 8;
-		sb->face = sb->newface;
 		drawface = base + sb->newface;
 	}
 
@@ -537,7 +568,7 @@ static void ST_Ticker_(stbar_t* sb)
 	sb->forcedraw = false;
 }
 
-void ST_Ticker(void)
+static void ST_RunTicker(void)
 {
 	int	p = consoleplayer;
 	int e = consoleplayer + 1;
@@ -550,6 +581,12 @@ void ST_Ticker(void)
 	}
 
 	stbarframe++;
+}
+
+/* a game tic; stbar_tics is the level's time (the intermission shows it) */
+void ST_Ticker(void)
+{
+	ST_RunTicker();
 	stbar_tics++;
 }
 
@@ -566,12 +603,16 @@ void ST_Ticker(void)
    shows changes. -2: never drawn */
 static int vbsb_ammo = -2, vbsb_health = -2, vbsb_armor = -2, vbsb_face = -2, vbsb_cards = -2, vbsb_frags = -2;
 static int vbsb_micro[NUMMICROS], vbsb_acount[NUMAMMO], vbsb_amax[NUMAMMO];
+/* the cards as last queued (held, or a flash's state): a run queues only
+   those that changed */
+static char st_showcard[NUMCARDS];
 void ST_VBInvalidate(void)
 {
 	int i;
 	vbsb_ammo = vbsb_health = vbsb_armor = vbsb_face = vbsb_cards = vbsb_frags = -2;
 	for (i = 0; i < NUMMICROS; i++) vbsb_micro[i] = -2;
 	for (i = 0; i < NUMAMMO; i++) vbsb_acount[i] = vbsb_amax[i] = -2;
+	st_lost = true;
 }
 #define VBSB_SAME(var, v) (vb_sbar_chr && (var) == (v) ? 1 : ((var) = (v), 0))
 extern int vb_sbar_chr;
@@ -580,15 +621,12 @@ static void ST_Drawer_ (stbar_t* sb)
 {
 	int i;
 	int x, y, ind;
-	boolean have_cards[NUMCARDS];
 	boolean have_card_cmd = false;
 	char ammochars[NUMAMMO] = { 14, 12, 16, 15 };
 	char ammoorder[NUMAMMO] = { 0, 1, 3, 2 };
 
 	if (!sbar_height || !sbobj[0])
 		return;
-
-	D_memset(have_cards, 0, sizeof(have_cards));
 
 	for (i = 0; i < sb->numstbarcmds; i++) {
 		stbarcmd_t* cmd = &sb->stbarcmds[i];
@@ -619,7 +657,7 @@ static void ST_Drawer_ (stbar_t* sb)
 			break;
 		case stc_drawcard:
 			ind = cmd->ind;
-			have_cards[ind] = cmd->value;
+			st_showcard[ind] = cmd->value;
 			have_card_cmd = true;
 			break;
 		case stc_drawammocount:
@@ -674,13 +712,13 @@ static void ST_Drawer_ (stbar_t* sb)
 	if (have_card_cmd) {
 		int mask = 0;
 		for (i = 0; i < NUMCARDS; i++)
-			mask |= (have_cards[i] != 0) << i;
+			mask |= (st_showcard[i] != 0) << i;
 		if (!VBSB_SAME(vbsb_cards, mask)) {
 			for (i = 0; i < NUMCARDS; i++)
 				ST_EraseBlock(KEYX, card_y[i], KEYW+3, KEYH);
 			for (i = 0; i < NUMCARDS; i++) {
 				ind = i;
-				if (have_cards[ind])
+				if (st_showcard[ind])
 					DrawPic(sbobj[sb_card_b + ind], card_x[ind], stbar_y + card_y[ind]);
 			}
 		}

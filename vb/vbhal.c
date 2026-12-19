@@ -26,6 +26,53 @@ extern int vb_flips;
 #define VB_WD_FRAMES 750        /* 15 s */
 static void vb_stuck(const uint32_t *frame);
 
+/* Fades (vb_hal_fade): a step every display frame, the brightness on a
+   square curve of the level (0..256), so the dark end doesn't jump. A fade
+   that waits for a flip starts in the frame that shows the new pair. */
+static volatile int fade_state;     /* 0 none, 1 waits for a flip, 2 starts, 3 runs */
+static volatile int fade_to, fade_n;
+static int fade_cur = 256, fade_from, fade_pos;
+static int flip_shown;              /* a new pair shows from this frame */
+
+static ATTR_LATE_CODE void fade_apply(int l)
+{
+	const int c = (l * l) >> 8;
+	VIP_BRTA = (32 * c) >> 8;
+	VIP_BRTB = (64 * c) >> 8;
+	VIP_BRTC = (32 * c) >> 8;
+}
+
+/* out of line, with the rarely run code: the interrupt keeps its size */
+static ATTR_LATE_CODE void fade_frame(void)
+{
+	if (fade_state == 1 && flip_shown)
+		fade_state = 2;
+	flip_shown = 0;
+	if (fade_state == 2) {
+		fade_from = fade_cur;
+		fade_pos = 0;
+		fade_state = 3;
+	}
+	if (fade_state == 3) {
+		if (++fade_pos >= fade_n) {
+			fade_cur = fade_to;
+			fade_state = 0;
+		} else
+			fade_cur = fade_from + (fade_to - fade_from) * fade_pos / fade_n;
+		fade_apply(fade_cur);
+	}
+}
+
+ATTR_LATE_CODE void vb_hal_fade(int to, int frames, int atflip)
+{
+	fade_state = 0;
+	fade_to = to;
+	fade_n = frames;
+	fade_state = atflip ? 1 : 2;
+}
+
+int vb_hal_fading(void) { return fade_state != 0; }
+
 void vb_vip_isr(uint32_t *frame)
 {
 	uint16_t p = VIP_INTPND;
@@ -53,10 +100,13 @@ void vb_vip_isr(uint32_t *frame)
 				VIP_XPCTRL = 0;
 				vb_front = (st & XP_F0BSY) ? 1 : 0;  /* clearing pair 0: pair 1 shown */
 				flip_state = 2;
+				flip_shown = 1;
 			}
 		} else if (flip_state == 2) {
 			flip_state = 0;
 		}
+		if (fade_state | flip_shown)
+			fade_frame();
 	}
 	if (p & VIP_XPEND) {
 		if (flip_state == 1) {
@@ -65,6 +115,7 @@ void vb_vip_isr(uint32_t *frame)
 			VIP_XPCTRL = 0;
 			vb_front ^= 1;
 			flip_state = 0;
+			flip_shown = 1;     /* the next frame shows it */
 		} else if (flip_state == 2)
 			flip_state = 0;
 	}

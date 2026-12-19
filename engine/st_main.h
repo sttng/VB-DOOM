@@ -114,7 +114,6 @@ typedef struct
 {
 	VINT	ammo, health, armor;
 	VINT	godmode;
-	VINT	face;
 	char	cards[NUMCARDS];
 
 	sbflash_t	flashCards[NUMCARDS];	/* INFO FOR FLASHING CARDS & SKULLS */

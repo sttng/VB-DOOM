@@ -554,8 +554,8 @@ void R_SegCommands(void)
     seglocal_t lseg;
     drawtex_t* toptex, * bottomtex;
     int extralight;
-    uint32_t clipbounds_[SCREENWIDTH / 2 + 1];
-    uint16_t *clipbounds = (uint16_t *)clipbounds_;
+    uint16_t clipbounds_[SCREENWIDTH + 2] __attribute__((aligned(4)));
+    uint16_t *clipbounds = clipbounds_;
 
     // initialize the clipbounds array
     R_InitClipBounds(clipbounds_);
@@ -704,7 +704,7 @@ void R_SegCommands(void)
         if ((actionbits & AC_ADDSKY) != 0)
             R_DrawSegSky(&lseg, clipbounds);
 
-        *(int16_t *)&segl->miplevels[0] = 0;
+        *(int16_alias_t *)&segl->miplevels[0] = 0;
 #if MIPLEVELS > 1
         if (lseg.maxmip >= MIPLEVELS)
             lseg.maxmip = MIPLEVELS-1;

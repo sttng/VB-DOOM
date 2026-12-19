@@ -481,18 +481,21 @@ int TIC_Abortable (void)
    for focus; VBMARK, corner marks both eyes together show in all four
    corners, for the eyepieces' spacing). Each fades in and takes Start as
    Nintendo's games do: the warning from 2.7 s, held or pressed; the
-   alignment screen from 1.4 s, a new press. Times in 1/60 s. */
+   alignment screen from 1.4 s, a new press. Times in 1/60 s. The fades
+   run a step a display frame (I_Fade); the screen stays dark between them
+   and comes back with the title's first frame. */
 #define STARTUP_FADE	30
 #define WARN_WAIT		162
 #define ALIGN_WAIT		84
 
 static int startup_t0, startup_out;
+static boolean startup_shown;
 static pic_t *alignpic, *markpic;
 
 static ATTR_LATE_CODE void START_Startup(void)
 {
 	int i;
-	I_SetFade(0, 1);
+	I_Fade(false, 0, false);	/* the start-up log goes */
 	for (i = 0; i < 2; i++)
 	{
 		I_ClearFrameBuffer();
@@ -500,18 +503,18 @@ static ATTR_LATE_CODE void START_Startup(void)
 	}
 	startup_t0 = I_GetTime();
 	startup_out = 0;
+	startup_shown = false;
 }
 
 static ATTR_LATE_CODE void STOP_Startup(void)
 {
 	int i;
-	/* faded out: blank both buffers before the brightness is back */
+	/* faded out: both buffers blank for what comes next */
 	for (i = 0; i < 2; i++)
 	{
 		I_ClearFrameBuffer();
 		UpdateBuffer();
 	}
-	I_SetFade(1, 1);
 }
 
 static ATTR_LATE_CODE int TIC_Startup(int wait, boolean newpress)
@@ -521,18 +524,21 @@ static ATTR_LATE_CODE int TIC_Startup(int wait, boolean newpress)
 	int t = I_GetTime() - startup_t0;
 
 	if (startup_out)
-		return t - startup_out >= STARTUP_FADE;
+		return t - startup_out >= STARTUP_FADE && !I_Fading();
 	if (t >= wait && (buttons & BT_START) && !(newpress && (oldbuttons & BT_START)))
+	{
 		startup_out = t;
+		I_Fade(false, STARTUP_FADE, false);
+	}
 	return 0;
 }
 
+/* the first frame drawn fades in as it shows */
 static ATTR_LATE_CODE void startup_fade(void)
 {
-	int t = I_GetTime() - startup_t0;
-	if (startup_out)
-		t = STARTUP_FADE - (t - startup_out);
-	I_SetFade(t < 0 ? 0 : t > STARTUP_FADE ? STARTUP_FADE : t, STARTUP_FADE);
+	if (!startup_shown)
+		I_Fade(true, STARTUP_FADE, true);
+	startup_shown = true;
 }
 
 static ATTR_LATE_CODE int TIC_Warning(void) { return TIC_Startup(WARN_WAIT, false); }
@@ -588,6 +594,7 @@ static ATTR_LATE_CODE void RunStartup(void)
 		Z_Free(alignpic);
 		alignpic = markpic = NULL;
 	}
+	I_Fade(true, 0, true);	/* with the title's first frame */
 	canwipe = wipe;
 }
 

@@ -288,10 +288,12 @@ int I_ReadControls(void)
 		if (run)
 			b |= BT_SPEED;
 	}
+	if (k & K_RU) b |= BT_NWEAPN;
+	if (k & K_RD) b |= BT_PWEAPN;
 	if (k & K_A)  b |= BT_A | BT_ATTACK;
 	if (k & K_B)  b |= BT_B | BT_USE;
 	/* BT_X, BT_Y, BT_Z: the god mode cheat (menu open: X Y Z Up); Right
-	   D-pad right is also the next weapon (up and down do nothing) */
+	   D-pad right is also the next weapon */
 	if (k & K_LT) b |= BT_STRAFELEFT | BT_X;
 	if (k & K_RT) b |= BT_STRAFERIGHT | BT_Y;
 	if (k & K_RR) b |= BT_NWEAPN | BT_Z;

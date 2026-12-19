@@ -118,6 +118,8 @@ int vb_hal_flip_busy(void);
 int vb_hal_front(void);
 unsigned vb_hal_frames(void);      /* display frames (50 a second) so far */
 void vb_hal_set_brightness(int a, int b, int c);
+void vb_hal_fade(int to, int frames, int atflip);   /* to 0..256 (normal) over display frames */
+int vb_hal_fading(void);
 
 /* vbdraw.c */
 void vb_init_shades(const uint8_t *palette);

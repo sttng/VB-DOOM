@@ -970,7 +970,8 @@ def main():
     out.add('F_END')
 
     # sprites: POFFSETS gives each sprite's pixels' place in the pool, then
-    # (after all the places) their length, with the lane in bit 15
+    # (after all the places) their length, with the lane in bit 15; both
+    # little-endian, as the directory
     simg = {n: p for n, (_, _, p, same) in enumerate(sprites) if same is None}
     splace = place_in_lanes(simg)
     index = {s[0]: n for n, s in enumerate(sprites)}
@@ -1061,8 +1062,8 @@ def main():
     for n, (_, _, p, _) in enumerate(sprites):
         ln, off = splace[n]
         assert len(p) < 0x8000
-        poff += vw.be32(pool + off)
-        lens += vw.ube16(len(p) | (ln << 15))
+        poff += vw.le32(pool + off)
+        lens += vw.ule16(len(p) | (ln << 15))
     out.lumps[pidx] = ('POFFSETS', bytes(poff + lens))
     size = out.write(a.outwad)
     print('%s: %d lumps, %d bytes, maps %s, %d sprites' % (a.outwad, len(out.lumps), size, maps, nspr))

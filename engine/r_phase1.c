@@ -250,7 +250,7 @@ static void R_ClipWallSegment(rbspWork_t *rbsp, fixed_t first, fixed_t last, boo
 
                // start is never past the right sentinel, so next != start
                {
-                  int *s = (int *)start;
+                  int_alias_t *s = (int_alias_t *)start;
                   int n = *s++;
                   int cnt = next - start;
 
@@ -318,7 +318,7 @@ crunch:
             do
             {
                start++, next++;
-               *((int*)start) = *((int*)next);
+               *((int_alias_t*)start) = *((int_alias_t*)next);
             } while (--cnt);
         }
 
@@ -395,7 +395,7 @@ static void R_AddLine(rbspWork_t *rbsp, seg_t *line)
    {
        // reject empty lines used for triggers and special events
        if (sidedef->midtexture == 0 &&
-           *(int16_t *)&backsector->floorpic == *(int16_t *)&frontsector->floorpic && // compares both floorpic and ceilingpic
+           *(int16_alias_t *)&backsector->floorpic == *(int16_alias_t *)&frontsector->floorpic && // compares both floorpic and ceilingpic
            *(int8_t *)&backsector->lightlevel == *(int8_t *)&frontsector->lightlevel) // int8_t: ld.b sign-extends, no masking
            return;
    }

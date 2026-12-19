@@ -795,11 +795,11 @@ void R_MarkOpenPlane(visplane_t* pl)
 	} while (--i > 0);
 }
 
-void R_InitClipBounds(uint32_t *clipbounds)
+void R_InitClipBounds(uint16_t *clipbounds)
 {
 	// initialize the clipbounds array
 	uint32_t longs = (uint32_t)(viewportWidth + 1) / 2;
-	uint32_t* clip = clipbounds;
+	uint32_alias_t* clip = (uint32_alias_t *)clipbounds;	/* a pair at a time */
 	const uint32_t v = ((uint32_t)viewportHeight << 16) | viewportHeight;
 	int i = longs / 2;
 
