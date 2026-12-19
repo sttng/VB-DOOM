@@ -8,8 +8,8 @@ Dis, numbered as Resurrection does: MAP01-24 in play order, then the secret
 levels MAP25-27), textures, flats and skies:
   * textures and flats reduced to data/greys.json's 16 grey levels, two
     images per byte (TEXPOOL, FLATPOOL), with shade tables for either
-    nibble (VBCMAP16, VBCMAP8); composite textures made plain, skies made
-    textures
+    nibble (VBCMAP16, VBCMAP8); composite textures made plain; skies in
+    the screen form the engine copies (sky_screen)
   * maps: nodes rebuilt by ZokumBSP if found; blockmap lists that end a
     longer one point into it; sidedefs with texture numbers, shared where
     equal; missing upper and lower textures taken from a neighbour; sectors
@@ -249,6 +249,31 @@ def vbcmap(lev):
                 out += struct.pack('<H', px[0] | (px[1] << 2) | (px[2] << 8) | (px[3] << 10))
     return bytes(out)
 
+# the rows of a sky R_DrawSegSky shows: those of the tallest view
+SKYROWS = 96
+
+def sky_screen(img, dither0):
+    """A sky (256 x 128 grey levels, column-major) as R_DrawSegSky shows it,
+    for I_DrawSkyList to copy: per sky column, the SKYROWS rendered rows as
+    two screen columns of SKYROWS / 2 bytes, the left then the right, a
+    nibble per rendered row (the even row low), as vbcmap gives them at light
+    row 0 (dither0: its dither level per grey level). The sky's step is fixed
+    (FRACUNIT + 7281 per rendered row from row 0), so rendered row y always
+    shows texel row (y * 72817) >> 16."""
+    rank = (0, 3, 2, 1)   # Ltop, Lbot, Rtop, Rbot, as vbcmap
+    nib = []
+    for g in range(16):
+        px = [min(3, (dither0[g] + rk) >> 2) for rk in rank]
+        nib.append((px[0] | (px[1] << 2), px[2] | (px[3] << 2)))
+    rows = [((y * 72817) >> 16) & 127 for y in range(SKYROWS)]
+    out = bytearray()
+    for c in range(256):
+        col = img[c * 128:(c + 1) * 128]
+        for side in (0, 1):
+            for k in range(SKYROWS // 2):
+                out.append(nib[col[rows[2 * k]]][side] | (nib[col[rows[2 * k + 1]]][side] << 4))
+    return bytes(out)
+
 def place_in_lanes(images):
     """two lanes of a pool, filled largest first into the shorter one:
     {key: (lane, offset)}"""
@@ -351,7 +376,8 @@ def vb_reject(d, numsectors):
     return bytes(out)
 
 def res_textures(r):
-    """Doom 32X Resurrection's textures: (TEXTURE1, {name: texels}), texels
+    """Doom 32X Resurrection's textures: (TEXTURE1, {name: texels}, {sky
+    name: texels}), texels
     column-major w x h palette indices (its lumps carry mip levels after
     them). Its composite textures (a base texture and decals, which d32xr
     combines while drawing, 8 bits a pixel) are made plain textures here, as
@@ -414,26 +440,17 @@ def res_textures(r):
             col += dst
         texels[nm] = bytes(col)
         struct.pack_into('<h', tex1, o + 20, 0)
-    # the skies are lumps of their own (256 x 128, column-major, after T_END);
-    # they become textures, as the 32X has them: the engine takes a sky's
-    # nibble from its texture
-    skies = []
+    # the skies are lumps of their own (256 x 128, column-major, after
+    # T_END), and stay so (sky_screen)
+    skies = {}
     for k in range(te + 1, r.num('F_START')):
         nm = r.lumps[k][0]
         if nm.startswith('SKY') and nm not in texels:
             d = r.data(k)
             h = 128; w = (len(d) - 320) // h
-            texels[nm] = d[:w*h]
-            skies.append(struct.pack('<8sihhih', nm.encode(), 0, w, h, 0, 0) + bytes(2))
-    if skies:
-        old = [bytes(tex1[o:o + 22 + 10 * struct.unpack('<h', tex1[o+20:o+22])[0]]) for o in offs]
-        old = [e + bytes(-len(e) & 3) for e in old]
-        tex1 = bytearray(struct.pack('<i', n + len(skies)))
-        pos = 4 + 4 * (n + len(skies))
-        for e in old + skies:
-            tex1 += struct.pack('<i', pos); pos += len(e)
-        tex1 += b''.join(old + skies)
-    return bytes(tex1), texels
+            assert w == 256, nm
+            skies[nm] = d[:w*h]
+    return bytes(tex1), texels, skies
 
 def res_flats(r):
     """Resurrection's flats: [(name, 64 x 64 palette indices)] (its lumps
@@ -829,9 +846,9 @@ def main():
                 d = pk
         out.add(nm, d)
 
-    # images: textures (column-major w x h, composites made plain, skies
-    # added), 64x64 flats, from Resurrection
-    tex1, textures = res_textures(r)
+    # images: textures (column-major w x h, composites made plain), skies,
+    # 64x64 flats, from Resurrection
+    tex1, textures, skies = res_textures(r)
     tex1 = bytearray(tex1)
     texnames = texture_names(bytes(tex1))
     ntex = struct.unpack('<i', tex1[:4])[0]
@@ -886,7 +903,8 @@ def main():
 
     sprites = [x for x in sprites if x[0][:4] in sprnames]
     used_tn, used_fn = used_images(texnames, flatnames, used_tex, used_flat, switches, anims)
-    used_tn |= {sky_of(num) for num in maps}
+    used_skies = sorted({sky_of(num) for num in maps})
+    assert not used_tn & set(skies), 'a sky used as a wall texture'
     textures_all = set(textures)
     textures = {nm: d for nm, d in textures.items() if nm in used_tn}
     if DOORLESS:
@@ -932,6 +950,10 @@ def main():
         elif nm in textures_all:
             out.add(nm, vw.Ref('TEXPOOL', 0, 0))
     out.add('T_END')
+
+    # skies: lumps of their own, in screen form (sky_screen)
+    for nm in used_skies:
+        out.add(nm, sky_screen(skies[nm].translate(tg), scale['dither'][0]))
 
     # flats: flat n is in lane n & 1 (the engine knows it from the number);
     # the k-th used even flat shares a block with the k-th used odd one

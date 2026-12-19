@@ -82,7 +82,7 @@ Rebuild the WAD after updating the source: its format changes with it.
 |---|---|
 | Left D-pad | move, turn; menus |
 | Right D-pad left | run (alone: faster turning) |
-| Right D-pad up/down | next/previous weapon |
+| Right D-pad right | next weapon |
 | A | fire; menu select |
 | B | use; menu back |
 | L / R | strafe left / right |
@@ -147,7 +147,9 @@ Join Game. Start cancels the wait.
   `w_wad.c` unpacks them.
 - **Images**: textures, flats and sprites hold 16 grey levels, two images
   per byte. The shade tables give each grey level's 2x2 dither block per
-  light level. A sprite's columns are 2 bytes a post, each column's posts
+  light level. Skies are stored as they are drawn (the sky's step and light
+  never change): per sky column, the rendered rows of the tallest view in
+  framebuffer format, which the drawer copies. A sprite's columns are 2 bytes a post, each column's posts
   and pixels following the previous column's; a checkpoint every 8 columns
   gives where they are, and the drawers step from column to column.
 - **Display**: the view is rendered at up to 192x96 (Options > Video >
@@ -164,9 +166,11 @@ Join Game. Start cancels the wait.
   several times faster, so the renderer works in phases whose code fits:
   wall prep a step at a time for all walls; walls in two passes (column
   values, then one call per texture, `I_DrawWallRun`); a sprite's, the
-  weapon's or a wall's sky columns gathered, then drawn in one call
-  (`I_DrawColumnList`); low-res floors and ceilings recorded, mapped, then
-  drawn, two rows of a framebuffer byte at once. The column loop's whole
+  weapon's columns gathered, then drawn in one call (`I_DrawColumnList`), a
+  wall's sky columns likewise copied (`I_DrawSkyList`); low-res floors and
+  ceilings recorded, mapped, then drawn, two rows of a framebuffer byte at
+  once. With Flats: simple a plane is one colour, filled column by column
+  straight from its openings (`I_DrawPotatoPlane`). The column loop's whole
   4-row groups are in assembly. `vb/vb.ld` puts loops that run together, and the sound interrupt,
   at cache positions (address mod 1024) where they don't evict each other;
   the rest starts at fixed positions in three groups, rarely run code
@@ -207,9 +211,10 @@ Join Game. Start cancels the wait.
 
 Runs on hardware, in VUEPort, Lemur (also with two linked systems),
 Mednafen and the MiSTer core. In VUEPort, with 3D on, the MAP01 benchmark
-averages 17.4 fps in full detail and 21.3 fps in Low detail; 14.1 fps from
+averages 17.4 fps in full detail and 21.2 fps in Low detail; 14.8 fps from
 a busier place (`-DBENCH_AT=-224,-3232,0`) and 8.8 fps among the monsters
-of Military Base (`-DVB_STARTMAP=25 -DBENCH_AT=-576,64,0`). Options > Video
+of Military Base (`-DVB_STARTMAP=25 -DBENCH_AT=-576,64,0`). With Options >
+Video > Flats: simple, 20.5, 25.2, 15.9 and 9.8 fps. Options > Video
 > Show fps shows the average fps, then the frame's time, game logic (L), 3D
 view (R) and wait for the display (W) in ms.
 

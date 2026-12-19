@@ -73,9 +73,9 @@ static void R_RecordPlane(localplane_t* lpl, int y, int y2, const int16_t *restr
 static void R_MapRows(localplane_t* lpl) __attribute__((noinline));
 static spanjob_t *R_NextSpanJob(localplane_t *lpl, spanjob_t *job, int x2, int pair) __attribute__((noinline));
 static void R_DrawSpans(localplane_t* lpl) __attribute__((noinline));
-static void R_MapPotatoPlane(localplane_t* lpl, int y, int y2, const int16_t *restrict spanstart, int x2);
 static void R_PlaneLoop(localplane_t* lpl) __attribute__((noinline));
 static void R_PlaneLoopLow(localplane_t* lpl) __attribute__((noinline));
+static void R_PotatoPlane(localplane_t* lpl) __attribute__((noinline));
 void R_DrawPlanes(void) __attribute__((noinline));
 
 //
@@ -308,30 +308,6 @@ static void R_DrawSpans(localplane_t *lpl)
     }
 }
 
-static void R_MapPotatoPlane(localplane_t* lpl, int y, int y2, const int16_t *restrict spanstart, int x2)
-{
-    const int lowres = lpl->lowres;
-    const int sx2 = lowres ? x2 >> 1 : x2;
-    const int step = y > y2 ? -1 : 1;
-
-    for (;;) {
-        int x;
-
-        x = spanstart[y];
-        if (lowres)
-            x >>= 1;
-
-        if (vb_kp) {
-            fixed_t distance = FixedMul(lpl->height, yslope[y]);
-            VB_SetDepth(distance > 0 ? vb_kp / (unsigned)distance : 63);
-        }
-        drawspan[0](y, x, sx2, lpl->lightmax + lpl->lightofs, 0, 0, 0, 0, lpl->ds_source[0], 64);
-        if (y == y2)
-            break;
-        y += step;
-    }
-}
-
 //
 // Lowres spans: determine the spans once per lowres pixel, using the union
 // of each even/odd column pair of the visplane as the opening. If the two
@@ -451,6 +427,17 @@ map:
       v = pl_x < pl_stopx ? *++pl_openptr : ((unsigned)OPENMARK << 16) | OPENMARK;
    }
    while(1);
+}
+
+//
+// Flats: simple. A plane is one colour, so the drawer fills it a low-res
+// pixel at a time, top to bottom, straight from its openings
+//
+static void R_PotatoPlane(localplane_t *lpl)
+{
+   visplane_t* pl = lpl->pl;
+   I_DrawPotatoPlane(pl->open, pl->minx, pl->maxx, lpl->lowres, lpl->lightmax + lpl->lightofs,
+      lpl->ds_source[0], lpl->height);
 }
 
 //
@@ -578,10 +565,10 @@ void R_DrawPlanes(void)
         lpl.lightcoef = 0;
     }
 
-    lpl.mapplane = detailmode == detmode_potato ? R_MapPotatoPlane : R_MapPlane;
+    lpl.mapplane = R_MapPlane;
 #if MIPLEVELS == 1
     // the low-res span drawers take the rows in phases, see planerow_t
-    if (lpl.mapplane == R_MapPlane && lpl.pairs && vb_drawspanpair)
+    if (lpl.pairs && vb_drawspanpair)
         lpl.mapplane = R_RecordPlane;
 #endif
     lpl.rows = rows;
@@ -688,7 +675,9 @@ void R_DrawPlanes(void)
             }
         }
 
-        if (lpl.lowres)
+        if (detailmode == detmode_potato)
+            R_PotatoPlane(&lpl);
+        else if (lpl.lowres)
             R_PlaneLoopLow(&lpl);
         else
             R_PlaneLoop(&lpl);

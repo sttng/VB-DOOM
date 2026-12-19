@@ -29,7 +29,6 @@ uint8_t			*texturetranslation;	/* for global animation */
 flattex_t		*flatpixels;
 
 inpixel_t 	*skydata;
-VINT		skylightofs;
 
 uint8_t		*dc_playpals, *dc_cshift_playpals;
 

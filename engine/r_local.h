@@ -74,6 +74,9 @@ void R_DrawPlayerSprites(void);
 typedef struct { int y, x, light; fixed_t xfrac, yfrac, xstep, ystep; inpixel_t *src; int size, depth; } vbspan_t;
 extern void (* volatile vb_drawspanpair)(const vbspan_t *a, const vbspan_t *b, int x2);
 void VB_DrawSpanSingle(const vbspan_t *s, int x2);
+/* Flats: simple: a plane in one colour, columns x1..x2 of its openings
+   (pairs: two columns a low-res pixel, as R_PlaneLoopLow takes them) */
+void I_DrawPotatoPlane(const uint16_t *open, int x1, int x2, int pairs, int light, inpixel_t *src, fixed_t height);
 /* disparity (screen columns) of what is drawn next */
 extern int vb_dmax;
 static inline void VB_SetDepth(int d)
@@ -348,6 +351,8 @@ typedef struct
     uint8_t   x, top, bottom, pad;
 } colitem_t;
 #define MAXCOLITEMS 64
+/* sky columns: rows top..bottom of item x from item src (a column of skydata) */
+void I_DrawSkyList(const colitem_t *items, int count);
 typedef void (*drawcollist_t)(const colitem_t *items, int count, int light, fixed_t fracstep);
 extern drawcollist_t drawcollist;   // NULL: every column goes through drawcol
 void I_DrawColumnList(const colitem_t *items, int count, int light, fixed_t fracstep);
@@ -417,7 +422,10 @@ extern	VINT			framecount;
 /* */
 /* R_data.c */
 /* */
-extern	VINT		skylightofs;
+/* the sky in screen form, as the WAD builder stores it (sky_screen): per sky
+   column, the rendered rows of the tallest view as two screen columns of a
+   nibble per row */
+#define SKYROWS 96
 extern 	inpixel_t 	*skydata;
 
 extern	VINT		numtextures;

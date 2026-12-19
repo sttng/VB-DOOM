@@ -973,10 +973,6 @@ D_printf ("P_SetupLevel(%s,%i)\n",lumpname,skill);
 		}
 	}
 
-	{
-		int t = R_CheckTextureNumForName(sky);
-		skylightofs = t >= 0 ? textures[t].lightofs : 0;
-	}
 	skydata = (inpixel_t *)skytexturep;
 
 	R_FixupTextures();

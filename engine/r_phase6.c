@@ -56,7 +56,6 @@ typedef struct
 #endif
     drawtex_t tex[2];
 
-    int skylight;
     uint16_t skyangle;
     inpixel_t *skydata;
 } seglocal_t;
@@ -419,6 +418,8 @@ static void R_DrawDecalColumn(int dc_x, int dc_yl, int dc_yh, int light, fixed_t
 //
 // Main seg drawing loop
 //
+// The sky is stored in screen form (skydata, SKYROWS bytes a column, see
+// r_local.h): its columns are copied
 static void R_DrawSegSky(seglocal_t *lseg, unsigned short *restrict clipbounds)
 {
     viswall_t* segl = lseg->segl;
@@ -440,7 +441,6 @@ static void R_DrawSegSky(seglocal_t *lseg, unsigned short *restrict clipbounds)
     scalefrac = FixedMul(scalefrac, ceilingheight);
     scalestep = FixedMul(segl->scalestep, ceilingheight);
 
-    const drawcollist_t list = drawcollist;
     colitem_t items[MAXCOLITEMS], *item = items;
 
     x = start;
@@ -466,24 +466,18 @@ static void R_DrawSegSky(seglocal_t *lseg, unsigned short *restrict clipbounds)
         {
             unsigned colnum;
 
-            // skies are 256 x 128, column by column
+            // 256 sky columns
             colnum = ((uint16_t)(lseg->skyangle + xtoviewangle[x]) >> (ANGLETOSKYSHIFT-FRACBITS)) & 255;
 
-            inpixel_t* data = lseg->skydata + colnum * 128;
-            if (list)
-            {
-                item->src = data, item->frac = (top * 18204) << 2;
-                item->x = x, item->top = top, item->bottom = bottom - 1;
-                if (++item == items + MAXCOLITEMS)
-                    list(items, MAXCOLITEMS, lseg->skylight, FRACUNIT + 7281), item = items;
-            }
-            else
-                drawcol(x, top, --bottom, lseg->skylight, (top * 18204) << 2, FRACUNIT + 7281, data, 128);
+            item->src = lseg->skydata + colnum * SKYROWS;
+            item->x = x, item->top = top, item->bottom = bottom - 1;
+            if (++item == items + MAXCOLITEMS)
+                I_DrawSkyList(items, MAXCOLITEMS), item = items;
         }
     } while (++x <= stop);
 
     if (item > items)
-        list(items, item - items, lseg->skylight, FRACUNIT + 7281);
+        I_DrawSkyList(items, item - items);
 }
 
 static void R_SetupDrawTexture(drawtex_t *drawtex, texture_t *tex, 
@@ -574,7 +568,6 @@ void R_SegCommands(void)
     // sky setup
     lseg.skyangle = vd->viewangle >> FRACBITS;
     lseg.skydata = skydata;
-    lseg.skylight = skylightofs;
 
     toptex->columncache = vd->columncache;
     bottomtex->columncache = toptex->columncache + COLUMN_CACHE_SIZE;

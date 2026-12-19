@@ -757,7 +757,7 @@ void O_Drawer (void)
 		{
 			{ "Move, turn", "Left D-pad" },
 			{ "Run", "Right D-pad left" },
-			{ "Weapon", "Right D-pad up/down" },
+			{ "Weapon", "Right D-pad right" },
 			{ "Fire", "A" },
 			{ "Use", "B" },
 			{ "Strafe", "L, R" },

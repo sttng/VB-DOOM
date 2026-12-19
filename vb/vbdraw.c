@@ -853,26 +853,190 @@ void I_DrawSpanLowSwap(int ds_y, int ds_x1, int ds_x2, int light, fixed_t ds_xfr
 	p_dsl(ds_y, ds_x1, ds_x2, light, ds_xfrac, ds_yfrac, ds_xstep, ds_ystep, ds_source, dc_texheight);
 }
 
-void I_DrawSpanPotatoLow(int ds_y, int ds_x1, int ds_x2, int light, fixed_t ds_xfrac,
-	fixed_t ds_yfrac, fixed_t ds_xstep, fixed_t ds_ystep, inpixel_t *ds_source, int dc_texheight)
+/* Sky columns: rows top..bottom copied from the sky's screen form (R_DrawSegSky),
+   two screen columns (four in low detail: left, right, left, right). The
+   source and vb_img hold the rows alike, so an odd top row and an even
+   bottom row are a nibble, the rows between whole bytes, words where
+   aligned (both 4-aligned at a column) */
+static inline __attribute__((always_inline)) void vb_skylist(const colitem_t *it, int count, const int low)
 {
-	const unsigned c = vb_cmap[128 + light + (int8_t)ds_source[0]];
-	const int sh = (ds_y & 1) * 4;
-	uint8_t *dest = vb_img + ds_x1 * 4 * IMG_STRIDE + (ds_y >> 1);
-	uint8_t *d = (ds_y & 7) == 2 ? vb_disp + ds_x1 * 24 + (ds_y >> 3) : NULL;
-	int n = ds_x2 - ds_x1 + 1;
-	while (n-- > 0) {
-		put_nib2(dest, sh, c, d);
-		dest += 4 * IMG_STRIDE;
-		if (d)
-			d += 24;
+	const uint8_t d0 = vb_dw0;
+#define SKYCOPY(k, mask) do { \
+		const uint8_t sl = s[k], sr = s[(k) + SKYROWS / 2]; \
+		p[k] = (p[k] & ~(mask)) | (sl & (mask)); \
+		p[(k) + IMG_STRIDE] = (p[(k) + IMG_STRIDE] & ~(mask)) | (sr & (mask)); \
+		if (low) { \
+			p[(k) + 2 * IMG_STRIDE] = (p[(k) + 2 * IMG_STRIDE] & ~(mask)) | (sl & (mask)); \
+			p[(k) + 3 * IMG_STRIDE] = (p[(k) + 3 * IMG_STRIDE] & ~(mask)) | (sr & (mask)); \
+		} } while (0)
+	do {
+		const int x = it->x;
+		int top = it->top, bottom = it->bottom;
+		uint8_t *const p = vb_img + x * (low ? 4 : 2) * IMG_STRIDE;
+		const uint8_t *const s = (const uint8_t *)it->src;
+		{
+			/* disparity: the words whose row 2 (mod 8) is in top..bottom */
+			int b = (top + 5) >> 3, nb = ((bottom - 2) >> 3) - b + 1;
+			if (nb > 0)
+				vb_coldisp(vb_disp + x * (low ? 24 : 12) + b, nb, d0, low, 1);
+		}
+		if (top & 1) {
+			SKYCOPY(top >> 1, 0xf0);
+			top++;
+		}
+		if (!(bottom & 1) && bottom >= top) {
+			SKYCOPY(bottom >> 1, 0x0f);
+			bottom--;
+		}
+		if (bottom > top) {
+			int b0 = top >> 1;
+			const int b1 = bottom >> 1;
+			for (; b0 <= b1 && (b0 & 3); b0++) {
+				const uint8_t sl = s[b0], sr = s[b0 + SKYROWS / 2];
+				p[b0] = sl; p[b0 + IMG_STRIDE] = sr;
+				if (low) { p[b0 + 2 * IMG_STRIDE] = sl; p[b0 + 3 * IMG_STRIDE] = sr; }
+			}
+			for (; b0 + 3 <= b1; b0 += 4) {
+				const uint32_t sl = *(const uint32_t *)(s + b0), sr = *(const uint32_t *)(s + b0 + SKYROWS / 2);
+				uint32_t *const q = (uint32_t *)(p + b0);
+				q[0] = sl; q[IMG_STRIDE / 4] = sr;
+				if (low) { q[2 * IMG_STRIDE / 4] = sl; q[3 * IMG_STRIDE / 4] = sr; }
+			}
+			for (; b0 <= b1; b0++) {
+				const uint8_t sl = s[b0], sr = s[b0 + SKYROWS / 2];
+				p[b0] = sl; p[b0 + IMG_STRIDE] = sr;
+				if (low) { p[b0 + 2 * IMG_STRIDE] = sl; p[b0 + 3 * IMG_STRIDE] = sr; }
+			}
+		}
+		it++;
+	} while (--count);
+#undef SKYCOPY
+}
+
+void I_DrawSkyList(const colitem_t *items, int count)
+{
+	if (vb_colw == 4)
+		vb_skylist(items, count, 1);
+	else
+		vb_skylist(items, count, 0);
+}
+
+/* Flats: simple. Each low-res pixel (4 screen columns) gets the rows of its
+   opening, or of its two columns' openings when they don't touch: the rows
+   the span loops would give it. An odd top row and an even bottom row share
+   their byte; the rows between fill whole bytes, words where aligned.
+   vb_disp takes the disparity of row 8g+2 of each 8, worked out once a
+   plane for the rows it reaches. */
+typedef struct {
+	uint8_t *img, *disp;
+	uint32_t wl, wr;           /* the colour's left and right nibbles, in every nibble */
+	fixed_t height;
+	int glo, ghi;              /* depth[glo..ghi] worked out */
+	uint8_t depth[SCREENHEIGHT / 8 + 1];
+} potato_t;
+
+static inline __attribute__((always_inline)) void potato_rows(potato_t *pt, int x, int top, int bottom)
+{
+	uint8_t *l = pt->img + x * 4 * IMG_STRIDE;
+	const uint32_t wl = pt->wl, wr = pt->wr;
+	int g = (top + 5) >> 3, g2 = (bottom - 2) >> 3;
+
+	if (top > bottom)
+		return;
+	if (g <= g2) {
+		uint8_t *d = pt->disp + x * 24;
+		if (pt->glo > pt->ghi)
+			pt->glo = g, pt->ghi = g - 1;
+		while (g < pt->glo || g2 > pt->ghi) {
+			const int k = g < pt->glo ? --pt->glo : ++pt->ghi;
+			int dv = vb_dw0;
+			if (vb_kp) {
+				const fixed_t distance = FixedMul(pt->height, yslope[k * 8 + 2]);
+				dv = distance > 0 ? vb_kp / (unsigned)distance : 63;
+				if (dv > vb_dmax)
+					dv = vb_dmax;
+			}
+			pt->depth[k] = dv;
+		}
+		for (; g <= g2; g++)
+			d[g] = d[g + 12] = pt->depth[g];
+	}
+
+	if (top & 1) {
+		uint8_t *p = l + (top >> 1);
+		p[0] = (p[0] & 0x0f) | (wl & 0xf0);
+		p[IMG_STRIDE] = (p[IMG_STRIDE] & 0x0f) | (wr & 0xf0);
+		p[2 * IMG_STRIDE] = (p[2 * IMG_STRIDE] & 0x0f) | (wl & 0xf0);
+		p[3 * IMG_STRIDE] = (p[3 * IMG_STRIDE] & 0x0f) | (wr & 0xf0);
+		top++;
+	}
+	if (!(bottom & 1) && bottom >= top) {
+		uint8_t *p = l + (bottom >> 1);
+		p[0] = (p[0] & 0xf0) | (wl & 0x0f);
+		p[IMG_STRIDE] = (p[IMG_STRIDE] & 0xf0) | (wr & 0x0f);
+		p[2 * IMG_STRIDE] = (p[2 * IMG_STRIDE] & 0xf0) | (wl & 0x0f);
+		p[3 * IMG_STRIDE] = (p[3 * IMG_STRIDE] & 0xf0) | (wr & 0x0f);
+		bottom--;
+	}
+	if (bottom > top) {
+		/* whole bytes b0..b1 */
+		int b0 = top >> 1;
+		const int b1 = bottom >> 1;
+		for (; b0 <= b1 && (b0 & 3); b0++) {
+			uint8_t *p = l + b0;
+			p[0] = wl; p[IMG_STRIDE] = wr; p[2 * IMG_STRIDE] = wl; p[3 * IMG_STRIDE] = wr;
+		}
+		for (; b0 + 3 <= b1; b0 += 4) {
+			uint32_t *p = (uint32_t *)(l + b0);
+			p[0] = wl; p[IMG_STRIDE / 4] = wr; p[2 * IMG_STRIDE / 4] = wl; p[3 * IMG_STRIDE / 4] = wr;
+		}
+		for (; b0 <= b1; b0++) {
+			uint8_t *p = l + b0;
+			p[0] = wl; p[IMG_STRIDE] = wr; p[2 * IMG_STRIDE] = wl; p[3 * IMG_STRIDE] = wr;
+		}
 	}
 }
 
-void I_DrawSpanPotato(int ds_y, int ds_x1, int ds_x2, int light, fixed_t ds_xfrac,
-	fixed_t ds_yfrac, fixed_t ds_xstep, fixed_t ds_ystep, inpixel_t *ds_source, int dc_texheight)
+void I_DrawPotatoPlane(const uint16_t *open, int x, int x2, int pairs, int light, inpixel_t *src, fixed_t height)
 {
-	I_DrawSpanPotatoLow(ds_y, ds_x1, ds_x2, light, ds_xfrac, ds_yfrac, ds_xstep, ds_ystep, ds_source, dc_texheight);
+	const unsigned c = vb_cmap[128 + light + (int8_t)src[0]];
+	potato_t pt;
+
+	pt.img = vb_img;
+	pt.disp = vb_disp;
+	pt.wl = (c & 15) * 0x11111111u;
+	pt.wr = ((c >> 8) & 15) * 0x11111111u;
+	pt.height = height;
+	pt.glo = 0, pt.ghi = -1;
+
+	if (pairs)
+		x &= ~1;
+	while (x <= x2) {
+		int px, t, b;
+		unsigned next = 0;      /* a second opening for the pixel: top << 8 | bottom, + 0x10000 */
+		if (!pairs) {
+			const unsigned v = open[x];
+			px = x++, t = v >> 8, b = v & 0xff;
+		} else {
+			/* the pair as R_PlaneLoopLow takes it: one opening, or two disjoint */
+			const uint32_t v = *(const uint32_t *)&open[x];
+			const unsigned ta = (v >> 8) & 0xff, ba = v & 0xff, tb = v >> 24, bb = (v >> 16) & 0xff;
+			px = x >> 1, x += 2;
+			t = ta, b = ba;
+			if ((v >> 16) != (v & 0xffff)) {
+				if ((tb > ba + 1 || ta > bb + 1) && ta != 0xff && tb != 0xff)
+					next = (v >> 16) | 0x10000;
+				else
+					t = ta < tb ? ta : tb, b = ba > bb ? ba : bb;
+			}
+		}
+		for (;;) {
+			potato_rows(&pt, px, t, b);
+			if (!next)
+				break;
+			t = (next >> 8) & 0xff, b = next & 0xff, next = 0;
+		}
+	}
 }
 
 /* ------------------------------------------------------------------------ */

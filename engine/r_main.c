@@ -274,16 +274,8 @@ void R_SetDrawFuncs(void)
 		drawcollist = I_DrawColumnListLow;
 		drawcolnpo2 = I_DrawColumnNPo2Low;
 		drawfuzzcol = I_DrawFuzzColumnLow;
-		switch (detailmode) {
-			case detmode_potato:
-				drawspan[0] = I_DrawSpanPotatoLow;
-				drawspan[1] = I_DrawSpanPotatoLow;
-				break;
-			default:
-				drawspan[0] = I_DrawSpanLow;
-				drawspan[1] = I_DrawSpanLowSwap;
-				break;
-		}
+		drawspan[0] = I_DrawSpanLow;
+		drawspan[1] = I_DrawSpanLowSwap;
 	}
 	else
 	{
@@ -292,24 +284,18 @@ void R_SetDrawFuncs(void)
 		drawcollist = I_DrawColumnList;
 		drawcolnpo2 = I_DrawColumnNPo2;
 		drawfuzzcol = I_DrawFuzzColumn;
-		switch (detailmode) {
-			case detmode_potato:
-				drawspan[0] = I_DrawSpanPotatoLow;	
-				drawspan[1] = I_DrawSpanPotatoLow;
-				break;
-			case detmode_lowres:
-				drawspan[0] = I_DrawSpanLow;
-				drawspan[1] = I_DrawSpanLowSwap;
-				break;
-			default:
-				drawspan[0] = I_DrawSpan;
-				drawspan[1] = I_DrawSpan;
-				break;
+		// Flats: simple draws no spans (R_PotatoPlane), but takes the
+		// columns in pairs as low-res flats do
+		if (detailmode == detmode_normal) {
+			drawspan[0] = I_DrawSpan;
+			drawspan[1] = I_DrawSpan;
+		} else {
+			drawspan[0] = I_DrawSpanLow;
+			drawspan[1] = I_DrawSpanLowSwap;
 		}
 	}
 
-	drawspan_lowres = drawspan[0] == I_DrawSpanLow ||
-		drawspan[0] == I_DrawSpanPotatoLow;
+	drawspan_lowres = drawspan[0] == I_DrawSpanLow;
 }
 
 int R_DefaultViewportSize(void)
