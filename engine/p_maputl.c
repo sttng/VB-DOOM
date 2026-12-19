@@ -303,8 +303,6 @@ boolean P_BlockLinesIterator (int x, int y, blocklinesiter_t func, void *userp )
 	line_t 		*llines = lines;
 	VINT 		*lvalidcount, vc;
 
-	//if (x<0 || y<0 || x>=bmapwidth || y>=bmapheight)
-	//	return true;
 	offset = y*bmapwidth+x;
 	
 	offset = *(blockmaplump+4+offset);
@@ -345,9 +343,6 @@ boolean P_BlockThingsIterator (int x, int y, blockthingsiter_t func, void *userp
 {
 	mobj_t		*mobj;
 	
-	//if (x<0 || y<0 || x>=bmapwidth || y>=bmapheight)
-	//	return true;
-
 	y *= (bmapwidth+1)/2;
 
 	for (mobj = SPTR_TO_LPTR(blocklinks[y+x]) ; mobj ; mobj = SPTR_TO_LPTR(mobj->bnext))

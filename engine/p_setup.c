@@ -1,4 +1,4 @@
-/* P_main.c */
+/* p_setup.c */
 
 #include "doomdef.h"
 #include "p_local.h"
@@ -1000,11 +1000,7 @@ D_printf ("P_SetupLevel(%s,%i)\n",lumpname,skill);
 	P_SpawnSpecials ();
 	ST_InitEveryLevel ();
 	
-/*I_Error("free memory: 0x%x\n", Z_FreeMemory(mainzone)); */
-/*printf ("free memory: 0x%x\n", Z_FreeMemory(mainzone)); */
-
 	cy = 4;
-
 
 	iquehead = iquetail = 0;
 	gamepaused = false;

@@ -150,9 +150,6 @@ typedef struct
 ===============================================================================
 */
 
-/* shorts are stored BIG ENDIAN */
-
-
 /* a patch (tools/mk32xvbwad.py's sprite_lumps): each column's posts, runs
    of non masked pixels, one after the other; a post (little endian) is its
    top delta (low byte; 0xff: the column is empty), length 1-127 (bits 8-14)
@@ -166,7 +163,8 @@ typedef short post_t;			/* signed: the last post is negative */
 #define POST_LENGTH(p)	(((p) >> 8) & 0x7f)
 #define POST_LAST(p)	((p) < 0)
 
-/* patches are used for sprites and all masked pictures */
+/* patches are used for sprites and all masked pictures; the header's
+   shorts are big-endian (BIGSHORT) */
 typedef struct 
 { 
 	short		width;				/* bounding box size  */

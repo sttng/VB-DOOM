@@ -124,8 +124,8 @@ Join Game. Start cancels the wait.
   screens (`vbhal.c`), the display's column table (`vbcoltab.c`), sound and
   music (`vbsound.c`), link play and Rumble Pack (`vbnet.c`), saves
   (`vbsave.c`), system glue (`vbsys.c`), start-up (`crt0.s`), the WAD in
-  the ROM (`wad.s`), code placement (`vb.ld`), and the port's interface
-  (`vbport.h`).
+  the ROM (`wad.s`), code placement (`vb.ld`), the hardware registers
+  (`vbhw.h`) and the port's interface (`vbport.h`).
 - `tools/`: the WAD builder (`mk32xvbwad.py`, with `jagwad.py`, `vbwad.py`,
   `pngfile.py`, and the ZX0 packer salvador in `salvador/`), the converters
   that made `data/` (`mksprites.py`; `mkres.py` with `imaadpcm.py`) and the
@@ -149,11 +149,11 @@ Join Game. Start cancels the wait.
   are little-endian, the V810's order, so a lump is found without swapping.
 - **Images**: textures, flats and sprites hold 16 grey levels, two images
   per byte. The shade tables give each grey level's 2x2 dither block per
-  light level. Skies are stored as they are drawn (the sky's step and light
+  light level. Skies are stored as they are drawn (their step and light
   never change): per sky column, the rendered rows of the tallest view in
-  framebuffer format, which the drawer copies. A sprite's columns are 2 bytes a post, each column's posts
-  and pixels following the previous column's; a checkpoint every 8 columns
-  gives where they are, and the drawers step from column to column.
+  framebuffer format, which the drawer copies. A sprite's posts are 2 bytes
+  each, each column's posts and pixels following the previous column's; a
+  checkpoint every 8 columns gives where they are.
 - **Display**: the view is rendered at up to 192x96 (Options > Video >
   Resolution), a pixel per 2x2 block (4x2 in Low detail), into an 18 KB
   WRAM image in framebuffer format: drawing never reads display memory and
@@ -167,21 +167,22 @@ Join Game. Start cancels the wait.
 - **Speed**: the V810 runs code that stays in its 1 KB instruction cache
   several times faster, so the renderer works in phases whose code fits:
   wall prep a step at a time for all walls; walls in two passes (column
-  values, then one call per texture, `I_DrawWallRun`); a sprite's, the
-  weapon's columns gathered, then drawn in one call (`I_DrawColumnList`), a
-  wall's sky columns likewise copied (`I_DrawSkyList`); low-res floors and
-  ceilings recorded, mapped, then drawn, two rows of a framebuffer byte at
-  once. With Flats: simple a plane is one colour, filled column by column
-  straight from its openings (`I_DrawPotatoPlane`). The column loop's whole
-  4-row groups are in assembly. `vb/vb.ld` puts loops that run together, and the sound interrupt,
-  at cache positions (address mod 1024) where they don't evict each other;
-  the rest starts at fixed positions in three groups, rarely run code
-  last, so a change in one place doesn't move the game's code. Menus,
+  values, then one call per texture, `I_DrawWallRun`); a sprite's or the
+  weapon's columns gathered, then drawn in one call (`I_DrawColumnList`),
+  a wall's sky columns likewise copied (`I_DrawSkyList`); low-res floors
+  and ceilings recorded, mapped, then drawn, two rows of a framebuffer byte
+  at once. With Flats: simple a plane is one colour, filled straight from
+  its openings (`I_DrawPotatoPlane`). The column loop's 4-row groups and
+  the stereo warp's inner loop are in assembly. `vb/vb.ld` puts loops that
+  run together, and the sound interrupt, at cache positions (address mod
+  1024) where they don't evict each other; the rest starts at fixed
+  positions in three groups, rarely run code last, so a change in one
+  place doesn't move the game's code. The positions were picked with
+  `VB_BENCH` in VUEPort; `make L_DS=64` and so on try others. Menus,
   intermission, finale and map info are compiled with `-Os`, the rest with
-  `-O2`. The positions were picked with `VB_BENCH` in VUEPort; `make L_DS=64`
-  and so on try others. 64-bit products and quotients use the V810's `mul`
-  (all 64 bits) and 32-bit divides; shade table entries are 16-bit, as word
-  loads take twice as long on the 16-bit bus.
+  `-O2`. 64-bit products and quotients use the V810's `mul` (all 64 bits)
+  and 32-bit divides; shade table entries are 16-bit, as word loads take
+  twice as long on the 16-bit bus.
 - **Status bar**: a VIP world; numbers, face and keys are drawn into its
   characters only when they change, erased from a bare copy of the bar. It
   runs with the game's tics, as on the 32X; all of it is queued again only
@@ -215,10 +216,10 @@ Join Game. Start cancels the wait.
 
 Runs on hardware, in VUEPort, Lemur (also with two linked systems),
 Mednafen and the MiSTer core. In VUEPort, with 3D on, the MAP01 benchmark
-averages 17.4 fps in full detail and 21.2 fps in Low detail; 14.8 fps from
-a busier place (`-DBENCH_AT=-224,-3232,0`) and 8.8 fps among the monsters
+averages 17.7 fps in full detail and 21.4 fps in Low detail; 15.1 fps from
+a busier place (`-DBENCH_AT=-224,-3232,0`) and 9.0 fps among the monsters
 of Military Base (`-DVB_STARTMAP=25 -DBENCH_AT=-576,64,0`). With Options >
-Video > Flats: simple, 20.5, 25.2, 15.9 and 9.8 fps. Options > Video
+Video > Flats: simple, 20.9, 25.3, 16.2 and 9.9 fps. Options > Video
 > Show fps shows the average fps, then the frame's time, game logic (L), 3D
 view (R) and wait for the display (W) in ms.
 

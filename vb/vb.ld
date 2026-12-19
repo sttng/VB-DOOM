@@ -8,12 +8,12 @@ ROMSIZE = DEFINED(ROMSIZE) ? ROMSIZE : 0x200000;
 
 /* Hot code placement. The instruction cache is 1 KB, direct mapped: code
    1024 bytes apart shares lines, and code that doesn't stay cached runs
-   several times slower. Loops that run together (a wall drawer with the
-   sound interrupt, 4200 times a second; the column drawer with the sprite
-   and sky loops; the plane loop with R_RecordPlane, ...) start at these
-   cache positions (address mod 1024), so they don't evict each other. They
-   were measured with VB_BENCH at three viewpoints, full and Low detail;
-   make L_x=n overrides one.
+   several times slower. Loops that run together (R_DrawSeg and the wall
+   drawers with the sound interrupt, 4200 times a second; the plane loop
+   with R_RecordPlane; the span drawers; the BSP walk; the sprite column
+   walk, ...) start at these cache positions (address mod 1024), so they
+   don't evict each other. They were measured with VB_BENCH at three
+   viewpoints, full and Low detail; make L_x=n overrides one.
    The other code is in three groups, from L_TXT (the engine up to
    f_main.c), L_TXT2 (the rest of the engine) and L_TXT3 (the VB layer and
    libraries), so a change in one group doesn't move the others. Rarely run

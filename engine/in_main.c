@@ -450,7 +450,6 @@ void IN_Stop (void)
 	Z_Free(interm);
 	D_memset(interm, 0, sizeof(interm));
 
-	//S_StopSong();
 }
 
 int IN_Ticker (void)

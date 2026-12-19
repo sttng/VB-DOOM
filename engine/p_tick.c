@@ -101,8 +101,6 @@ void P_RunThinkers (void)
 {
 	thinker_t	*currentthinker;
 	
-	//activethinkers = 0;
-	
 	currentthinker = thinkercap.next;
 	while (currentthinker != &thinkercap)
 	{
@@ -118,7 +116,6 @@ void P_RunThinkers (void)
 			{
 				currentthinker->function (currentthinker);
 			}
-			//activethinkers++;
 		}
 		currentthinker = currentthinker->next;
 	}

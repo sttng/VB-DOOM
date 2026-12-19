@@ -1664,7 +1664,6 @@ void A_BrainAwake(mobj_t *mo)
 		}
 	}
 
-	//S_StartSound(NULL, sfx_bossit);
 }
 
 void A_BrainPain (mobj_t*	mo)

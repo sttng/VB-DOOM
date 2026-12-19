@@ -478,8 +478,6 @@ int	R_TextureNumForName (const char *name)
 	i = R_CheckTextureNumForName (name);
 	if (i == -1)
 		return 0;
-	//if (i==-1)
-	//	I_Error ("R_TextureNumForName: %s not found",name);
 	
 	return i;
 }

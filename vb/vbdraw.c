@@ -210,8 +210,9 @@ static const uint8_t log2tab[257] = {
 	[1] = 0, [2] = 1, [4] = 2, [8] = 3, [16] = 4, [32] = 5, [64] = 6, [128] = 7, [256] = 8 };
 
 /* The column drawer works in groups of 4 rendered rows, a halfword in each
-   screen column. It is kept small: it shares the 1 KB instruction cache
-   with R_DrawSeg's loop and the sound interrupt.
+   screen column. It is kept small: the wall, column and column list
+   drawers inline it, and they share the 1 KB instruction cache with their
+   callers' loops and the sound interrupt.
 
    pos is the texel position: for power-of-two heights the index is in the
    top bits and wraps by itself; other heights wrap by a compare.
@@ -1237,8 +1238,8 @@ void DrawPicLump(int lumpnum, int x, int y, int *ow, int *oh)
 	int packed;
 	if (lumpnum < 0)
 		return;
-	/* a packed picture is unpacked into the zone (W_POINTLUMPNUM's buffer is
-	   the back buffer) */
+	/* a packed picture is unpacked into the zone: W_GetLumpData's buffer is
+	   the back buffer, which is being drawn */
 	packed = W_IsCompressed(lumpnum);
 	jo = packed ? W_CacheLumpNum(lumpnum, PU_STATIC) : (pic_t *)W_POINTLUMPNUM(lumpnum);
 	if (ow) *ow = BIGSHORT(jo->width);

@@ -123,7 +123,6 @@ void G_DoLoadLevel (void)
 	Z_CheckHeap (mainzone);
 
         Z_FreeTags (mainzone);
-	/*PrintHex (1,1,Z_FreeMemory (mainzone)); */
 /*
  * get lump number for the next map
  */
@@ -148,7 +147,6 @@ void G_DoLoadLevel (void)
 		S_StopSong();
 	S_StartSong(music, 1);
 
-	//Z_CheckHeap (mainzone);  		/* DEBUG */
 } 
 
 /* 
@@ -495,8 +493,6 @@ extern mobj_t emptymobj;
 void G_InitNew (skill_t skill, int map, gametype_t gametype)
 { 
 	int             i;
-
-//D_printf ("G_InitNew\n");
 
 	M_ClearRandom (); 
 

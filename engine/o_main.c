@@ -674,7 +674,6 @@ void O_Drawer (void)
 	}
 
 /* Erase old and Draw new cursor frame */
-	//EraseBlock(56, 40, o_cursor1->width, 200);
 	if (screenpos != ms_help)
 	{
 		if(cursorframe)
@@ -706,8 +705,6 @@ void O_Drawer (void)
 
 			offset = (slider->curval * SLIDEWIDTH) / slider->maxval;
 			DrawPicLump(o_slider, items[i].x + 7 + offset, items[i].y + ITEMSPACE, NULL, NULL);
-/*			ST_Num(menuitem[i].x + o_slider->width + 10,	 */
-/*			menuitem[i].y + 20,slider[i].curval);  */
 		}
 	}
 	

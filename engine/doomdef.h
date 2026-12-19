@@ -643,7 +643,7 @@ long LongSwap (long dat);
 
 #else
 
-/* inline: the renderer swaps a patch's column offset for every sprite column */
+/* inline: the renderer swaps every sprite's patch header (big-endian) */
 static inline short ShortSwapInline(unsigned short dat)
 {
 	return (short)((dat << 8) | (dat >> 8));

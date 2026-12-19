@@ -35,8 +35,8 @@ All is converted to the Virtual Boy's formats already. Sources:
   `vbmark.png`, the corner mark): VUEngine-Plugins' AdjustmentScreenNintendo
   (MIT licence, `graphics/LICENSE-VUEngine.txt`).
 
-`graphics/stbar.png` is edited by hand (the labels): `mkres.py` would
-overwrite it with the converted original.
+`graphics/stbar.png` is edited by hand (the labels, the black behind the
+face): `mkres.py` would overwrite it with the converted original.
 
 ## Formats
 
@@ -113,7 +113,7 @@ it has a diagonal one (2, 4, 6, 8), else four (1 front, 3 and 7 sides, 5
 back), and a thing seen from in between shows the nearest; a view without
 a lump shows the frame's `0` lump, here the front. The Zombieman, Shotgun
 Guy, Imp, Demon and Spectre, Cacodemon, Lost Soul and Baron of Hell have
-eight views, the player and the Cyberdemon four. All other lumps
+eight views; the player, the Cyberdemon and the Spider Mastermind four. All other lumps
 (`STBAR`, `SKILL4`, `M_DOOM`, `M_SKULL1/2`, `O_*`, `MSGFONT`, `VBALIGN`,
 `VBMARK`) can go anywhere. Sounds go anywhere between `DS_START` and
 `DS_END`.

@@ -1,7 +1,7 @@
 """
 vbwad.py - for mk32xvbwad.py and mkres.py: the WAD writer (its directory
-in the V810's byte order, little-endian), the ZX0 packer, the Virtual Boy picture formats and
-the sound effect conversion.
+little-endian, the V810's order), the ZX0 packer, the Virtual Boy picture
+formats and the sound effect conversion.
 """
 import os, struct
 

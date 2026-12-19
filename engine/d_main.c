@@ -927,14 +927,6 @@ D_printf("G_Init\n");
 
 D_printf ("DM_Main\n");
 
-/*	while (1)	RunDemo ("DEMO1"); */
-
-/*	MiniLoop (F_Start, F_Stop, F_Ticker, F_Drawer, UpdateBuffer); */
-
-/*G_InitNew (startskill, startmap, gt_deathmatch); */
-/*G_RunGame (); */
-
-
 #ifdef VB_AUTOSTART
 #ifdef VB_BENCH
 	if (vb_bench_cfg[1])

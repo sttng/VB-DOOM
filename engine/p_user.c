@@ -40,9 +40,6 @@ void P_PlayerMove (mobj_t *mo)
 	if ( P_TryMove (&tm, mo, sm.slidex, sm.slidey) )
 		goto dospecial;
 
-	//momx = mo->momx;
-	//momy = mo->momy;
-
 	if (momx > MAXMOVE)
 		momx = MAXMOVE;
 	if (momx < -MAXMOVE)
@@ -598,7 +595,7 @@ ticphase = 23;
 		{
 			if (P_CanSelectWeapon(player, wp_fist))
 				player->pendingweapon = wp_fist;
-			else/* if (player->weaponowned[wp_chainsaw])*/
+			else
 				player->pendingweapon = wp_chainsaw;
 		}
 		if ((buttons & (BT_MODE | BT_A)) == (BT_MODE | BT_A))

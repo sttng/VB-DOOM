@@ -792,7 +792,6 @@ void A_CloseShotgun2(player_t *player, pspdef_t *psp)
  
 void A_CockSgun (player_t *player, pspdef_t *psp) 
 {
-/*	S_StartSound (player->mo, sfx_sgcock); */
 }
 
 /* 

@@ -244,7 +244,7 @@ static void AM_DrawMapStats(void)
 */
 
 extern	int	workpage;
-extern	pixel_t	*screens[2];	/* [SCREENWIDTH*SCREENHEIGHT];  */
+extern	pixel_t	*screens[2];
 
 void AM_Drawer (void)
 {

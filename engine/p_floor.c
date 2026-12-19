@@ -38,7 +38,6 @@ result_e	T_MovePlane(mover_t *mover,fixed_t speed,
 						{
 							sector->floorheight =lastpos;
 							P_ChangeMover(mover,crush);
-							/*return crushed; */
 						}
 						return pastdest;
 					}
@@ -66,7 +65,6 @@ result_e	T_MovePlane(mover_t *mover,fixed_t speed,
 						{
 							sector->floorheight = lastpos;
 							P_ChangeMover(mover,crush);
-							/*return crushed; */
 						}
 						return pastdest;
 					}
@@ -101,7 +99,6 @@ result_e	T_MovePlane(mover_t *mover,fixed_t speed,
 						{
 							sector->ceilingheight = lastpos;
 							P_ChangeMover(mover,crush);
-							/*return crushed; */
 						}
 						return pastdest;
 					}
@@ -131,7 +128,6 @@ result_e	T_MovePlane(mover_t *mover,fixed_t speed,
 						{
 							sector->ceilingheight = lastpos;
 							P_ChangeMover(mover,crush);
-							/*return crushed; */
 						}
 						return pastdest;
 					}

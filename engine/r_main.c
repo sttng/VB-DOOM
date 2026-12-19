@@ -758,9 +758,6 @@ static void R_Setup (int displayplayer, sector_t **vissectors_, int16_t *planeco
 	if ((byte *)tempbuf > I_WorkBuffer() + I_WorkBufferFree())
 		I_Error("VB_WORKBUF_SIZE");
 
-	//I_Error("%d", ((uint16_t *)I_FrameBuffer() + 64*1024-0x100 - tempbuf) * 2);
-
-
 	/* */
 	/* clear sprites */
 	/* */

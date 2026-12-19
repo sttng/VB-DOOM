@@ -409,7 +409,6 @@ static void R_WallLatePrep(viswall_t* wc, wallprev_t *prev)
     if (wc->actionbits & AC_MIDTEXTURE)
     {
         // lighting + column
-        //D_memset(vd->lastsegclip, 255, sizeof(*vd->lastsegclip)*width);
         vd->lastsegclip += width;
     }
 
