@@ -114,10 +114,21 @@ and the focus until the logo is sharp.
 
 ## Two players
 
-Link two Virtual Boys (or use Lemur's Multiplayer mode). Start at the title
-starts a single-player game; then, in Options > Game, player 1 picks New
-Game > Multiplayer, sets co-op or deathmatch and starts, and player 2 picks
-Join Game. Start cancels the wait.
+Link two Virtual Boys (or use Lemur's Multiplayer mode). In the main menu
+(after the title, or Options > Game) player 1 picks New Game > Multiplayer,
+sets co-op or deathmatch and starts, and player 2 picks Join Game. Start
+cancels the wait.
+
+## Demos
+
+After the title, the main menu runs over the demos in `data/demos`, in turn
+and over and over, as on the 32X; picking an item leaves them.
+
+To record one, hold L + R while starting a game from New Game's level
+screen. That level, single player, goes into the cartridge RAM after the
+save slots (up to about 1,200 changes of the buttons) until its end or
+Start. Put the save file (`.sav`) in `data/demos` and rebuild the WAD: the
+files become DEMO1, DEMO2 ... in name order.
 
 ## Layout
 
@@ -133,7 +144,7 @@ Join Game. Start cancels the wait.
   that made `data/` (`mksprites.py`; `mkres.py` with `imaadpcm.py`) and the
   music converter (`it2vb.py`).
 - `data/`: sprites, interface pictures, sound effects, their order
-  (`content.json`), palette, grey levels and music.
+  (`content.json`), palette, grey levels, music and the demos.
 - `host/`: the PC test build.
 
 ## How it works

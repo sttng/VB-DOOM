@@ -267,3 +267,73 @@ void WriteEEProm(void)
 {
 	SaveOptions();
 }
+
+/* ------------------------------------------------------------------------ */
+/* the secret demo recording (L + R held when a new game starts): SRAM after
+   the save slots holds a header (DM, version, skill, map, number of runs),
+   then runs of one tic's buttons (4 bytes, little-endian) and how many tics
+   they last (1 byte). tools/mk32xvbwad.py makes a demo lump of it. */
+
+#define DEMO_OFS		2048
+#define DEMO_HDR		8
+#define DEMO_VERSION	1
+#define DEMO_MAXRUNS	((8192 - DEMO_OFS - DEMO_HDR) / 5)
+
+_Static_assert(DEMO_OFS >= SRAM_MAXSLOTS * SRAM_SLOTSIZE, "demo area");
+
+static unsigned demo_run, demo_runtics;
+static int demo_runs, demo_skill, demo_map;
+static boolean demo_full;
+
+static void DemoPutRun(void)
+{
+	uint8_t r[5];
+
+	if (!demo_runtics)
+		return;
+	if (demo_runs >= DEMO_MAXRUNS)
+	{
+		demo_full = true;
+		return;
+	}
+	r[0] = demo_run; r[1] = demo_run >> 8; r[2] = demo_run >> 16; r[3] = demo_run >> 24;
+	r[4] = demo_runtics;
+	I_WriteSRAM(r, DEMO_OFS + DEMO_HDR + demo_runs * 5, 5);
+	demo_runs++;
+	demo_runtics = 0;
+}
+
+void I_DemoRecStart(int skill, int map)
+{
+	uint8_t h[DEMO_HDR] = { 0 };
+
+	I_WriteSRAM(h, DEMO_OFS, DEMO_HDR);	/* no demo until it is done */
+	demo_skill = skill;
+	demo_map = map;
+	demo_runs = 0;
+	demo_runtics = 0;
+	demo_full = false;
+}
+
+/* false once the SRAM is full: the recording ends */
+boolean I_DemoRecTic(unsigned buttons)
+{
+	if (demo_runtics && (buttons != demo_run || demo_runtics == 255))
+		DemoPutRun();
+	if (demo_full)
+		return false;
+	if (!demo_runtics)
+		demo_run = buttons;
+	demo_runtics++;
+	return true;
+}
+
+void I_DemoRecStop(void)
+{
+	uint8_t h[DEMO_HDR];
+
+	DemoPutRun();
+	h[0] = 'D'; h[1] = 'M'; h[2] = DEMO_VERSION;
+	h[3] = demo_skill; h[4] = demo_map; h[5] = demo_runs; h[6] = demo_runs >> 8; h[7] = 0;
+	I_WriteSRAM(h, DEMO_OFS, DEMO_HDR);
+}

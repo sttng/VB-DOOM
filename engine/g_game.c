@@ -31,6 +31,8 @@ int             prevgametic;
 VINT            totalkills, totalitems, totalsecret;    /* for intermission  */
  
 boolean         demoplayback; 
+boolean         demorecording; 
+boolean         startrecord; 
 
 SPTR            bodyque[BODYQUESIZE];
 VINT            bodyqueslot;
@@ -561,6 +563,13 @@ void G_RunGame (void)
 		/* run a level until death or completion */
 		MiniLoop(P_Start, P_Stop, P_Ticker, P_Drawer, P_Update);
 
+		if (demorecording)
+		{
+			/* the level is over: so is the recording */
+			I_DemoRecStop();
+			demorecording = false;
+		}
+
 		if (gameaction == ga_quit)
 		{
 			I_NetStop();
@@ -570,6 +579,12 @@ void G_RunGame (void)
 		if (gameaction == ga_startnew)
 		{
 startnew:
+			if (startrecord)
+			{
+				I_NetStop();
+				G_RecordDemo();
+				continue;
+			}
 			if (starttype != gt_single)
 			{
 				if (consoleplayer == 0)
@@ -679,6 +694,17 @@ int G_PlayDemoPtr (unsigned *demo)
 	demoplayback = false;
 	
 	return exit;
+}
+
+/* a new single-player game, its first level recorded to SRAM (the
+   level's end, Start or a full SRAM ends the recording) */
+void G_RecordDemo (void)
+{
+	startrecord = false;
+	starttype = gt_single;
+	G_InitNew (startskill, startmap, gt_single);
+	I_DemoRecStart(startskill, startmap);
+	demorecording = true;
 }
 
 void G_DeInit (void)

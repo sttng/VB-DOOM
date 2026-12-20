@@ -373,7 +373,7 @@ void P_Start (void)
 	M_ClearRandom ();
 
 #ifndef VB_BENCH	/* the benchmark plays the same whatever the start-up time */
-	if (!demoplayback)
+	if (!demoplayback && !demorecording)
 		if (!netgame)
 			P_RandomSeed(I_GetTime());
 #endif
@@ -383,7 +383,8 @@ void P_Start (void)
 
 void P_Stop (void)
 {
-	M_Stop();
+	if (!demoplayback)
+		M_Stop();	/* the menu over the demos keeps its logo */
 	Z_FreeTags (mainzone);
 	HUD_Init();
 }

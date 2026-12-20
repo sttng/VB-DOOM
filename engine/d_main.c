@@ -19,7 +19,7 @@ VINT		ticsperframe = MINTICSPERFRAME;
 int			maxlevel;			/* highest level selectable in menu (1-25) */
 pic_t	*backgroundpic;
 
-unsigned	*demo_p, *demobuffer;
+unsigned	*demo_p, *demobuffer, *demo_end;
 
 boolean canwipe = false;
 
@@ -322,8 +322,8 @@ ATTR_LATE_CODE int MiniLoop ( void (*start)(void),  void (*stop)(void)
 /* */
 /* adaptive timing based on previous frame */
 /* */
-		if (demoplayback)
-			vblsinframe = TICVBLS;
+		if (demoplayback || demorecording)
+			vblsinframe = TICVBLS;		/* a tic a frame, as recorded */
 		else
 		{
 			vblsinframe = lasttics;
@@ -352,7 +352,23 @@ ATTR_LATE_CODE int MiniLoop ( void (*start)(void),  void (*stop)(void)
 
 		if (demoplayback)
 		{
+			if (demo_p >= demo_end)
+			{
+				exit = ga_completed;	/* its end: the next demo */
+				break;
+			}
 			players[consoleplayer].ticbuttons = buttons = *demo_p++;
+		}
+
+		if (demorecording)
+		{
+			/* Start (the menu) or a full SRAM ends the recording */
+			if (((buttons & BT_START) && !(players[consoleplayer].oldticbuttons & BT_START))
+				|| !I_DemoRecTic(buttons))
+			{
+				I_DemoRecStop();
+				demorecording = false;
+			}
 		}
 
 		if (netgame)	/* may also change vblsinframe */
@@ -836,6 +852,7 @@ static void RunAttractDemos (void)
 				break;
 
 			first = false;
+			demo_end = demo + W_LumpLength(W_CheckNumForName(demoname)) / 4;
 			exit = G_PlayDemoPtr (demo);
 			Z_Free(demo);
 
@@ -867,7 +884,9 @@ void RunMenu (void)
 		}
 	}
 
-	if (startsave != -1)
+	if (startrecord)
+		G_RecordDemo();
+	else if (startsave != -1)
 		G_LoadGame(startsave);
 	else
 		G_InitNew(startskill, startmap, starttype);

@@ -783,6 +783,8 @@ def main():
     ap.add_argument('outwad')
     ap.add_argument('--content', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'content.json'),
                     help='list of the sprites, interface pictures and sound effects, paths relative to it; palette.png and greys.json beside it (default: data/content.json)')
+    ap.add_argument('--demos', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'demos'),
+                    help='folder of .sav files (the game\'s SRAM) with a recorded demo: DEMO1 ... in name order')
     ap.add_argument('--music', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'music'),
                     help='folder with the D_*.it modules (default: data/music); "" for no music')
     ap.add_argument('--zokumbsp', default='zokumbsp',
@@ -1015,6 +1017,24 @@ def main():
         mapinfo.append(e)
     # read once, at start-up (G_LoadMaplist): stored ZX0-packed
     out.add('DMAPINFO', vw.Packed(''.join(mapinfo).encode()))
+
+    # the attract demos (DEMO1 ...), from SRAM saves of the secret recording
+    # (vbsave.c): skill, map, then a tic's buttons, little-endian words;
+    # ZX0-packed (unpacked into the zone to play)
+    ndemos = 0
+    for f in sorted(os.listdir(a.demos)) if os.path.isdir(a.demos) else []:
+        if not f.lower().endswith('.sav'):
+            continue
+        s = open(os.path.join(a.demos, f), 'rb').read()[2048:]
+        if s[:3] != b'DM\x01':
+            sys.exit('%s: no recorded demo' % f)
+        words = [s[3], s[4]]
+        for k in range(s[5] | s[6] << 8):
+            run = s[8 + k * 5:13 + k * 5]
+            words += [struct.unpack('<I', run[:4])[0]] * run[4]
+        ndemos += 1
+        out.add('DEMO%d' % ndemos, vw.Packed(struct.pack('<%dI' % len(words), *words)))
+    print('demos: %d' % ndemos)
 
     # sound effects (data/sounds), as content.json lists them
     out.add('DS_START')

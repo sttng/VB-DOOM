@@ -382,6 +382,8 @@ int M_Ticker (void)
 			startmap = gamemaplist[playermap - 1]->mapNumber; /*set map number */
 			startskill = playerskill;	/* set skill level */
 			starttype = currentplaymode;	/* set play type */
+			/* L + R held: record a demo (single player) */
+			startrecord = (ticrealbuttons & (BT_X | BT_Y)) == (BT_X | BT_Y);
 			return ga_startnew;		/* done with menu */
 		}
 

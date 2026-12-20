@@ -717,8 +717,14 @@ int 	Z_LargestFreeBlock(memzone_t *mainzone);
 void D_DoomMain (void);
 void D_DoomLoop (void);
 
-extern	boolean	demoplayback;
-extern	unsigned *demo_p, *demobuffer;
+extern	boolean	demoplayback, demorecording;
+extern	unsigned *demo_p, *demobuffer, *demo_end;
+extern	boolean	startrecord;		/* L + R held at New Game: record a demo */
+
+/* the secret demo recording, SRAM (vbsave.c) */
+void I_DemoRecStart(int skill, int map);
+boolean I_DemoRecTic(unsigned buttons);
+void I_DemoRecStop(void);
 
 extern	VINT		startskill;
 extern	VINT		startmap;
@@ -899,6 +905,7 @@ void G_SecretExitLevel (void);
 void G_WorldDone (void);
 
 int G_PlayDemoPtr (unsigned *demo);
+void G_RecordDemo (void);
 
 dmapinfo_t *G_MapInfoForLumpName(const char *lumpName);
 const char *G_LumpNameForMapNum(int map);

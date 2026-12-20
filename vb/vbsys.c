@@ -346,7 +346,7 @@ void I_Update(void)
 	vb_hal_pad_start();     /* ready when I_ReadControls() asks */
 
 	{
-		const int ticwait = (demoplayback ? 4 : ticsperframe);
+		const int ticwait = (demoplayback || demorecording ? 4 : ticsperframe);
 		do {
 			ticcount = I_GetTime();
 		} while (ticcount - lastticcount < ticwait);
