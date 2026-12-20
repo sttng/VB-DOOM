@@ -24,7 +24,7 @@ spriteframe_t* spriteframes;
 VINT 			*spritelumps;
 
 uint8_t			*flattranslation;		/* for global animation */
-uint8_t			*texturetranslation;	/* for global animation */
+uint16_t		*texturetranslation;	/* for global animation */
 
 flattex_t		*flatpixels;
 

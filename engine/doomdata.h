@@ -35,8 +35,7 @@ typedef struct
 	short		textureoffset;
 	short		rowoffset;
 	short		sector;				/* on viewer's side */
-	uint8_t		toptexture, bottomtexture, midtexture;	/* texture numbers */
-	uint8_t		pad;
+	uint16_t	toptexture, bottomtexture, midtexture;	/* texture numbers */
 } mapsidedef_t;
 
 typedef struct

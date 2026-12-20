@@ -171,11 +171,11 @@ typedef struct
 	VINT	where;
 } button_t;
 
-#define	MAXSWITCHES	50		/* max # of wall switches in a level */
+#define	MAXSWITCHES	64		/* max # of wall switches in a level */
 #define	MAXBUTTONS	16		/* 4 players, 4 buttons each at once, max. */
 #define BUTTONTIME	15		/* 1 second */
 
-extern	uint8_t		*switchlist/*[MAXSWITCHES * 2]*/;
+extern	uint16_t	*switchlist/*[MAXSWITCHES * 2]*/;
 extern	button_t* buttonlist/*[MAXBUTTONS]*/;
 
 void	P_ChangeSwitchTexture(line_t *line,int useAgain);

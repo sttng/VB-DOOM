@@ -465,11 +465,11 @@ def texture_names(tex1):
     return [tex1[o:o+8].upper() for o in offs]
 
 def vb_sides(d, texnames):
-    """30-byte sidedefs (three 8-character texture names) -> 10 bytes with
+    """30-byte sidedefs (three 8-character texture names) -> 12 bytes with 16-bit
     texture numbers, looked up as R_TextureNumForName does: "-" and unknown
     names are texture 0, no texture"""
     num = {nm: i for i, nm in reversed(list(enumerate(texnames)))}
-    assert len(texnames) <= 256
+    assert len(texnames) <= 0x10000
     def tex(nm):
         if nm[:1] == b'-':
             return 0
@@ -479,7 +479,7 @@ def vb_sides(d, texnames):
         xoff, yoff = struct.unpack('<hh', d[p:p+4])
         top, bot, mid = d[p+4:p+12], d[p+12:p+20], d[p+20:p+28]
         sec, = struct.unpack('<h', d[p+28:p+30])
-        o += struct.pack('<hhhBBBx', xoff, yoff, sec, tex(top), tex(bot), tex(mid))
+        o += struct.pack('<hhhHHH', xoff, yoff, sec, tex(top), tex(bot), tex(mid))
     return bytes(o)
 
 MISSING = collections.Counter()     # for the build's report
@@ -538,7 +538,7 @@ def vb_lines_sides(lines, sides, texnames, sectors, switches):
     door behind it, and the engine stops with an error when it is used
     (Unholy Cathedral's door frames have four, as on the PC)."""
     sd = vb_sides(fill_missing(lines, sides, sectors, texnames, switches), texnames)
-    rec = [sd[p:p+10] for p in range(0, len(sd), 10)]
+    rec = [sd[p:p+12] for p in range(0, len(sd), 12)]
     lo = bytearray()
     new_sides, shared, remap = [], {}, {}
     def side(k, special):
@@ -895,8 +895,8 @@ def main():
         lumps['LINEDEFS'], lumps['SIDEDEFS'] = vb_lines_sides(lumps['LINEDEFS'], lumps['SIDEDEFS'], texnames,
                                                               lumps['SECTORS'], switch_tex)
         lumps['SECTORS'] = vb_sectors(lumps['SECTORS'], flatnames)
-        for q in range(0, len(lumps['SIDEDEFS']), 10):
-            used_tex.update(lumps['SIDEDEFS'][q+6:q+9])
+        for q in range(0, len(lumps['SIDEDEFS']), 12):
+            used_tex.update(struct.unpack('<HHH', lumps['SIDEDEFS'][q+6:q+12]))
         for q in range(0, len(lumps['SECTORS']), 10):
             used_flat.update(lumps['SECTORS'][q+6:q+8])
     sky_of = lambda num: 'SKY1' if num <= 8 or num == 25 else 'SKY2' if num <= 15 or num == 26 else 'SKY3'

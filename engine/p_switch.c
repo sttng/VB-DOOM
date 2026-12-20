@@ -51,13 +51,27 @@ static const switchlist_t alphSwitchList[] =
 	{"SW1WUD", 		"SW2WUD"},
 	{"SW1ZIM", 		"SW2ZIM"},
 
+	// the PC's names (a PC IWAD's textures)
+	{"SW1DIRT", 	"SW2DIRT"},
+	{"SW1EXIT", 	"SW2EXIT"},
+	{"SW1STARG", 	"SW2STARG"},
+	{"SW1STON2", 	"SW2STON2"},
+	{"SW1STONE", 	"SW2STONE"},
+	{"SW1STRTN", 	"SW2STRTN"},
+	{"SW1LION", 	"SW2LION"},
+	{"SW1SATYR", 	"SW2SATYR"},
+	{"SW1SKIN", 	"SW2SKIN"},
+	{"SW1VINE", 	"SW2VINE"},
+	{"SW1MARB", 	"SW2MARB"},
+	{"SW1SKULL", 	"SW2SKULL"},
+
 	{"SW1S0", 		"SW1S1"},
 	{"SW2S0", 		"SW2S1"},
 	{"SW3S0", 		"SW3S1"},
 	{"SW4S0", 		"SW4S1"}
 };
 
-uint8_t		*switchlist/*[MAXSWITCHES * 2]*/ = NULL;
+uint16_t	*switchlist/*[MAXSWITCHES * 2]*/ = NULL;
 VINT		numswitches;
 button_t	*buttonlist/*[MAXBUTTONS]*/ = NULL;
 
@@ -78,17 +92,24 @@ void P_InitSwitchList(void)
 
 	numswitches = sizeof(alphSwitchList)/sizeof(alphSwitchList[0]);
 	
+	/* only pairs the WAD has: a missing name would be texture 0, which
+	   every side without an upper or lower texture has */
 	for (index = 0,i = 0;i < numswitches;i++)
 	{
+		int t1, t2;
+
 		if (!alphSwitchList[i].name1[0])
 			break;
 		
-		switchlist[index] = R_TextureNumForName(alphSwitchList[i].name1);
-		index++;
-		switchlist[index] = R_TextureNumForName(alphSwitchList[i].name2);
-		index++;
+		t1 = R_CheckTextureNumForName(alphSwitchList[i].name1);
+		t2 = R_CheckTextureNumForName(alphSwitchList[i].name2);
+		if (t1 <= 0 || t2 <= 0)
+			continue;
+		switchlist[index++] = t1;
+		switchlist[index++] = t2;
 	}
 	
+	numswitches = index / 2;
 	switchlist[index] = 0;
 }
 

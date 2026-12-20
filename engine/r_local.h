@@ -120,7 +120,7 @@ typedef	struct
 typedef struct
 {
 	VINT		sector;
-	uint8_t		toptexture, bottomtexture, midtexture;
+	uint16_t	toptexture, bottomtexture, midtexture;
 	uint8_t		rowoffset;			/* add this to the calculated texture top */
 	int16_t		textureoffset;		/* 8.4, add this to the calculated texture col */
 } side_t;
@@ -436,7 +436,7 @@ extern 	VINT 		numdecals;
 extern 	texdecal_t  *decals;
 
 extern	uint8_t			*flattranslation;		/* for global animation */
-extern	uint8_t			*texturetranslation;	/* for global animation */
+extern	uint16_t		*texturetranslation;	/* for global animation */
 extern	flattex_t		*flatpixels;
 
 extern	VINT		firstflat, numflats;
