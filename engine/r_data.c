@@ -50,6 +50,7 @@ void R_InitTextures (void)
 	texture_t		*texture;
 	texdecal_t		*decal;
 	int			i,j,c;
+	char		name[8];
 	int			offset;
 	int			*directory;
 	int 		start, end;
@@ -109,20 +110,20 @@ void R_InitTextures (void)
 		texture->width = LITTLESHORT(mtexture->width);
 		texture->height = LITTLESHORT(mtexture->height);
 		texture->decals = 0;
-		D_memcpy(texture->name, mtexture->name, 8);
+		D_memcpy(name, mtexture->name, 8);
 		for (j = 0; j < 8; j++)
 		{
-			c = texture->name[j];
+			c = name[j];
 			if (c >= 'a' && c <= 'z')
-				texture->name[j] = c - ('a' - 'A');
+				name[j] = c - ('a' - 'A');
 		}
 
 		if (masked)
-			texture->lumpnum = W_CheckRangeForName(texture->name, firstsprite, firstsprite + numsprites);
+			texture->lumpnum = W_CheckRangeForName(name, firstsprite, firstsprite + numsprites);
 		else if (start >= 0 && end > 0)
-			texture->lumpnum = W_CheckRangeForName(texture->name, start, end);
+			texture->lumpnum = W_CheckRangeForName(name, start, end);
 		else
-			texture->lumpnum = W_CheckNumForName(texture->name);
+			texture->lumpnum = W_CheckNumForName(name);
 
 		/* a masked texture's nibble is its sprite's */
 		if (masked && texture->lumpnum >= 0)
@@ -452,12 +453,20 @@ int	R_CheckTextureNumForName (const char *name)
 	v1 = *(int_alias_t *)temp;
 	v2 = *(int_alias_t *)&temp[4];
 		
+	/* a texture's name is its lump's (the WAD builder gives every used
+	   texture one): textures don't keep theirs, Doom II has many */
 	texture_p = textures;
 	
 	for (i=0 ; i<numtextures ; i++,texture_p++)
-		if (*(int_alias_t *)&texture_p->name[4] == v2
-		&&  (*(int_alias_t *)texture_p->name) == v1)
+	{
+		const char *n;
+		if (texture_p->lumpnum < 0)
+			continue;
+		n = W_GetNameForNum(texture_p->lumpnum);
+		if (*(int_alias_t *)&n[4] == v2
+		&&  ((*(int_alias_t *)n) & ~0x80) == v1)
 			return i;
+	}
 		
 	return -1;
 }

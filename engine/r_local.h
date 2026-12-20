@@ -184,8 +184,7 @@ typedef struct
 
 typedef struct
 {
-	char		name[8];		/* for switch changing, etc */
-	VINT		width;
+	VINT		width;			/* its name is its lump's (R_CheckTextureNumForName) */
 	VINT		height;
 	VINT		lumpnum;
 	uint16_t	decals;
