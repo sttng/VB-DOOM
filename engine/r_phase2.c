@@ -436,11 +436,14 @@ static void R_WallLatePrep(viswall_t* wc, wallprev_t *prev)
 }
 
 //
-// Main seg clipping loop
+// Main seg clipping loop. Its rows are stepped along the wall where
+// R_RowsStepped() allows (see ROWBASE in r_local.h; stepped, a constant,
+// is then 1), else multiplied.
 //
 #define COL(p) (*(unsigned short *)((char *)(p) + x))
 
-static void R_SegLoop(viswall_t* segl, unsigned short * restrict clipbounds)
+static ATTR_FORCE_INLINE
+void R_SegLoopCols(viswall_t* segl, unsigned short * restrict clipbounds, const int stepped)
 {
     int actionbits = segl->actionbits;
 
@@ -455,8 +458,9 @@ static void R_SegLoop(viswall_t* segl, unsigned short * restrict clipbounds)
 
     fixed_t ceilingheight = FROMHEIGHT16(segl->ceilingheight);
 
-    unsigned short * restrict flooropen = (actionbits & AC_ADDFLOOR) ? vd->visplanes[0].open : NULL;
-    unsigned short * restrict ceilopen = (actionbits & AC_ADDCEILING) ? vd->visplanes[0].open : NULL;
+    unsigned short *const open0 = vd->visplanes[0].open;
+    unsigned short * restrict flooropen = (actionbits & AC_ADDFLOOR) ? open0 : NULL;
+    unsigned short * restrict ceilopen = (actionbits & AC_ADDCEILING) ? open0 : NULL;
 
     fixed_t floorheight = FROMHEIGHT16(segl->floorheight);
     fixed_t floornewheight = FROMHEIGHT16(segl->floornewheight);
@@ -467,17 +471,28 @@ static void R_SegLoop(viswall_t* segl, unsigned short * restrict clipbounds)
     // which halves of clipbounds take the new values
     int newclip = ((actionbits & AC_NEWFLOOR) ? 0x00ff : 0) | ((actionbits & AC_NEWCEILING) ? 0xff00 : 0);
 
-    // keep these out of GCC's value tracking; yields a tighter loop than volatile
-    __asm volatile ("" : "+r" (newclip), "+r" (ceilingheight), "+r" (floorheight),
-                         "+r" (floornewheight), "+r" (ceilingnewheight));
+    // stepped: the four edges' rows as R_StepRow() takes them, and their steps
+    unsigned qlow = 0, qhigh = 0, qfloor = 0, qceil = 0;
+    unsigned slow = 0, shigh = 0, sfloor = 0, sceil = 0;
 
     const int cy = centerY;
     const int vh = viewportHeight;
 
-    // AC_ADDFLOOR/AC_ADDCEILING always come with AC_NEWFLOOR/AC_NEWCEILING,
-    // which allocate segl->clipbounds in R_WallLatePrep
-    if (!newclipbounds)
-        return;
+    if (stepped)
+    {
+        qlow = R_RowStart(scalefrac, segl->floornewheight), slow = (unsigned)scalestep * segl->floornewheight;
+        qhigh = R_RowStart(scalefrac, segl->ceilingnewheight), shigh = (unsigned)scalestep * segl->ceilingnewheight;
+        if (flooropen)
+            qfloor = R_RowStart(scalefrac, segl->floorheight), sfloor = (unsigned)scalestep * segl->floorheight;
+        if (ceilopen)
+            qceil = R_RowStart(scalefrac, segl->ceilingheight), sceil = (unsigned)scalestep * segl->ceilingheight;
+    }
+    else
+    {
+        // keep these out of GCC's value tracking; yields a tighter loop than volatile
+        __asm volatile ("" : "+r" (newclip), "+r" (ceilingheight), "+r" (floorheight),
+                             "+r" (floornewheight), "+r" (ceilingnewheight));
+    }
 
     do {
         fixed_t floorclipx, ceilingclipx;
@@ -485,7 +500,8 @@ static void R_SegLoop(viswall_t* segl, unsigned short * restrict clipbounds)
         fixed_t scale2;
 
         scale2 = scalefrac;
-        scalefrac += scalestep;
+        if (!stepped)
+            scalefrac += scalestep;
 
         //
         // get ceilingclipx and floorclipx from clipbounds
@@ -499,15 +515,13 @@ static void R_SegLoop(viswall_t* segl, unsigned short * restrict clipbounds)
         // product; FixedMul() >> FRACBITS overflowed for a line right next
         // to the view, whose columns then stayed undrawn
         //
-        low = MulHigh(scale2, floornewheight);
-        low = cy - low;
+        low = stepped ? R_StepRow(&qlow, slow) : cy - MulHigh(scale2, floornewheight);
         if (low < 0)
             low = 0;
         else if (low > floorclipx)
             low = floorclipx;
 
-        high = MulHigh(scale2, ceilingnewheight);
-        high = cy - high;
+        high = stepped ? R_StepRow(&qhigh, shigh) : cy - MulHigh(scale2, ceilingnewheight);
         if (high > vh)
             high = vh;
         else if (high < ceilingclipx)
@@ -522,8 +536,7 @@ static void R_SegLoop(viswall_t* segl, unsigned short * restrict clipbounds)
         //
         if (flooropen)
         {
-            top = MulHigh(scale2, floorheight);
-            top = cy - top;
+            top = stepped ? R_StepRow(&qfloor, sfloor) : cy - MulHigh(scale2, floorheight);
             if (top < ceilingclipx)
                 top = ceilingclipx;
             bottom = floorclipx;
@@ -533,7 +546,7 @@ static void R_SegLoop(viswall_t* segl, unsigned short * restrict clipbounds)
                 if (!MARKEDOPEN(COL(flooropen)))
                 {
                     const int floorandlight = ((segl->seglightlevel & 0xff) << 16) | segl->floorpicnum;
-                    visplane_t *floor = R_FindPlane(floorheight, floorandlight, x >> 1, stop);
+                    visplane_t *floor = R_FindPlane(FROMHEIGHT16(segl->floorheight), floorandlight, x >> 1, stop);
                     flooropen = floor->open;
                 }
                 COL(flooropen) = (top << 8) + (bottom-1);
@@ -546,8 +559,7 @@ static void R_SegLoop(viswall_t* segl, unsigned short * restrict clipbounds)
         if (ceilopen)
         {
             top = ceilingclipx;
-            bottom = MulHigh(scale2, ceilingheight);
-            bottom = cy - bottom;
+            bottom = stepped ? R_StepRow(&qceil, sceil) : cy - MulHigh(scale2, ceilingheight);
             if (bottom > floorclipx)
                 bottom = floorclipx;
 
@@ -556,13 +568,34 @@ static void R_SegLoop(viswall_t* segl, unsigned short * restrict clipbounds)
                 if (!MARKEDOPEN(COL(ceilopen)))
                 {
                     const int ceilandlight = ((segl->seglightlevel & 0xff) << 16) | segl->ceilingpicnum;
-                    visplane_t *ceiling = R_FindPlane(ceilingheight, ceilandlight, x >> 1, stop);
+                    visplane_t *ceiling = R_FindPlane(FROMHEIGHT16(segl->ceilingheight), ceilandlight, x >> 1, stop);
                     ceilopen = ceiling->open;
                 }
                 COL(ceilopen) = (top << 8) + (bottom-1);
             }
         }
     } while ((x += 2) <= stopx);
+}
+
+// out of line: few walls take it
+static __attribute__((noinline)) void R_SegLoopMul(viswall_t* segl, unsigned short *clipbounds)
+{
+    R_SegLoopCols(segl, clipbounds, 0);
+}
+
+static ATTR_FORCE_INLINE
+void R_SegLoop(viswall_t* segl, unsigned short *clipbounds)
+{
+    // AC_ADDFLOOR/AC_ADDCEILING always come with AC_NEWFLOOR/AC_NEWCEILING,
+    // which allocate segl->clipbounds in R_WallLatePrep
+    if (!segl->clipbounds)
+        return;
+
+    if (R_RowsStepped(segl->scalefrac, segl->scale2, segl->floorheight, segl->floornewheight,
+            segl->ceilingheight, segl->ceilingnewheight))
+        R_SegLoopCols(segl, clipbounds, 1);
+    else
+        R_SegLoopMul(segl, clipbounds);
 }
 
 

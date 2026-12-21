@@ -83,22 +83,29 @@ void vb_init_shades(const uint8_t *pal)
 	vb_back_r = VB_VRAM_PTR + (vb_hal_front() ? VB_FB_R0 : VB_FB_R1);
 }
 
-/* brightness: the palette shifts (damage, pickups) become a brightness change */
+/* the palette shifts become the display's brightness (32 normal): damage
+   and pickups flash brighter, by how much; the radiation suit and the pause
+   dim it */
+void I_PaletteShift(int shift)
+{
+	int b = 32;
+
+	if (shift >= 1 && shift <= 8)
+		b += shift * 3;			/* damage, berserk: 35-56 */
+	else if (shift >= 9 && shift <= 12)
+		b += (shift - 8) * 2;	/* pickup: 34-40 */
+	else if (shift == 13)
+		b = 24;					/* radiation suit */
+	else if (shift == 14)
+		b = 20;					/* paused */
+	vb_hal_set_brightness(b);
+}
+
+/* the normal palette */
 void I_SetPalette(const byte *palette)
 {
-	int i, sum = 0;
-	for (i = 0; i < 256*3; i += 3*16)
-		sum += palette[i] + palette[i+1] + palette[i+2];
-	/* the first call (PLAYPAL 0) sets the reference */
-	{
-		static int ref = 0;
-		int boost;
-		if (!ref) ref = sum ? sum : 1;
-		boost = (sum * 32) / ref;
-		if (boost < 32) boost = 32;
-		if (boost > 56) boost = 56;
-		vb_hal_set_brightness(boost, boost * 2, boost);
-	}
+	(void)palette;
+	I_PaletteShift(0);
 }
 
 /* the start-up screens' fades: to on (normal brightness) or off over tics

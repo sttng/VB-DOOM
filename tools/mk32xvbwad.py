@@ -356,6 +356,15 @@ def vb_nodes(d, verts):
         o += struct.pack('<4h2H2H', *n[0], *n[2], *n[3])
     return bytes(o)
 
+def bsp_depth(nodes):
+    """the levels of a map's BSP tree (node_t; the last node is the root)"""
+    depth, todo = 0, [(len(nodes) // 16 - 1, 1)] if nodes else []
+    while todo:
+        nn, d = todo.pop()
+        depth = max(depth, d)
+        todo += [(c, d + 1) for c in struct.unpack_from('<2H', nodes, nn * 16 + 8) if not c & 0x8000]
+    return depth
+
 def vb_reject(d, numsectors):
     """reject matrix compressed to its upper triangle, as P_LoadRejectMatrix does"""
     outsize = ((numsectors + 1) * numsectors // 2 + 7) // 8
@@ -893,6 +902,8 @@ def main():
         if not lumps.pop('compact', False):
             lumps['SEGS'] = vb_segs(lumps['SEGS'])
             lumps['NODES'] = vb_nodes(lumps['NODES'], verts)
+        # R_RenderBSPNode's stack (MAXBSPDEPTH)
+        assert bsp_depth(lumps['NODES']) <= 128, '%s: BSP tree deeper than 128 levels' % mn
         lumps['REJECT'] = vb_reject(lumps['REJECT'], len(lumps['SECTORS']) // 26)
         lumps['LINEDEFS'], lumps['SIDEDEFS'] = vb_lines_sides(lumps['LINEDEFS'], lumps['SIDEDEFS'], texnames,
                                                               lumps['SECTORS'], switch_tex)

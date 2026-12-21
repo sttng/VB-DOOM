@@ -84,7 +84,7 @@ Rebuild the WAD after updating the source: its format changes with it.
 |---|---|
 | Left D-pad | move, turn; menus |
 | Right D-pad left | run (alone: faster turning) |
-| Right D-pad up or right | next weapon |
+| Right D-pad up | next weapon |
 | Right D-pad down | previous weapon |
 | A | fire; menu select |
 | B | use; menu back |
@@ -185,9 +185,11 @@ files become DEMO1, DEMO2 ... in name order.
   wall's sky columns likewise copied (`I_DrawSkyList`); low-res floors and
   ceilings recorded, mapped, then drawn, two rows of a framebuffer byte at
   once. With Flats: simple a plane is one colour, filled straight from its
-  openings (`I_DrawPotatoPlane`). The column loop's 4-row groups, the row
-  pairs' loop and the stereo warp's inner loop are in assembly, the first
-  two with their loads back to back and their stores spaced out, which the
+  openings (`I_DrawPotatoPlane`). The BSP walk keeps its own stack rather
+  than calling itself; a wall's rows are stepped from column to column
+  rather than multiplied. The column loop's 4-row groups, the row pairs'
+  loop and the stereo warp's inner loop are in assembly, the first two
+  with their loads back to back and their stores spaced out, which the
   V810 runs quicker. `vb/vb.ld` puts loops that run together, and the sound
   interrupt, at cache positions (address mod 1024) where they don't evict
   each other; the rest starts at fixed positions in three groups, rarely run
@@ -230,10 +232,10 @@ files become DEMO1, DEMO2 ... in name order.
 
 Runs on hardware, in VUEPort, Lemur (also with two linked systems),
 Mednafen and the MiSTer core. In VUEPort, with 3D on, the MAP01 benchmark
-averages 18.6 fps in full detail and 22.0 fps in Low detail; 15.7 fps from
-a busier place (`-DBENCH_AT=-224,-3232,0`) and 9.5 fps among the monsters
+averages 19.0 fps in full detail and 22.2 fps in Low detail; 16.2 fps from
+a busier place (`-DBENCH_AT=-224,-3232,0`) and 9.6 fps among the monsters
 of Military Base (`-DVB_STARTMAP=25 -DBENCH_AT=-576,64,0`). With Options >
-Video > Flats: simple, 21.7, 25.6, 16.8 and 10.3 fps. Options > Video
+Video > Flats: simple, 22.1, 25.7, 17.5 and 10.5 fps. Options > Video
 > Show fps shows the average fps, then the frame's time, game logic (L), 3D
 view (R) and wait for the display (W) in ms.
 

@@ -69,12 +69,57 @@ void R_SegCommands(void) __attribute__((noinline));
 
 #if MIPLEVELS == 1
 //
+// The rows a texture shows (rows, in each of a wall's n segcol_t), between
+// its top and bottom (ht, hb, as HEIGHT16) and within the clip bounds. They
+// are stepped along the wall where R_RowsStepped() allows (see ROWBASE in
+// r_local.h; stepped, a constant, is then 1), else multiplied.
+//
+static ATTR_FORCE_INLINE
+void R_SegRowsCols(int16_t *rows, const unsigned short *clip, int n, fixed_t scalefrac,
+    const fixed_t scalestep, const int ht, const int hb, const int stepped)
+{
+    const int cy = centerY;
+    unsigned qtop = 0, qbottom = 0, stoprow = 0, sbottom = 0;
+
+    if (stepped)
+    {
+        qtop = R_RowStart(scalefrac, ht), stoprow = (unsigned)scalestep * ht;
+        qbottom = R_RowStart(scalefrac, hb), sbottom = (unsigned)scalestep * hb;
+    }
+
+    do {
+        const unsigned c = *clip++;
+        const int floorclipx = c & 0x00ff, ceilingclipx = c >> 8;
+        int top, bottom;
+
+        top = stepped ? R_StepRow(&qtop, stoprow) : cy - MulHigh(scalefrac, FROMHEIGHT16(ht));
+        if (top < ceilingclipx)
+            top = ceilingclipx;
+        bottom = stepped ? R_StepRow(&qbottom, sbottom) : cy - MulHigh(scalefrac, FROMHEIGHT16(hb));
+        if (bottom > floorclipx)
+            bottom = floorclipx;
+        *rows = top < bottom ? top | (bottom << 8) : 0;
+        rows = (int16_t *)((char *)rows + sizeof(segcol_t));
+
+        if (!stepped)
+            scalefrac += scalestep;
+    } while (--n);
+}
+
+// out of line: few walls take it
+static __attribute__((noinline)) void R_SegRowsMul(int16_t *rows, const unsigned short *clip, int n,
+    fixed_t scalefrac, fixed_t scalestep, int ht, int hb)
+{
+    R_SegRowsCols(rows, clip, n, scalefrac, scalestep, ht, hb, 0);
+}
+
+//
 // Main seg drawing loop, in two passes. The first works out each column's
-// depth, light, texture column, 1/scale and the rows each texture shows (a
-// segcol_t), without calls, its values in registers. The second draws a
-// texture at a time, its fields in registers: all its columns in one
-// drawwallrun call where it can, else column by column. The result equals
-// one pass: a column's two textures cover different rows.
+// depth, light, texture column and 1/scale, without calls, its values in
+// registers, then the rows each texture shows (a segcol_t). The second
+// draws a texture at a time, its fields in registers: all its columns in
+// one drawwallrun call where it can, else column by column. The result
+// equals one pass: a column's two textures cover different rows.
 //
 static void R_DrawSeg(seglocal_t *lseg, unsigned short *restrict clipbounds)
 {
@@ -83,16 +128,7 @@ static void R_DrawSeg(seglocal_t *lseg, unsigned short *restrict clipbounds)
     const int stop = segl->stop;
     const fixed_t kw = vb_kw;
     drawtex_t *tex;
-    fixed_t h0 = 0, h1 = 0, h2 = 0, h3 = 0;
-    int ntex = 0;
     segcol_t cols[stop - start + 1];
-
-    if ((tex = lseg->first) != NULL)
-    {
-        h0 = tex->topheight, h1 = tex->bottomheight, ntex = 1;
-        if ((tex = tex->next) != NULL)
-            h2 = tex->topheight, h3 = tex->bottomheight, ntex = 2;
-    }
 
     {
         fixed_t scalefrac = segl->scalefrac;
@@ -102,7 +138,6 @@ static void R_DrawSeg(seglocal_t *lseg, unsigned short *restrict clipbounds)
         const int lightcoef = lseg->lightcoef, lightsub = lseg->lightsub;
         const int lightmin = lseg->lightmin, lightmax = lseg->lightmax;
         const int dmax = vb_dmax;
-        const int cy = centerY;
         // texturelight | colnum, the segcolmask value (texturelight is a multiple of 256)
         unsigned lightcol = lseg->lightmax;
         uint16_t *restrict segcolmask = (segl->actionbits & AC_MIDTEXTURE) ? (segl->clipbounds + 1) + stop - start : NULL;
@@ -112,7 +147,6 @@ static void R_DrawSeg(seglocal_t *lseg, unsigned short *restrict clipbounds)
         int x = start;
 
         do {
-            const unsigned clip = clipbounds[x];
             unsigned iscale;
             fixed_t u;
 
@@ -153,34 +187,28 @@ static void R_DrawSeg(seglocal_t *lseg, unsigned short *restrict clipbounds)
             c->iscale = iscale;
             c->lightcol = lightcol;
 
-            if (ntex)
-            {
-                const int floorclipx = clip & 0x00ff, ceilingclipx = clip >> 8;
-                fixed_t top, bottom;
-
-                top = cy - MulHigh(scalefrac, h0);
-                if (top < ceilingclipx)
-                    top = ceilingclipx;
-                bottom = cy - MulHigh(scalefrac, h1);
-                if (bottom > floorclipx)
-                    bottom = floorclipx;
-                c->rows[0] = top < bottom ? top | (bottom << 8) : 0;
-
-                if (ntex > 1)
-                {
-                    top = cy - MulHigh(scalefrac, h2);
-                    if (top < ceilingclipx)
-                        top = ceilingclipx;
-                    bottom = cy - MulHigh(scalefrac, h3);
-                    if (bottom > floorclipx)
-                        bottom = floorclipx;
-                    c->rows[1] = top < bottom ? top | (bottom << 8) : 0;
-                }
-            }
-
             scalefrac += scalestep;
             c++;
         } while (++x <= stop);
+    }
+
+    // the rows each texture shows
+    if ((tex = lseg->first) != NULL)
+    {
+        const fixed_t scalefrac = segl->scalefrac, scalestep = lseg->scalestep;
+        const unsigned short *const clip = clipbounds + start;
+        const int n = stop - start + 1;
+        int16_t *rows = cols[0].rows;
+
+        do {
+            const int ht = HEIGHT16(tex->topheight), hb = HEIGHT16(tex->bottomheight);
+
+            if (R_RowsStepped(scalefrac, segl->scale2, ht, hb, 0, 0))
+                R_SegRowsCols(rows, clip, n, scalefrac, scalestep, ht, hb, 1);
+            else
+                R_SegRowsMul(rows, clip, n, scalefrac, scalestep, ht, hb);
+            rows++;
+        } while ((tex = tex->next) != NULL);
     }
 
     {

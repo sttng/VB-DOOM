@@ -34,12 +34,14 @@ static volatile int fade_to, fade_n;
 static int fade_cur = 256, fade_from, fade_pos;
 static int flip_shown;              /* a new pair shows from this frame */
 
+static int bright = 32;             /* vb_hal_set_brightness: 32 normal */
+
 static ATTR_LATE_CODE void fade_apply(int l)
 {
 	const int c = (l * l) >> 8;
-	VIP_BRTA = (32 * c) >> 8;
-	VIP_BRTB = (64 * c) >> 8;
-	VIP_BRTC = (32 * c) >> 8;
+	VIP_BRTA = (bright * c) >> 8;
+	VIP_BRTB = (bright * 2 * c) >> 8;
+	VIP_BRTC = (bright * c) >> 8;
 }
 
 /* out of line, with the rarely run code: the interrupt keeps its size */
@@ -188,11 +190,13 @@ int vb_hal_flip_busy(void)
 int vb_hal_front(void) { return vb_front; }
 unsigned vb_hal_frames(void) { return vb_gs; }
 
-void vb_hal_set_brightness(int a, int b, int c)
+/* the brightness (32 normal) at the fade's level; a running fade takes it
+   from its next step */
+void vb_hal_set_brightness(int level)
 {
-	VIP_BRTA = a;
-	VIP_BRTB = b;
-	VIP_BRTC = c;
+	bright = level;
+	if (!fade_state)
+		fade_apply(fade_cur);
 }
 
 /* The pad is read serially, which takes a while: vb_hal_pad_start() starts

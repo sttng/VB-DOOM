@@ -33,7 +33,8 @@ static void R_ClipWallSegment(rbspWork_t *rbsp, fixed_t first, fixed_t last, boo
 static boolean R_CheckBBox(rbspWork_t *rbsp, int16_t bspcoord[4]);
 static void R_Subsector(rbspWork_t *rbsp, int num);
 static void R_StoreWallRange(rbspWork_t *rbsp, int start, int stop);
-static void R_RenderBSPNode(rbspWork_t *rbsp, int bspnum, int16_t *outerbbox);
+// not inlined or cloned: vb.ld places it by its section's name
+static void R_RenderBSPNode(rbspWork_t *rbsp, int bspnum, const int16_t *outerbbox) __attribute__((noinline, noclone));
 
 __attribute__((aligned(4)))
 static int8_t checkcoord[12][4] =
@@ -446,11 +447,11 @@ static void R_Subsector(rbspWork_t *rbsp, int num)
 }
 
 //
-// Recursively descend through the BSP, classifying nodes according to the
-// player's point of view, and render subsectors in view.
+// A node's two boxes are encoded within its own (see P_EncodeBBox); the
+// result may be that same array.
 //
-
-static void R_DecodeBBox(int16_t *bbox, const int16_t *outerbbox, uint16_t encbbox)
+static ATTR_FORCE_INLINE
+void R_DecodeBBox(int16_t *bbox, const int16_t *outerbbox, uint16_t encbbox)
 {
    uint16_t l;
 
@@ -466,32 +467,62 @@ static void R_DecodeBBox(int16_t *bbox, const int16_t *outerbbox, uint16_t encbb
    bbox[BOXRIGHT] = outerbbox[BOXRIGHT] - ((l * (encbbox & 0xf)) >> 4);
 }
 
-static void R_RenderBSPNode(rbspWork_t *rbsp, int bspnum, int16_t *outerbbox)
+// A back side that waits while the front side of its node is walked, with
+// its box: at most one per level of the tree. mk32xvbwad.py refuses a
+// deeper tree (Resurrection's deepest has 40 levels, TNT's 92).
+#define MAXBSPDEPTH 128
+
+typedef struct
 {
-   node_t *bsp;
-   int     i, side;
-   int16_t bbox[2][4];
+   int16_t  bbox[4];
+   uint16_t child;
+} bspback_t;
 
-   if((int16_t)bspnum < 0) // reached a subsector leaf?
+//
+// Walk the BSP from a node (its box is outerbbox), classifying nodes
+// according to the player's point of view, and render the subsectors in
+// view, front to back. The walk keeps the back sides on a stack of its own
+// rather than calling itself (a call per node saved and restored eleven
+// registers).
+//
+static void R_RenderBSPNode(rbspWork_t *rbsp, int bspnum, const int16_t *outerbbox)
+{
+   bspback_t stack[MAXBSPDEPTH], *sp = stack;
+   int16_t   bbox[4];     // the current node's
+
+   bbox[0] = outerbbox[0], bbox[1] = outerbbox[1], bbox[2] = outerbbox[2], bbox[3] = outerbbox[3];
+
+   for (;;)
    {
+      // down the front sides to a subsector
+      while ((int16_t)bspnum >= 0)
+      {
+         node_t *bsp = &nodes[bspnum];
+         // decide which side the view point is on
+         int side = R_PointOnSide(vd->viewx, vd->viewy, bsp);
+
+         R_DecodeBBox(sp->bbox, bbox, bsp->encbbox[side ^ 1]);
+         sp->child = bsp->children[side ^ 1];
+         sp++;
+
+         bspnum = bsp->children[side];
+         // a subsector has no use for its box
+         if ((int16_t)bspnum >= 0)
+            R_DecodeBBox(bbox, bbox, bsp->encbbox[side]);
+      }
+
+      // -1: a map without nodes
       R_Subsector(rbsp, bspnum == -1 ? 0 : bspnum & ~NF_SUBSECTOR);
-      return;
-   }
 
-   bsp = &nodes[bspnum];
+      // the nearest back side that waits and may be seen
+      do {
+         if (sp == stack)
+            return;
+         sp--;
+      } while (!R_CheckBBox(rbsp, sp->bbox));
 
-   // decide which side the view point is on
-   side = R_PointOnSide(vd->viewx, vd->viewy, bsp);
-   for (i = 0; i < 2; i++)
-      R_DecodeBBox(bbox[i], outerbbox, bsp->encbbox[i]);
-
-   // recursively render front space
-   R_RenderBSPNode(rbsp, bsp->children[side], bbox[side]);
-
-   // possibly divide back space
-   side ^= 1;
-   if(R_CheckBBox(rbsp, bbox[side])) {
-      R_RenderBSPNode(rbsp, bsp->children[side], bbox[side]);
+      bspnum = sp->child;
+      bbox[0] = sp->bbox[0], bbox[1] = sp->bbox[1], bbox[2] = sp->bbox[2], bbox[3] = sp->bbox[3];
    }
 }
 

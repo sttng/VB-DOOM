@@ -592,6 +592,13 @@ static inline int Mul64LessEq(int32_t a, int32_t b, int32_t c, int32_t d)
 	__asm__ ("mul %2,%0\n\tmov r30,%1" : "+r"(c), "=r"(h2) : "r"(d) : "r30");
 	return h1 < h2 || (h1 == h2 && (unsigned)a <= (unsigned)c);
 }
+/* a * b < c, for a and b >= 0, with the 64-bit product */
+static inline int MulBelow(int32_t a, int32_t b, uint32_t c)
+{
+	int hi;
+	__asm__ ("mul %2,%0\n\tmov r30,%1" : "+r"(a), "=r"(hi) : "r"(b) : "r30");
+	return hi == 0 && (uint32_t)a < c;
+}
 fixed_t	FixedDiv (fixed_t a, fixed_t b);
 fixed_t IDiv (fixed_t a, fixed_t b);
 #else
@@ -599,6 +606,7 @@ fixed_t IDiv (fixed_t a, fixed_t b);
 #define FixedMul(a,b) ((fixed_t)(((int64_t)(a) * (b))>>16))
 #define MulHigh(a,b) ((int32_t)(((int64_t)(a) * (b))>>32))
 #define Mul64LessEq(a,b,c,d) ((int64_t)(a) * (b) <= (int64_t)(c) * (d))
+#define MulBelow(a,b,c) ((uint64_t)((int64_t)(a) * (b)) < (uint32_t)(c))
 fixed_t	FixedDiv (fixed_t a, fixed_t b);
 fixed_t IDiv (fixed_t a, fixed_t b);
 #endif
@@ -771,6 +779,7 @@ void I_ClearFrameBuffer(void);
 void I_ClearWorkBuffer(int len);
 
 void I_SetPalette (const byte *palette);
+void I_PaletteShift (int shift);	/* 0 none, 1-8 damage, 9-12 pickup, 13 radiation suit, 14 paused */
 
 int I_ReadControls(void);
 

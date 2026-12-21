@@ -53,6 +53,9 @@ SECTIONS
 		*(.text.start)
 		__pad_irq = (1024 + (DEFINED(L_IRQ) ? L_IRQ : L_IRQ_DEF) - (ABSOLUTE(.) & 1023)) & 1023; . += __pad_irq;
 		*(.text.vb_timer_irq)
+		/* rarely run code fills a gap before a position: the row loops of
+		   walls whose rows are multiplied (see ROWBASE in r_local.h) */
+		*(.text.R_SegLoopMul)
 		__pad_ds = (1024 + (DEFINED(L_DS) ? L_DS : L_DS_DEF) - (ABSOLUTE(.) & 1023)) & 1023; . += __pad_ds;
 		*(.text.R_DrawSeg)
 		*(.text.FixedDiv)
@@ -61,6 +64,7 @@ SECTIONS
 		__pad_sc = (1024 + (DEFINED(L_SC) ? L_SC : L_SC_DEF) - (ABSOLUTE(.) & 1023)) & 1023; . += __pad_sc;
 		*(.text.R_SegCommands)
 		*(.text.R_DrawSegSky)
+		*(.text.R_SegRowsMul)
 		__pad_mp = (1024 + (DEFINED(L_MP) ? L_MP : L_MP_DEF) - (ABSOLUTE(.) & 1023)) & 1023; . += __pad_mp;
 		*(.text.R_MapPlane)
 		__pad_pll = (1024 + (DEFINED(L_PLL) ? L_PLL : L_PLL_DEF) - (ABSOLUTE(.) & 1023)) & 1023; . += __pad_pll;

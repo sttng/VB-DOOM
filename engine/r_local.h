@@ -444,7 +444,6 @@ extern 	int 		*poffsets;
 extern 	uint16_t 	*plengths;
 extern	VINT		firstsprite, numsprites, numspriteframes;
 
-extern uint8_t* dc_playpals, *dc_cshift_playpals;
 
 /* bit 15 of a length: the pixels are the high nibbles */
 #define R_SpritePixelsLength(lumpnum) (LITTLESHORT(plengths[(lumpnum)-firstsprite]) & 0x7fff)
@@ -570,6 +569,43 @@ typedef struct
 } viswall_t;
 
 #define	MAXWALLCMDS		165
+
+/* A wall edge's row is centerY - MulHigh(scale, FROMHEIGHT16(h)), which is
+   (ROWBASE - scale * h) >> ROWSHIFT. The scale is linear in the column, so
+   the value shifted is too: R_RowStart() gives it for a wall's first
+   column, R_StepRow() a column's row and the next column's value, a
+   subtraction a column instead of a multiply. The row is the multiply's,
+   bit for bit, as long as that value fits 32 bits: scale * h below
+   ROWSTEPMAX in size (centerY is below 256). scale * h lies between its
+   values at the wall's two ends, so R_RowsStepped() tells from the scales
+   there and the wall's heights (as HEIGHT16; 0 for none). A wall right at
+   the view or of great height doesn't fit, and multiplies. */
+#define ROWSHIFT	(32 - HEIGHTINTBITS)
+#define ROWBASE		(((centerY + 1) << ROWSHIFT) - 1)
+#define ROWSTEPMAX	0x70000000
+
+static inline int R_RowsStepped(fixed_t scale1, fixed_t scale2, int h0, int h1, int h2, int h3)
+{
+	/* each height's size, or one less (-h - 1 for h < 0: no branch for the
+	   sign), and the greatest of them */
+	h0 ^= h0 >> 31, h1 ^= h1 >> 31, h2 ^= h2 >> 31, h3 ^= h3 >> 31;
+	if (h1 > h0) h0 = h1;
+	if (h3 > h2) h2 = h3;
+	if (h2 > h0) h0 = h2;
+	return (scale1 | scale2) >= 0 && MulBelow(scale1 > scale2 ? scale1 : scale2, h0 + 1, ROWSTEPMAX);
+}
+
+static inline unsigned R_RowStart(fixed_t scale, int h)
+{
+	return ROWBASE - (unsigned)scale * h;
+}
+
+static inline __attribute__((always_inline)) int R_StepRow(unsigned *q, unsigned step)
+{
+	const int row = (int)*q >> ROWSHIFT;
+	*q -= step;
+	return row;
+}
 
 /* A vissprite_t is a thing that will be drawn during a refresh */
 typedef struct vissprite_s
