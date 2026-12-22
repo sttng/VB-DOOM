@@ -1365,7 +1365,7 @@ ATTR_LATE_CODE void I_DrawCastSprite(int lump, int x, int y, int flags)
 	int flip = flags & 1, shadow = flags & 2;
 	const patch_t *patch = W_POINTLUMPNUM(lump);
 	const uint8_t *p = R_CheckSpritePixels(lump);
-	int sh = (BIGSHORT(plengths[lump - firstsprite]) & 0x8000) ? 4 : 0;
+	int sh = R_SpriteLightOfs(lump) ? 4 : 0;
 	int w = BIGSHORT(patch->width);
 	int left = BIGSHORT(patch->leftoffset), top = BIGSHORT(patch->topoffset);
 	/* the first column's posts: those of every column follow, as do their pixels */
