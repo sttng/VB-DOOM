@@ -179,14 +179,15 @@ files become DEMO1, DEMO2 ... in name order.
   in both eyes.
 - **Speed**: the V810 runs code that stays in its 1 KB instruction cache
   several times faster, so the renderer works in phases whose code fits:
-  wall prep a step at a time for all walls; walls in two passes (column
-  values, then one call per texture, `I_DrawWallRun`); a sprite's or the
-  weapon's columns gathered, then drawn in one call (`I_DrawColumnList`), a
-  wall's sky columns likewise copied (`I_DrawSkyList`); low-res floors and
-  ceilings recorded, mapped, then drawn, two rows of a framebuffer byte at
-  once. With Flats: simple a plane is one colour, filled straight from its
-  openings (`I_DrawPotatoPlane`). The BSP walk keeps its own stack rather
-  than calling itself; a wall's rows are stepped from column to column
+  wall prep a step at a time for all walls; column values worked out for
+  several walls, then their textures drawn, a call each (`I_DrawWallRun`); a
+  sprite's or the weapon's columns gathered, then drawn in one call
+  (`I_DrawColumnList`), a wall's sky columns likewise copied
+  (`I_DrawSkyList`); low-res floors and ceilings recorded, mapped, then
+  drawn, two rows of a framebuffer byte at once. With Flats: simple a plane
+  is one colour, filled straight from its openings (`I_DrawPotatoPlane`).
+  The BSP walk keeps its own stack rather than calling itself, and ends once
+  walls cover the whole view; a wall's rows are stepped from column to column
   rather than multiplied. The column loop's 4-row groups, the row pairs'
   loop and the stereo warp's inner loop are in assembly, the first two
   with their loads back to back and their stores spaced out, which the
@@ -232,10 +233,10 @@ files become DEMO1, DEMO2 ... in name order.
 
 Runs on hardware, in VUEPort, Lemur (also with two linked systems),
 Mednafen and the MiSTer core. In VUEPort, with 3D on, the MAP01 benchmark
-averages 19.0 fps in full detail and 22.2 fps in Low detail; 16.2 fps from
-a busier place (`-DBENCH_AT=-224,-3232,0`) and 9.6 fps among the monsters
+averages 19.4 fps in full detail and 22.4 fps in Low detail; 16.6 fps from
+a busier place (`-DBENCH_AT=-224,-3232,0`) and 9.9 fps among the monsters
 of Military Base (`-DVB_STARTMAP=25 -DBENCH_AT=-576,64,0`). With Options >
-Video > Flats: simple, 22.1, 25.7, 17.5 and 10.5 fps. Options > Video
+Video > Flats: simple, 22.6, 26.0, 17.7 and 10.8 fps. Options > Video
 > Show fps shows the average fps, then the frame's time, game logic (L), 3D
 view (R) and wait for the display (W) in ms.
 

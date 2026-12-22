@@ -514,6 +514,10 @@ static void R_RenderBSPNode(rbspWork_t *rbsp, int bspnum, const int16_t *outerbb
       // -1: a map without nodes
       R_Subsector(rbsp, bspnum == -1 ? 0 : bspnum & ~NF_SUBSECTOR);
 
+      // solid walls cover every column: nothing further back shows
+      if (rbsp->solidsegs[0].last > viewportWidth)
+         return;
+
       // the nearest back side that waits and may be seen
       do {
          if (sp == stack)

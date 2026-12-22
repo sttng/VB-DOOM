@@ -28,7 +28,8 @@ typedef struct drawsprargs_s
 static boolean R_SegBehindPoint(viswall_t *viswall, int dx, int dy);
 void R_DrawMaskedSegRange(viswall_t *seg, int x, int stopx);
 void R_DrawVisSprite(vissprite_t* vis, unsigned short* spropening, int x, int stopx);
-static void R_ClipVisSprite(vissprite_t *vis, unsigned short *spropening, int x1, int x2, viswall_t **walls);
+static void R_ClipVisSprite(vissprite_t *vis, unsigned short *spropening, int x1, int x2,
+   viswall_t **walls, const uint16_t *spans);
 static void R_DrawSortedSprites(int* sortedsprites);
 static void R_DrawPSprites(void);
 void R_Sprites(void) __attribute__((noinline));
@@ -365,9 +366,15 @@ static boolean R_SegBehindPoint(viswall_t *viswall, int dx, int dy)
 
 //
 // Clip columns x1..x2 (inclusive) of a sprite to the openings created by
-// walls; the caller clips the range to its part of the screen
+// walls; the caller clips the range to its part of the screen. spans has
+// each wall's columns, start | stop << 8, next to each other: most walls
+// don't meet the sprite, and need no more than that. The last, for the NULL
+// that ends walls, meets every sprite.
 //
-static void R_ClipVisSprite(vissprite_t *vis, unsigned short *spropening, int x1, int x2, viswall_t **walls)
+#define SPANEND (0 | 255 << 8)
+
+static void R_ClipVisSprite(vissprite_t *vis, unsigned short *spropening, int x1, int x2,
+   viswall_t **walls, const uint16_t *spans)
 {
    int     x;          // r15
    fixed_t scalefrac; // FP+3
@@ -404,11 +411,13 @@ static void R_ClipVisSprite(vissprite_t *vis, unsigned short *spropening, int x1
       }
    }
 
-   ds = *walls++;
-   do
+   for (;; walls++, spans++)
    {
-      if(ds->start > x2 || ds->stop < x1)                          // does not intersect
-         goto nextwall;
+      while ((*spans & 0xff) > x2 || (*spans >> 8) < x1)            // does not intersect
+         walls++, spans++;
+      ds = *walls;
+      if (ds == NULL)
+         return;
 
       r1 = ds->start < x1 ? x1 : ds->start;
       r2 = ds->stop  > x2 ? x2 : ds->stop;
@@ -417,7 +426,7 @@ static void R_ClipVisSprite(vissprite_t *vis, unsigned short *spropening, int x1
          ((ds->scalefrac <= scalefrac || ds->scale2 <= scalefrac) && R_SegBehindPoint(ds, vis->gx, vis->gy))) {
          if (ds->actionbits & AC_MIDTEXTURE)
             R_DrawMaskedSegRange(ds, r1, r2);
-         goto nextwall;
+         continue;
       }
 
       sil = (int16_t *)ds->clipbounds + r1;
@@ -427,7 +436,7 @@ static void R_ClipVisSprite(vissprite_t *vis, unsigned short *spropening, int x1
       silhouette = (ds->actionbits & (AC_TOPSIL | AC_BOTTOMSIL | AC_SOLIDSIL));
       silhouette /= AC_TOPSIL;
       if(silhouette == 0)
-         goto nextwall;
+         continue;
 
       if(silhouette < 3)
       {
@@ -482,9 +491,7 @@ static void R_ClipVisSprite(vissprite_t *vis, unsigned short *spropening, int x1
             } while (--n > 0);
          }
       }
-nextwall:
-      ds = *walls++;
-   } while (ds != NULL);
+   }
 }
 
 static void R_DrawSortedSprites(int* sortedsprites)
@@ -494,6 +501,7 @@ static void R_DrawSortedSprites(int* sortedsprites)
    uint16_t spropening[SCREENWIDTH];
    int count = sortedsprites[0];
    viswall_t *walls[MAXWALLCMDS+1], **pwalls;
+   uint16_t spans[MAXWALLCMDS+1], *pspans = spans;
    viswall_t *ds;
 
    // compile the list of walls that clip sprites
@@ -511,11 +519,13 @@ static void R_DrawSortedSprites(int* sortedsprites)
          continue;
 
       *pwalls++ = ds;
+      *pspans++ = ds->start | ds->stop << 8;
    } while (ds != vd->viswalls);
 
    if (pwalls == walls)
       return;
    *pwalls = NULL;
+   *pspans = SPANEND;
 
    sortedsprites++;
    for (i = 0; i < count; i++)
@@ -529,7 +539,7 @@ static void R_DrawSortedSprites(int* sortedsprites)
       sx1 = ds->x1 < x1 ? x1 : ds->x1;
       sx2 = ds->x2 > x2 ? x2 : ds->x2;
 
-      R_ClipVisSprite(ds, spropening, sx1, sx2, walls);
+      R_ClipVisSprite(ds, spropening, sx1, sx2, walls, spans);
       R_DrawVisSprite(ds, spropening, sx1, sx2);
    }
 

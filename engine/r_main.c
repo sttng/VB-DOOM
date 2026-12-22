@@ -508,13 +508,15 @@ static void R_SetupPlaneColumns(void)
 	int x;
 	const angle_t viewangle = vd->viewangle;
 	int16_t *pc = vd->planecols;
+	// low-res flats in full detail start their spans at even columns only
+	const int step = (!lowres && drawspan_lowres) ? 2 : 1;
 
-	for (x = 0; x < viewportWidth; x++)
+	for (x = 0; x < viewportWidth; x += step, pc += 2 * step)
 	{
 		fixed_t ds = (fixed_t)distscale[x] << 1;
 		angle_t angle = (viewangle + (xtoviewangle[x]<<FRACBITS)) >> ANGLETOFINESHIFT;
-		*pc++ = (FixedMul(R_FineSine(angle + FINEANGLES/4), ds)) >> PLANECOLSHIFT;
-		*pc++ = (FixedMul(R_FineSine(angle), ds)) >> PLANECOLSHIFT;
+		pc[0] = (FixedMul(R_FineSine(angle + FINEANGLES/4), ds)) >> PLANECOLSHIFT;
+		pc[1] = (FixedMul(R_FineSine(angle), ds)) >> PLANECOLSHIFT;
 	}
 }
 

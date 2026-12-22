@@ -43,6 +43,21 @@ typedef struct drawtex_s
    drawmip_t mip[MIPLEVELS];
 } drawtex_t;
 
+// A wall's texture that waits for its drawer. R_DrawSeg works walls out one
+// after the other; drawwallrun then draws many at a time (R_DrawWallQueue):
+// taking turns for every wall, the two would push each other out of the
+// 1 KB instruction cache. The order they are drawn in doesn't matter: walls
+// cover different pixels.
+#define WALLQCOLS SCREENWIDTH  // columns of the walls that wait: one wall fits
+#define WALLQRUNS 24           // their textures
+
+typedef struct
+{
+    const segcol_t *cols;
+    VINT      x, count;
+    wallrun_t run;
+} wallqrun_t;
+
 typedef struct
 {
     viswall_t* segl;
@@ -58,6 +73,11 @@ typedef struct
 
     uint16_t skyangle;
     inpixel_t *skydata;
+
+    // the walls that wait
+    segcol_t   *qcols/*[WALLQCOLS]*/;
+    wallqrun_t *qruns/*[WALLQRUNS]*/;
+    int nqcols, nqruns;
 } seglocal_t;
 
 static void R_DrawSeg(seglocal_t *lseg, unsigned short *restrict clipbounds) __attribute__((noinline));
@@ -113,12 +133,22 @@ static __attribute__((noinline)) void R_SegRowsMul(int16_t *rows, const unsigned
     R_SegRowsCols(rows, clip, n, scalefrac, scalestep, ht, hb, 0);
 }
 
+static void R_DrawWallQueue(seglocal_t *lseg) __attribute__((noinline));
+static void R_DrawWallQueue(seglocal_t *lseg)
+{
+    const wallqrun_t *q = lseg->qruns, *const end = q + lseg->nqruns;
+
+    for (; q < end; q++)
+        drawwallrun(q->cols, q->x, q->count, &q->run);
+    lseg->nqruns = 0;
+}
+
 //
 // Main seg drawing loop, in two passes. The first works out each column's
 // depth, light, texture column and 1/scale, without calls, its values in
 // registers, then the rows each texture shows (a segcol_t). The second
-// draws a texture at a time, its fields in registers: all its columns in
-// one drawwallrun call where it can, else column by column. The result
+// draws a texture at a time, its fields in registers: it queues it for one
+// drawwallrun call where it can, else draws it column by column. The result
 // equals one pass: a column's two textures cover different rows.
 //
 static void R_DrawSeg(seglocal_t *lseg, unsigned short *restrict clipbounds)
@@ -127,8 +157,16 @@ static void R_DrawSeg(seglocal_t *lseg, unsigned short *restrict clipbounds)
     const int start = segl->start;
     const int stop = segl->stop;
     const fixed_t kw = vb_kw;
+    const int n = stop - start + 1;
     drawtex_t *tex;
-    segcol_t cols[stop - start + 1];
+    segcol_t *cols;
+
+    if (lseg->nqcols + n > WALLQCOLS)
+    {
+        R_DrawWallQueue(lseg);
+        lseg->nqcols = 0;
+    }
+    cols = lseg->qcols + lseg->nqcols;
 
     {
         fixed_t scalefrac = segl->scalefrac;
@@ -197,7 +235,6 @@ static void R_DrawSeg(seglocal_t *lseg, unsigned short *restrict clipbounds)
     {
         const fixed_t scalefrac = segl->scalefrac, scalestep = lseg->scalestep;
         const unsigned short *const clip = clipbounds + start;
-        const int n = stop - start + 1;
         int16_t *rows = cols[0].rows;
 
         do {
@@ -229,14 +266,21 @@ static void R_DrawSeg(seglocal_t *lseg, unsigned short *restrict clipbounds)
 
             if (mip->runbits && drawwallrun)
             {
-                wallrun_t run;
-                run.data = data;
-                run.texturemid = texturemid;
-                run.lightofs = lightofs;
-                run.texnum = t;
-                run.heightbits = mip->runbits;
-                run.widthmask = widthmask;
-                drawwallrun(cols, start, stop - start + 1, &run);
+                wallqrun_t *q;
+
+                if (lseg->nqruns == WALLQRUNS)
+                    R_DrawWallQueue(lseg);
+                q = &lseg->qruns[lseg->nqruns++];
+                q->cols = cols;
+                q->x = start;
+                q->count = n;
+                q->run.data = data;
+                q->run.texturemid = texturemid;
+                q->run.lightofs = lightofs;
+                q->run.texnum = t;
+                q->run.heightbits = mip->runbits;
+                q->run.widthmask = widthmask;
+                lseg->nqcols = cols + n - lseg->qcols;
                 continue;
             }
 
@@ -584,6 +628,8 @@ void R_SegCommands(void)
     int extralight;
     uint16_t clipbounds_[SCREENWIDTH + 2] __attribute__((aligned(4)));
     uint16_t *clipbounds = clipbounds_;
+    segcol_t qcols[WALLQCOLS];
+    wallqrun_t qruns[WALLQRUNS];
 
     // initialize the clipbounds array
     R_InitClipBounds(clipbounds_);
@@ -596,6 +642,9 @@ void R_SegCommands(void)
     // sky setup
     lseg.skyangle = vd->viewangle >> FRACBITS;
     lseg.skydata = skydata;
+
+    lseg.qcols = qcols;
+    lseg.qruns = qruns;
 
     toptex->columncache = vd->columncache;
     bottomtex->columncache = toptex->columncache + COLUMN_CACHE_SIZE;
@@ -752,6 +801,10 @@ post_draw:
             } while (--w);
         }
     }
+
+#if MIPLEVELS == 1
+    R_DrawWallQueue(&lseg);
+#endif
 }
 
 
