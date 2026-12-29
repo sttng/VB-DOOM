@@ -392,7 +392,8 @@ def res_textures(r):
     combines while drawing, 8 bits a pixel) are made plain textures here, as
     R_InitTextures and R_CompositeColumn would combine them: the base's
     column repeated down the texture, each decal over its rows, clipped to
-    the texture; their TEXTURE1 entries lose their patches."""
+    the texture, its colour 0 see-through (the 32X's overwrite area skips
+    it); their TEXTURE1 entries lose their patches."""
     tex1 = bytearray(r.data(r.num('TEXTURE1')))
     n = struct.unpack('<i', tex1[:4])[0]
     offs = struct.unpack('<%di' % n, tex1[4:4 + 4*n])
@@ -445,7 +446,7 @@ def res_textures(r):
                         dst[y] = c[y % dh]
                 else:
                     for y in range(max(0, y0), min(h, y1 + 1)):
-                        dst[y] = c[y - y0]
+                        dst[y] = c[y - y0] or dst[y]
             col += dst
         texels[nm] = bytes(col)
         struct.pack_into('<h', tex1, o + 20, 0)
