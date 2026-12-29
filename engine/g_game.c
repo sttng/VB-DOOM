@@ -637,7 +637,7 @@ startnew:
 		}
 		else
 		{
-			if (!finale_)
+			if (!finale_ && netgame == gt_single)
 			{
 				/* quick save */
 				dmapinfo_t *mi = G_MapInfoForLumpName(nextmapl);

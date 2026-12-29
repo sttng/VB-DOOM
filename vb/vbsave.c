@@ -88,9 +88,8 @@ void ReadGame(int slotnumber)
 		return;
 
 	startskill = sg.skill;
-	starttype = sg.netgame;
+	starttype = gt_single;      /* also co-op saves of earlier versions */
 	startmap = sg.mapnumber;
-	starttype = sg.netgame;
 	D_memcpy(playersresp, sg.resp, sizeof(playerresp_t)*MAXPLAYERS);
 }
 
@@ -137,14 +136,12 @@ boolean GetSaveInfo(int slotnumber, VINT* mapnum, VINT* skill, VINT *mode, char 
 
 	if (sg.version != SRAM_VERSION)
 		return false;
-	if (sg.netgame >= gt_deathmatch)
-		sg.netgame = gt_single;
 	/* the name may lack its 0 if the SRAM was damaged */
 	sg.mapname[sizeof(sg.mapname) - 1] = '\0';
 
 	*mapnum = sg.mapnumber;
 	*skill = sg.skill;
-	*mode = sg.netgame;
+	*mode = gt_single;
 
 	D_snprintf(mapname, sizeof(sg.mapname), "%s", sg.mapname);
 

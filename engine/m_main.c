@@ -308,7 +308,9 @@ int M_Ticker (void)
 		int itemno = menuscr->firstitem + cursorpos;
 
 		int nextscreen = mainitem[itemno].screen;
-		if (nextscreen == ms_save && (startup || netgame == gt_deathmatch))
+		/* no saving from the title, no saving or loading in link play */
+		if (startup ? nextscreen == ms_save : netgame != gt_single &&
+			(nextscreen == ms_save || nextscreen == ms_load))
 			nextscreen = ms_none;
 
 		if (nextscreen != ms_none)

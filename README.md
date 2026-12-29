@@ -117,7 +117,7 @@ and the focus until the logo is sharp.
 Link two Virtual Boys (or use Lemur's Multiplayer mode). In the main menu
 (after the title, or Options > Game) player 1 picks New Game > Multiplayer,
 sets co-op or deathmatch and starts, and player 2 picks Join Game. Start
-cancels the wait.
+cancels the wait. Games can't be saved or loaded in link play.
 
 ## Demos
 
